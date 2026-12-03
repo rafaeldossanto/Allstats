@@ -16,6 +16,8 @@ public sealed class HealthCollectorTests
 
     private static bool Is(RecordedRequest request, string typeSegment) => request.IsApi && request.Path.Contains($"/{typeSegment}/", StringComparison.Ordinal);
 
+    private static bool IsDaily(RecordedRequest request, string type) => request.IsApi && request.Path.EndsWith($"/{type}/dataPoints:dailyRollUp", StringComparison.Ordinal);
+
     /// <summary>Answers the roll-ups and the lists with one fictitious day (2026-03-09 unless said otherwise).</summary>
     private static Func<RecordedRequest, HttpResponseMessage> Healthy(string day = "2026-03-09") => request =>
     {
@@ -83,7 +85,7 @@ public sealed class HealthCollectorTests
 
     private static JsonElement StepsRange(Rig rig, bool last = false)
     {
-        IEnumerable<RecordedRequest> steps = rig.Handler.Api.Where(r => Is(r, "steps"));
+        IEnumerable<RecordedRequest> steps = rig.Handler.Api.Where(r => IsDaily(r, "steps"));
         return Body(last ? steps.Last() : Assert.Single(steps)).GetProperty("range");
     }
 
@@ -95,7 +97,7 @@ public sealed class HealthCollectorTests
 
         int written = await rig.RunAsync();
 
-        Assert.Equal(1, written);
+        Assert.Equal(9, written); // the day of the screen, 4 daily roll-ups and 4 days of points (the windowed roll-ups had no window)
         HealthDailyDocument day = Assert.Single(rig.Daily.Stored.Values);
         Assert.Equal("2026-03-09", day.Day);
         Assert.Equal(8430, day.Steps);
@@ -115,7 +117,7 @@ public sealed class HealthCollectorTests
         rig.Handler.Respond = Healthy();
         await rig.RunAsync();
 
-        RecordedRequest steps = Assert.Single(rig.Handler.Api, r => Is(r, "steps"));
+        RecordedRequest steps = Assert.Single(rig.Handler.Api, r => IsDaily(r, "steps"));
         Assert.Equal("POST", steps.Method);
         Assert.Equal("/v4/users/me/dataTypes/steps/dataPoints:dailyRollUp", steps.Path);
         Assert.Equal("Bearer " + TestValues.AccessToken, steps.Authorization);
@@ -126,7 +128,7 @@ public sealed class HealthCollectorTests
     }
 
     [Fact]
-    public async Task The_other_types_are_listed_with_a_date_filter_and_sleep_is_reconciled()
+    public async Task The_point_types_are_reconciled_with_a_civil_filter_and_sleep_by_its_end()
     {
         using var rig = new Rig();
         rig.Handler.Respond = Healthy();
@@ -134,7 +136,7 @@ public sealed class HealthCollectorTests
 
         RecordedRequest resting = Assert.Single(rig.Handler.Api, r => Is(r, "daily-resting-heart-rate"));
         Assert.Equal("GET", resting.Method);
-        Assert.Equal("/v4/users/me/dataTypes/daily-resting-heart-rate/dataPoints", resting.Path);
+        Assert.Equal("/v4/users/me/dataTypes/daily-resting-heart-rate/dataPoints:reconcile", resting.Path);
         Assert.Contains("daily_resting_heart_rate.date >= \"2025-12-11\" AND daily_resting_heart_rate.date < \"2026-03-11\"", Uri.UnescapeDataString(resting.Uri.Query), StringComparison.Ordinal);
         RecordedRequest sleep = Assert.Single(rig.Handler.Api, r => Is(r, "sleep"));
         Assert.EndsWith("/dataPoints:reconcile", sleep.Path, StringComparison.Ordinal);
@@ -215,7 +217,7 @@ public sealed class HealthCollectorTests
 
         int written = await rig.RunAsync();
 
-        Assert.Equal(1, written);
+        Assert.Equal(2, written); // the day of the screen and the daily roll-up of steps
         HealthDailyDocument updated = rig.Daily.Stored["2026-03-09"];
         Assert.Equal(9000, updated.Steps);
         Assert.Equal(71.0, updated.WeightKg); // not returned this time: kept
@@ -396,7 +398,7 @@ public sealed class HealthCollectorTests
         var network = new GoogleHealthClient(
             new HttpClient(new ThrowingHandler(_ => new HttpRequestException("health.example.com refused"))) { BaseAddress = GoogleHealthClient.BaseAddress },
             rig.Tokens, new NoPacer(), rig.Time);
-        var offline = new HealthCollector(network, rig.Tokens, rig.Daily, rig.Runs);
+        var offline = new HealthCollector(network, rig.Tokens, rig.Daily, rig.Rollups, rig.Intraday, rig.Points, rig.Runs);
 
         CollectorException down = await Assert.ThrowsAsync<CollectorException>(() => offline.CollectAsync(rig.Context(), TestContext.Current.CancellationToken));
         Assert.Equal(CollectorErrorKind.Network, down.Kind);

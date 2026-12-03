@@ -17,6 +17,9 @@ public sealed class DependencyInjectionTests
         services.AddSingleton<ISecretStore>(FakeSecretStore.Configured());
         services.AddSingleton<ISettingsStore>(new FakeSettingsStore());
         services.AddSingleton<IHealthDailyRepository, FakeHealthDailyRepository>();
+        services.AddSingleton<IHealthRollupRepository, FakeHealthRollupRepository>();
+        services.AddSingleton<IHealthIntradayRepository, FakeHealthIntradayRepository>();
+        services.AddSingleton<IHealthPointRepository, FakeHealthPointRepository>();
         services.AddSingleton<ISyncRunStore, FakeSyncRunStore>();
         return services;
     }

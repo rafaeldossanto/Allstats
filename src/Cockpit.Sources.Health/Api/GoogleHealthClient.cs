@@ -45,6 +45,9 @@ internal sealed class RequestPacer : IRequestPacer
     }
 }
 
+/// <summary>The points of a list read, and whether every page was read (<c>false</c> when <see cref="GoogleHealthClient.MaxPages"/> cut it short).</summary>
+internal sealed record PointList(IReadOnlyList<JsonElement> Points, bool Complete);
+
 /// <summary>The API refused one data type (not found, bad request) but the others may work.</summary>
 internal sealed class MetricUnavailableException : Exception
 {
@@ -55,8 +58,8 @@ internal sealed class MetricUnavailableException : Exception
 }
 
 /// <summary>
-/// The Google Health API (<c>https://health.googleapis.com/v4</c>) over <see cref="HttpClient"/>: the daily roll-up of the
-/// types that have one, and the plain <c>dataPoints</c> list for the rest. It returns the raw JSON points; mapping them to
+/// The Google Health API (<c>https://health.googleapis.com/v4</c>) over <see cref="HttpClient"/>: the daily roll-up and the
+/// windowed roll-up of the types that have them, and the <c>dataPoints</c> list (or <c>:reconcile</c>) for the points. It returns the raw JSON points; mapping them to
 /// metrics is <see cref="HealthMapper"/>'s job. Failures that stop the run are a <see cref="CollectorException"/> with a
 /// fixed Portuguese message. No message and no log carries a value, a URL, a token or response content.
 /// </summary>
@@ -68,7 +71,11 @@ internal sealed class GoogleHealthClient
     /// <summary>The per-request timeout the DI registration sets.</summary>
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
-    private const int MaxPages = 20;
+    /// <summary>The most pages one read follows.</summary>
+    public const int MaxPages = 20;
+
+    /// <summary>The API's largest page (lists and roll-ups; sessions are capped lower by the API).</summary>
+    public const int MaxPageSize = 10_000;
 
     private readonly HttpClient _http;
     private readonly GoogleAccessTokenProvider _tokens;
@@ -113,10 +120,40 @@ internal sealed class GoogleHealthClient
     }
 
     /// <summary>
-    /// <c>GET users/me/dataTypes/{type}/dataPoints</c> (or <c>:reconcile</c>) with a <paramref name="filter"/>, following
-    /// <c>nextPageToken</c>. Returns the <c>dataPoints</c>.
+    /// <c>POST users/me/dataTypes/{type}/dataPoints:rollUp</c> over the physical range [<paramref name="start"/>,
+    /// <paramref name="end"/>) in windows of <paramref name="window"/> (the API's limit is 14 or 90 days per request, by type).
+    /// Returns the <c>rollupDataPoints</c>; a window without data has no value field.
     /// </summary>
-    public async Task<IReadOnlyList<JsonElement>> ListAsync(string dataType, string filter, int pageSize, bool reconcile, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<JsonElement>> RollUpAsync(string dataType, DateTimeOffset start, DateTimeOffset end, TimeSpan window, CancellationToken cancellationToken)
+    {
+        var points = new List<JsonElement>();
+        string? pageToken = null;
+        for (int page = 0; page < MaxPages; page++)
+        {
+            string body = WindowBody(start, end, window, pageToken);
+            JsonElement answer = await SendAsync(
+                () => new HttpRequestMessage(HttpMethod.Post, $"v4/users/me/dataTypes/{dataType}/dataPoints:rollUp")
+                {
+                    Content = new StringContent(body, Encoding.UTF8, "application/json"),
+                },
+                cancellationToken).ConfigureAwait(false);
+
+            AddItems(answer, "rollupDataPoints", points);
+            pageToken = NextPage(answer);
+            if (pageToken is null)
+            {
+                break;
+            }
+        }
+
+        return points;
+    }
+
+    /// <summary>
+    /// <c>GET users/me/dataTypes/{type}/dataPoints</c> (or <c>:reconcile</c>) with a <paramref name="filter"/>, following
+    /// <c>nextPageToken</c> up to <see cref="MaxPages"/> pages. Returns the <c>dataPoints</c> and whether every page was read.
+    /// </summary>
+    public async Task<PointList> ListAsync(string dataType, string filter, int pageSize, bool reconcile, CancellationToken cancellationToken)
     {
         var points = new List<JsonElement>();
         string? pageToken = null;
@@ -131,11 +168,34 @@ internal sealed class GoogleHealthClient
             pageToken = NextPage(answer);
             if (pageToken is null)
             {
-                break;
+                return new PointList(points, Complete: true);
             }
         }
 
-        return points;
+        return new PointList(points, Complete: false);
+    }
+
+    private static string WindowBody(DateTimeOffset start, DateTimeOffset end, TimeSpan window, string? pageToken)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            writer.WriteStartObject("range");
+            writer.WriteString("startTime", start.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
+            writer.WriteString("endTime", end.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
+            writer.WriteEndObject();
+            writer.WriteString("windowSize", ((long)window.TotalSeconds).ToString(CultureInfo.InvariantCulture) + "s");
+            writer.WriteNumber("pageSize", MaxPageSize);
+            if (pageToken is not null)
+            {
+                writer.WriteString("pageToken", pageToken);
+            }
+
+            writer.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
     }
 
     private static string RollUpBody(DateOnly from, DateOnly toExclusive, string? pageToken)

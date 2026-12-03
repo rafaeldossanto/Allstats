@@ -158,6 +158,66 @@ internal sealed class FakeHealthDailyRepository : IHealthDailyRepository
             .OrderBy(d => d.Day, StringComparer.Ordinal).ToList());
 }
 
+internal sealed class FakeHealthRollupRepository : IHealthRollupRepository
+{
+    public Dictionary<(string DataType, string Day), HealthRollupDocument> Stored { get; } = [];
+
+    public Task<int> UpsertAsync(IReadOnlyCollection<HealthRollupDocument> rollups, CancellationToken cancellationToken = default)
+    {
+        foreach (HealthRollupDocument rollup in rollups)
+        {
+            Stored[(rollup.DataType, rollup.Day)] = rollup;
+        }
+
+        return Task.FromResult(rollups.Count);
+    }
+
+    public Task<IReadOnlyList<HealthRollupDocument>> GetRangeAsync(string dataType, string fromDay, string toDay, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<HealthRollupDocument>>(Stored.Values
+            .Where(d => d.DataType == dataType && string.CompareOrdinal(d.Day, fromDay) >= 0 && string.CompareOrdinal(d.Day, toDay) <= 0)
+            .OrderBy(d => d.Day, StringComparer.Ordinal).ToList());
+}
+
+internal sealed class FakeHealthIntradayRepository : IHealthIntradayRepository
+{
+    public Dictionary<(string DataType, string Day), HealthIntradayDocument> Stored { get; } = [];
+
+    public Task<int> UpsertAsync(IReadOnlyCollection<HealthIntradayDocument> days, CancellationToken cancellationToken = default)
+    {
+        foreach (HealthIntradayDocument day in days)
+        {
+            Stored[(day.DataType, day.Day)] = day;
+        }
+
+        return Task.FromResult(days.Count);
+    }
+
+    public Task<IReadOnlyList<HealthIntradayDocument>> GetRangeAsync(string dataType, string fromDay, string toDay, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<HealthIntradayDocument>>(Stored.Values
+            .Where(d => d.DataType == dataType && string.CompareOrdinal(d.Day, fromDay) >= 0 && string.CompareOrdinal(d.Day, toDay) <= 0)
+            .OrderBy(d => d.Day, StringComparer.Ordinal).ToList());
+}
+
+internal sealed class FakeHealthPointRepository : IHealthPointRepository
+{
+    public Dictionary<(string DataType, string Day), HealthPointsData> Stored { get; } = [];
+
+    public Task<int> UpsertAsync(IReadOnlyCollection<HealthPointsData> days, CancellationToken cancellationToken = default)
+    {
+        foreach (HealthPointsData day in days)
+        {
+            Stored[(day.DataType, day.Day)] = day;
+        }
+
+        return Task.FromResult(days.Count);
+    }
+
+    public Task<IReadOnlyList<HealthPointsData>> GetRangeAsync(string dataType, string fromDay, string toDay, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<HealthPointsData>>(Stored.Values
+            .Where(d => d.DataType == dataType && string.CompareOrdinal(d.Day, fromDay) >= 0 && string.CompareOrdinal(d.Day, toDay) <= 0)
+            .OrderBy(d => d.Day, StringComparer.Ordinal).ToList());
+}
+
 internal sealed class FakeSyncRunStore : ISyncRunStore
 {
     public DateTimeOffset? LastSuccess { get; set; }
@@ -206,7 +266,10 @@ internal sealed class Rig : IDisposable
         Client = new GoogleHealthClient(new HttpClient(Handler) { BaseAddress = GoogleHealthClient.BaseAddress }, Tokens, new NoPacer(), Time);
         Daily = new FakeHealthDailyRepository();
         Runs = new FakeSyncRunStore();
-        Collector = new HealthCollector(Client, Tokens, Daily, Runs);
+        Rollups = new FakeHealthRollupRepository();
+        Intraday = new FakeHealthIntradayRepository();
+        Points = new FakeHealthPointRepository();
+        Collector = new HealthCollector(Client, Tokens, Daily, Rollups, Intraday, Points, Runs);
     }
 
     public FakeSecretStore Secrets { get; }
@@ -224,6 +287,12 @@ internal sealed class Rig : IDisposable
     public FakeHealthDailyRepository Daily { get; }
 
     public FakeSyncRunStore Runs { get; }
+
+    public FakeHealthRollupRepository Rollups { get; }
+
+    public FakeHealthIntradayRepository Intraday { get; }
+
+    public FakeHealthPointRepository Points { get; }
 
     public HealthCollector Collector { get; }
 
