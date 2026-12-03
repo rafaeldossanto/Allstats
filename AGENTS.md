@@ -42,6 +42,7 @@ Project dependencies: `App` → `Core`, `Data`, `Sources.*`; `Sources.*` → `Co
 ## Conventions
 
 - Code, identifiers, commit messages and PRs in **English**; on-screen text in **Portuguese**.
+- Look: night-blue backdrop, frosted cards with large corners (`Card`, `SolidCard` in `Themes/Theme.xaml`), big bold figures, a pill navigation bar. Colour stays in small marks: each area has one accent and an icon (`Controls/AreaLook.cs`) used in round badges, sparklines and bars.
 - Small commits in conventional style (`feat:`, `fix:`, `chore:`, `ci:`, `docs:`, `test:`, `refactor:`).
 - Branches: work on a branch, open the PR against `dev`. `main` receives only reviewed merges from `dev`.
 - `Nullable` and `ImplicitUsings` are on, and `TreatWarningsAsErrors` is on: the build must have zero warnings.

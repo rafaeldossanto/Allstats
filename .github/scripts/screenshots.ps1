@@ -75,6 +75,27 @@ for ($i = 0; $i -lt $names.Count; $i++) {
     Save-Window $handle $names[$i]
 }
 
+# The workouts section of the health page, at the bottom of its scroll.
+$items[4].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+Start-Sleep -Seconds 3
+$scrollCond = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::IsScrollPatternAvailableProperty, $true)
+$scrolled = $false
+foreach ($candidate in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $scrollCond)) {
+    $scroll = $candidate.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern)
+    if ($scroll.Current.VerticallyScrollable -and -not $candidate.Current.IsOffscreen) {
+        $scroll.SetScrollPercent([System.Windows.Automation.ScrollPattern]::NoScroll, 100)
+        $scrolled = $true
+        break
+    }
+}
+if ($scrolled) {
+    Start-Sleep -Seconds 2
+    Save-Window $handle '5b-saude-treinos'
+} else {
+    Write-Warning 'The health page did not scroll.'
+}
+
 # The activity calendar on the overview, switched to spending by its money icon.
 $items[0].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
 Start-Sleep -Seconds 2

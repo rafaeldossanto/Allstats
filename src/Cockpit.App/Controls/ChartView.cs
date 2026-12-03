@@ -16,8 +16,8 @@ namespace Cockpit.App.Controls;
 /// </summary>
 public sealed class ChartView : UserControl
 {
-    private static readonly SKColor Muted = SKColor.Parse("#A1A1AA");
-    private static readonly SKColor Grid = SKColor.Parse("#2A2A2F");
+    private static readonly SKColor Muted = SKColor.Parse("#A3B0C2");
+    private static readonly SKColor Grid = SKColor.Parse("#22324A");
 
     /// <summary>What to draw.</summary>
     public static readonly DependencyProperty ModelProperty = DependencyProperty.Register(
@@ -40,7 +40,7 @@ public sealed class ChartView : UserControl
     /// <summary>Creates the chart.</summary>
     public ChartView()
     {
-        _chart.Background = (System.Windows.Media.Brush)Application.Current.Resources["Surface2Brush"];
+        _chart.Background = System.Windows.Media.Brushes.Transparent; // the card behind shows through
         Content = _chart;
         Height = 190;
     }

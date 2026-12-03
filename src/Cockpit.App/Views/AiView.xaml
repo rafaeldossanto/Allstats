@@ -15,7 +15,7 @@
     </DataTemplate>
   </UserControl.Resources>
   <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Margin="24,0,24,24">
+    <StackPanel Margin="28,0,28,28">
       <c:AreaHeader Margin="0,0,0,20" />
       <c:EmptyState Visibility="{Binding ShowEmpty, Converter={StaticResource BoolVisible}}" />
       <TextBlock Text="{Binding LoadError}" Foreground="{StaticResource BadBrush}" Margin="0,0,0,12"

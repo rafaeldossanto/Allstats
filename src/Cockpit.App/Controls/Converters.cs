@@ -113,7 +113,7 @@ public sealed class SiteStateBrushConverter : IValueConverter
 public sealed class ActivityBrushConverter : IValueConverter
 {
     private static readonly byte[] Alphas = [0x48, 0x80, 0xB8, 0xFF];
-    private static readonly Brush Empty = Freeze(new SolidColorBrush(Color.FromRgb(0x26, 0x26, 0x2B)));
+    private static readonly Brush Empty = Freeze(new SolidColorBrush(Color.FromRgb(0x1E, 0x2A, 0x3C)));
     private static readonly Brush[] Blue = Scale(Color.FromRgb(0x3D, 0x5A, 0xFE));
 
     /// <inheritdoc />

@@ -196,6 +196,28 @@ public class ShellViewModelTests
     }
 
     [Fact]
+    public void The_overview_greets_by_the_time_of_day_and_other_pages_say_what_they_hold()
+    {
+        var rig = new Rig(); // 15:00 local
+
+        Assert.Equal("Boa tarde. Tudo o que importa hoje, num lugar só.", rig.Shell.PageSubtitle);
+
+        rig.Shell.SelectedNav = rig.Shell.NavItems.Single(n => n.Page == AppPage.Health);
+        Assert.Equal("Sono, atividade e treinos, do Google e do Strava.", rig.Shell.PageSubtitle);
+        Assert.All(rig.Shell.NavItems, n => Assert.False(string.IsNullOrEmpty(n.Subtitle)));
+    }
+
+    [Theory]
+    [InlineData(5, "Bom dia.")]
+    [InlineData(11, "Bom dia.")]
+    [InlineData(12, "Boa tarde.")]
+    [InlineData(17, "Boa tarde.")]
+    [InlineData(18, "Boa noite.")]
+    [InlineData(0, "Boa noite.")]
+    [InlineData(4, "Boa noite.")]
+    public void The_greeting_follows_the_hour(int hour, string greeting) => Assert.Equal(greeting, ShellViewModel.Greeting(hour));
+
+    [Fact]
     public void Copy_puts_the_compose_command_on_the_clipboard()
     {
         var rig = new Rig();

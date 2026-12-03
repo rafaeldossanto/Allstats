@@ -2,34 +2,72 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:conv="clr-namespace:Cockpit.App.Controls">
 
-  <!-- Wallet dark theme -->
-  <Color x:Key="BgColor">#0B0B0C</Color>
-  <Color x:Key="Surface1Color">#111113</Color>
-  <Color x:Key="Surface2Color">#17171A</Color>
-  <Color x:Key="Surface3Color">#202024</Color>
-  <Color x:Key="Surface4Color">#2A2A2F</Color>
-  <Color x:Key="TextColor">#F4F4F5</Color>
-  <Color x:Key="MutedColor">#A1A1AA</Color>
-  <Color x:Key="BorderColor">#3F3F46</Color>
+  <!-- Night-blue theme: a deep navy background, glass cards, colour kept for small accents (icons, bars, rings). -->
+  <Color x:Key="BgColor">#0B1422</Color>
+  <Color x:Key="BgTopColor">#12233A</Color>
+  <Color x:Key="BgBottomColor">#0A111D</Color>
+  <Color x:Key="Surface1Color">#0E1828</Color>
+  <Color x:Key="Surface2Color">#0FFFFFFF</Color>
+  <Color x:Key="Surface3Color">#17FFFFFF</Color>
+  <Color x:Key="Surface4Color">#24FFFFFF</Color>
+  <Color x:Key="SolidCardColor">#141A23</Color>
+  <Color x:Key="TextColor">#F3F6FA</Color>
+  <Color x:Key="MutedColor">#A3B0C2</Color>
+  <Color x:Key="BorderColor">#2EFFFFFF</Color>
+  <Color x:Key="HairlineColor">#14FFFFFF</Color>
   <Color x:Key="BlueColor">#3D5AFE</Color>
-  <Color x:Key="AccentColor">#3D5AFE</Color>
+  <Color x:Key="AccentColor">#5B7BFF</Color>
   <Color x:Key="GoodColor">#60A5FA</Color>
   <Color x:Key="WarnColor">#FBBF24</Color>
   <Color x:Key="BadColor">#F87171</Color>
+  <!-- One soft colour per area, for its round icon and little else. -->
+  <Color x:Key="FinanceColor">#3CC48D</Color>
+  <Color x:Key="AiColor">#9A8CFF</Color>
+  <Color x:Key="SitesColor">#38B6F0</Color>
+  <Color x:Key="HealthColor">#FF7B8A</Color>
+  <Color x:Key="SleepColor">#7C83F7</Color>
+  <Color x:Key="NeutralColor">#8A97AB</Color>
 
   <SolidColorBrush x:Key="BgBrush" Color="{StaticResource BgColor}" />
+  <LinearGradientBrush x:Key="WindowBackground" StartPoint="0,0" EndPoint="0,1">
+    <GradientStop Color="{StaticResource BgTopColor}" Offset="0" />
+    <GradientStop Color="{StaticResource BgColor}" Offset="0.45" />
+    <GradientStop Color="{StaticResource BgBottomColor}" Offset="1" />
+  </LinearGradientBrush>
+  <!-- A faint warm glow on the left and a cool one on the right, behind everything. -->
+  <RadialGradientBrush x:Key="WarmGlow" Center="0,0.42" GradientOrigin="0,0.42" RadiusX="0.45" RadiusY="0.55">
+    <GradientStop Color="#2EB7791F" Offset="0" />
+    <GradientStop Color="#00B7791F" Offset="1" />
+  </RadialGradientBrush>
+  <RadialGradientBrush x:Key="CoolGlow" Center="1,0.08" GradientOrigin="1,0.08" RadiusX="0.5" RadiusY="0.5">
+    <GradientStop Color="#265B7BFF" Offset="0" />
+    <GradientStop Color="#005B7BFF" Offset="1" />
+  </RadialGradientBrush>
   <SolidColorBrush x:Key="Surface1Brush" Color="{StaticResource Surface1Color}" />
   <SolidColorBrush x:Key="Surface2Brush" Color="{StaticResource Surface2Color}" />
   <SolidColorBrush x:Key="Surface3Brush" Color="{StaticResource Surface3Color}" />
   <SolidColorBrush x:Key="Surface4Brush" Color="{StaticResource Surface4Color}" />
+  <SolidColorBrush x:Key="SolidCardBrush" Color="{StaticResource SolidCardColor}" />
   <SolidColorBrush x:Key="TextBrush" Color="{StaticResource TextColor}" />
   <SolidColorBrush x:Key="MutedBrush" Color="{StaticResource MutedColor}" />
   <SolidColorBrush x:Key="BorderBrush" Color="{StaticResource BorderColor}" />
+  <SolidColorBrush x:Key="HairlineBrush" Color="{StaticResource HairlineColor}" />
   <SolidColorBrush x:Key="BlueBrush" Color="{StaticResource BlueColor}" />
   <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
   <SolidColorBrush x:Key="GoodBrush" Color="{StaticResource GoodColor}" />
   <SolidColorBrush x:Key="WarnBrush" Color="{StaticResource WarnColor}" />
   <SolidColorBrush x:Key="BadBrush" Color="{StaticResource BadColor}" />
+  <SolidColorBrush x:Key="FinanceBrush" Color="{StaticResource FinanceColor}" />
+  <SolidColorBrush x:Key="AiBrush" Color="{StaticResource AiColor}" />
+  <SolidColorBrush x:Key="SitesBrush" Color="{StaticResource SitesColor}" />
+  <SolidColorBrush x:Key="HealthBrush" Color="{StaticResource HealthColor}" />
+  <SolidColorBrush x:Key="SleepBrush" Color="{StaticResource SleepColor}" />
+  <SolidColorBrush x:Key="NeutralBrush" Color="{StaticResource NeutralColor}" />
+
+  <!-- Fonts: the display cut for titles and big numbers, the text cut for the rest (Segoe UI where they are missing). -->
+  <FontFamily x:Key="DisplayFont">Segoe UI Variable Display, Segoe UI</FontFamily>
+  <FontFamily x:Key="TextFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+  <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
   <!-- Converters -->
   <BooleanToVisibilityConverter x:Key="BoolVisible" />
@@ -41,6 +79,9 @@
   <conv:AreaStatusBrushConverter x:Key="StatusBrush" />
   <conv:SiteStateBrushConverter x:Key="SiteBrush" />
   <conv:ActivityBrushConverter x:Key="ActivityBrush" />
+  <conv:AreaGlyphConverter x:Key="AreaGlyph" />
+  <conv:AreaAccentConverter x:Key="AreaAccent" />
+  <conv:AreaTintConverter x:Key="AreaTint" />
 
   <!-- Text -->
   <Style TargetType="TextBlock">
@@ -50,40 +91,69 @@
     <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
   </Style>
   <Style x:Key="PageTitle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="22" />
-    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+    <Setter Property="FontSize" Value="28" />
+    <Setter Property="FontWeight" Value="Bold" />
+  </Style>
+  <Style x:Key="PageSubtitle" TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="LineHeight" Value="21" />
   </Style>
   <Style x:Key="SectionTitle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontSize" Value="15" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Margin" Value="0,0,0,8" />
   </Style>
   <Style x:Key="BigNumber" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="26" />
-    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+    <Setter Property="FontSize" Value="32" />
+    <Setter Property="FontWeight" Value="Bold" />
   </Style>
   <Style x:Key="MidNumber" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="20" />
-    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+    <Setter Property="FontSize" Value="22" />
+    <Setter Property="FontWeight" Value="Bold" />
   </Style>
   <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
     <Setter Property="FontSize" Value="12" />
   </Style>
+  <!-- A glyph of the icon font. -->
+  <Style x:Key="Icon" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
 
   <!-- Surfaces -->
+  <!-- The default card: frosted glass over the night blue, large rounded corners. -->
   <Style x:Key="Card" TargetType="Border">
     <Setter Property="Background" Value="{StaticResource Surface2Brush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource Surface4Brush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource HairlineBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="12" />
-    <Setter Property="Padding" Value="16" />
+    <Setter Property="CornerRadius" Value="22" />
+    <Setter Property="Padding" Value="20,18" />
+  </Style>
+  <!-- A solid dark card for the headline figures (the strip on the overview). -->
+  <Style x:Key="SolidCard" TargetType="Border" BasedOn="{StaticResource Card}">
+    <Setter Property="Background" Value="{StaticResource SolidCardBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource HairlineBrush}" />
   </Style>
   <Style x:Key="Notice" TargetType="Border">
     <Setter Property="Background" Value="{StaticResource Surface2Brush}" />
     <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="CornerRadius" Value="22" />
     <Setter Property="Padding" Value="24" />
+  </Style>
+  <!-- A round coloured badge holding an icon (Tag = the brush). -->
+  <Style x:Key="IconBadge" TargetType="Border">
+    <Setter Property="Width" Value="32" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="Background" Value="{Binding Tag, RelativeSource={RelativeSource Self}}" />
+    <Setter Property="TextElement.Foreground" Value="#0B1422" />
   </Style>
 
   <!-- Buttons -->
@@ -92,14 +162,14 @@
     <Setter Property="Background" Value="{StaticResource Surface3Brush}" />
     <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Padding" Value="14,7" />
+    <Setter Property="Padding" Value="16,8" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="FocusVisualStyle" Value="{x:Null}" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
           <Border x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="18" Padding="{TemplateBinding Padding}">
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>
           <ControlTemplate.Triggers>
@@ -115,8 +185,8 @@
     </Setter>
   </Style>
   <Style x:Key="AccentButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-    <Setter Property="Background" Value="{StaticResource BlueBrush}" />
-    <Setter Property="BorderBrush" Value="{StaticResource BlueBrush}" />
+    <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
     <Setter Property="Foreground" Value="White" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
@@ -154,8 +224,8 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border x:Name="Frame" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource Surface4Brush}"
-                  BorderThickness="1" CornerRadius="12" Padding="12,10">
+          <Border x:Name="Frame" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource HairlineBrush}"
+                  BorderThickness="1" CornerRadius="18" Padding="14,12">
             <ContentPresenter />
           </Border>
           <ControlTemplate.Triggers>
@@ -180,8 +250,8 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ToggleButton">
-          <Border x:Name="Root" Background="{StaticResource Surface3Brush}" BorderBrush="{StaticResource BorderBrush}"
-                  BorderThickness="1" CornerRadius="9" Padding="12,7">
+          <Border x:Name="Root" Background="{StaticResource Surface3Brush}" BorderBrush="{StaticResource HairlineBrush}"
+                  BorderThickness="1" CornerRadius="21" Width="42" Height="42">
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>
           <ControlTemplate.Triggers>
@@ -210,8 +280,8 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="RadioButton">
-          <Border x:Name="Root" Background="{StaticResource Surface3Brush}" BorderBrush="{StaticResource Surface4Brush}"
-                  BorderThickness="1" CornerRadius="10">
+          <Border x:Name="Root" Background="{StaticResource Surface3Brush}" BorderBrush="{StaticResource HairlineBrush}"
+                  BorderThickness="1" CornerRadius="16">
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
           </Border>
           <ControlTemplate.Triggers>
@@ -246,32 +316,28 @@
     </Style.Triggers>
   </Style>
 
-  <!-- Navigation -->
+  <!-- Navigation: the pill bar at the top; the selected page is a lighter pill inside it. -->
   <Style x:Key="NavItem" TargetType="ListBoxItem">
     <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
-    <Setter Property="Padding" Value="14,9" />
+    <Setter Property="Padding" Value="16,9" />
     <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
-    <Setter Property="Margin" Value="0,2" />
+    <Setter Property="Margin" Value="2,0" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="FocusVisualStyle" Value="{x:Null}" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ListBoxItem">
-          <Grid>
-            <Border x:Name="Root" CornerRadius="10" Background="Transparent" />
-            <Border x:Name="Bar" Width="3" Height="18" HorizontalAlignment="Left" CornerRadius="2" Background="{StaticResource AccentBrush}" Visibility="Collapsed" Margin="0" />
-            <ContentPresenter Margin="{TemplateBinding Padding}" TextElement.Foreground="{TemplateBinding Foreground}" />
-          </Grid>
+          <Border x:Name="Root" CornerRadius="22" Background="Transparent" Padding="{TemplateBinding Padding}">
+            <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}" />
+          </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Root" Property="Background" Value="{StaticResource Surface3Brush}" />
+              <Setter TargetName="Root" Property="Background" Value="{StaticResource Surface2Brush}" />
               <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
             </Trigger>
             <Trigger Property="IsSelected" Value="True">
               <Setter TargetName="Root" Property="Background" Value="{StaticResource Surface4Brush}" />
-              <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
               <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-              <Setter Property="FontWeight" Value="SemiBold" />
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -293,7 +359,7 @@
       <Setter.Value>
         <ControlTemplate TargetType="TextBox">
           <Border x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="1" CornerRadius="9">
+                  BorderThickness="1" CornerRadius="12">
             <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" />
           </Border>
           <ControlTemplate.Triggers>
@@ -316,7 +382,7 @@
       <Setter.Value>
         <ControlTemplate TargetType="PasswordBox">
           <Border x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="1" CornerRadius="9">
+                  BorderThickness="1" CornerRadius="12">
             <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" />
           </Border>
           <ControlTemplate.Triggers>
@@ -332,7 +398,7 @@
     <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
     <Setter Property="IsReadOnly" Value="True" />
     <Setter Property="Background" Value="{StaticResource Surface1Brush}" />
-    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+    <Setter Property="Foreground" Value="#8C9EFF" />
   </Style>
 
   <Style TargetType="CheckBox">
@@ -376,9 +442,9 @@
       <Setter.Value>
         <ControlTemplate TargetType="ProgressBar">
           <Grid>
-            <Border Background="{TemplateBinding Background}" CornerRadius="4" />
+            <Border Background="{TemplateBinding Background}" CornerRadius="5" />
             <Border x:Name="PART_Track" />
-            <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="4" Background="{TemplateBinding Foreground}" />
+            <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="5" Background="{TemplateBinding Foreground}" />
           </Grid>
         </ControlTemplate>
       </Setter.Value>
@@ -404,7 +470,7 @@
                 <Thumb>
                   <Thumb.Template>
                     <ControlTemplate TargetType="Thumb">
-                      <Border Background="{StaticResource Surface4Brush}" CornerRadius="4" Margin="2" />
+                      <Border Background="{StaticResource Surface4Brush}" CornerRadius="4" Margin="2,4" />
                     </ControlTemplate>
                   </Thumb.Template>
                 </Thumb>

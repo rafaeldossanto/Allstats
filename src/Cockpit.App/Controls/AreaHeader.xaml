@@ -8,7 +8,7 @@
       <ColumnDefinition Width="Auto" />
     </Grid.ColumnDefinitions>
     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-      <Border CornerRadius="12" Padding="10,4" Background="{StaticResource Surface3Brush}">
+      <Border CornerRadius="14" Padding="12,6" Background="{StaticResource Surface3Brush}">
         <StackPanel Orientation="Horizontal">
           <Ellipse Width="8" Height="8" Margin="0,1,8,0" Fill="{Binding Status.Kind, Converter={StaticResource StatusBrush}}" />
           <TextBlock Text="{Binding Status.Text}" Style="{StaticResource Caption}" Foreground="{StaticResource TextBrush}" />
