@@ -48,6 +48,13 @@ public sealed record AlertSettings
     public bool NotificationsEnabled { get; init; } = true;
 }
 
+/// <summary>Update checks.</summary>
+public sealed record UpdateSettings
+{
+    /// <summary>Whether the app looks for a newer release when it opens and every 24 hours. Defaults to <c>true</c>.</summary>
+    public bool CheckEnabled { get; init; } = true;
+}
+
 /// <summary>A site shown in the Sites area.</summary>
 public sealed record SiteSettings
 {
@@ -108,6 +115,9 @@ public sealed record CockpitSettings
 
     /// <summary>Alert thresholds and the notification switch.</summary>
     public AlertSettings Alerts { get; init; } = new();
+
+    /// <summary>Update checks.</summary>
+    public UpdateSettings Updates { get; init; } = new();
 
     /// <summary>Sites to monitor.</summary>
     public IReadOnlyList<SiteSettings> Sites { get; init; } = [];

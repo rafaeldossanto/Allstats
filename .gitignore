@@ -14,3 +14,7 @@ TestResults/
 
 # Claude Code local state and worktrees
 .claude/
+
+# Installer build output
+installer/out/
+installer/dist/

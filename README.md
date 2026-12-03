@@ -11,6 +11,16 @@ Nada é fixo para uma pessoa: contas, domínios e fontes são configuração, e 
 
 > **Estado: em construção.** Já existem a base (configuração, cofre, criptografia de campo, agendador, modelo de dados, consultas e modo demonstração), as telas (visão geral, finanças, IA, sites, saúde e configurações), o coletor da Pluggy, os testes e o CI.
 
+## Instalar
+
+Baixe o `Cockpit-Setup.exe` da [última release](https://github.com/rafaeldossanto/Cockpit/releases/latest) e rode. A instalação é por usuário, sem administrador, em `%LOCALAPPDATA%\Programs\Cockpit`, com atalho no menu Iniciar e a opção de abrir com o Windows (inicia escondido na bandeja). Ao lado do instalador há o `Cockpit-Setup.exe.sha256`: para conferir o arquivo, compare com `Get-FileHash .\Cockpit-Setup.exe -Algorithm SHA256`.
+
+O Cockpit ainda precisa de um MongoDB (veja "MongoDB local" abaixo). Desinstalar não apaga o banco nem as credenciais do Gerenciador de Credenciais do Windows, e a pasta `%LOCALAPPDATA%\Cockpit` só é apagada se você responder "Sim" à pergunta do desinstalador (a resposta padrão é "Não").
+
+### Atualização automática
+
+Ao abrir e a cada 24 horas o app pergunta ao GitHub (API pública, sem conta, sem token e sem telemetria) se há uma release **publicada** mais nova. Rascunhos e pré-lançamentos são ignorados. Se houver, aparece um aviso discreto na janela; nada é baixado nem executado até você clicar em "Atualizar". Aí o instalador é baixado para uma pasta temporária, o SHA-256 dele é conferido com o da release (se não bater, o arquivo é apagado e nada roda) e só então ele roda em modo silencioso, fecha o app e abre a versão nova. Dá para desligar a checagem em Configurações. Detalhes e como gerar uma release: [Docs/Release.md](Docs/Release.md).
+
 ## Requisitos
 
 - Windows 10 ou 11

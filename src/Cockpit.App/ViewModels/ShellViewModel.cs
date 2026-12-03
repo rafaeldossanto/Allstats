@@ -75,7 +75,8 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
         AiViewModel ai,
         SitesViewModel sites,
         HealthViewModel health,
-        SettingsViewModel settingsPage)
+        SettingsViewModel settingsPage,
+        UpdateViewModel? updates = null)
     {
         _settings = settings;
         _secrets = secrets;
@@ -89,6 +90,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
         Display = display;
         Overview = overview;
         SettingsPage = settingsPage;
+        Updates = updates;
         _areas = [finance, ai, sites, health];
         _connectedDatabase = settings.Current.EffectiveDatabaseName;
         _connectedDemo = settings.Current.DemoMode;
@@ -128,6 +130,9 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
 
     /// <summary>The Settings page.</summary>
     public SettingsViewModel SettingsPage { get; }
+
+    /// <summary>The notice about a new version (<c>null</c> in tests that do not need it).</summary>
+    public UpdateViewModel? Updates { get; }
 
     /// <summary>The side navigation.</summary>
     public IReadOnlyList<NavItem> NavItems { get; }
