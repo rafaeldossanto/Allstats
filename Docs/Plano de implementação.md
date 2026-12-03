@@ -122,7 +122,7 @@ Com isso, as telas (T03) e os coletores (T04, T05, T08, T10) trabalham em parale
 
 ### Onda 3 — fechamento (S)
 
-**T11 — Visão geral e alertas.** Faixa no topo com o principal de cada área. Alertas: fatura vencendo, limite de IA acima de 90%, site fora do ar, certificado vencendo em menos de 14 dias, login do Google expirado, coleta atrasada. Implementado em `Cockpit.Core/Alerts` (regras puras, limites em `CockpitSettings.Alerts`), `AlertsViewModel`, lista na visão geral, ponto vermelho na bandeja e notificação só para alerta novo, com texto genérico (sem valor nem nome) e opção para desligar nas Configurações.
+**T11 — Visão geral e alertas.** ✅ PR #9, integrada na `dev` em 2026-12-03. Faixa no topo com o principal de cada área. Alertas: fatura vencendo, limite de IA acima de 90%, site fora do ar, certificado vencendo em menos de 14 dias, login do Google expirado, coleta atrasada. Implementado em `Cockpit.Core/Alerts` (regras puras, limites em `CockpitSettings.Alerts`), `AlertsViewModel`, lista na visão geral, ponto vermelho na bandeja e notificação só para alerta novo, com texto genérico (sem valor nem nome) e opção para desligar nas Configurações.
 
 **T12 — Instalador e atualização.** Instalador Inno Setup como o do MiniInfos, release no GitHub nascendo como draft, atualização automática. Prints só do modo demonstração.
 
