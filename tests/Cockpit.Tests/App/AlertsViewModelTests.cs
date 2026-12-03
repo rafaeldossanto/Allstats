@@ -89,6 +89,20 @@ public class AlertsViewModelTests
         Assert.Equal(AppPage.Sites, rig.H.Navigation.Current);
     }
 
+    [Fact]
+    public async Task The_strip_ends_with_sleep_which_opens_Health()
+    {
+        var rig = new Rig();
+        await rig.ReadAll();
+
+        Assert.Equal(5, rig.Overview.Strip.Count);
+        Assert.Same(rig.Health.Sleep, rig.Overview.Strip[^1]);
+
+        rig.Overview.OpenCommand.Execute(rig.Health.Sleep);
+
+        Assert.Equal(AppPage.Health, rig.H.Navigation.Current);
+    }
+
     // ---- the list ----
 
     [Fact]

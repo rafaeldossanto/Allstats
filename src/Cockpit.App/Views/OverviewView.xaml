@@ -2,7 +2,7 @@
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="24,0,24,24">
       <!-- The strip: the main figure of each area, one line. -->
-      <ItemsControl ItemsSource="{Binding Areas}" Margin="0,0,-10,10">
+      <ItemsControl ItemsSource="{Binding Strip}" Margin="0,0,-10,10">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
             <UniformGrid Rows="1" />
@@ -10,25 +10,19 @@
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate>
-            <Border Style="{StaticResource Card}" Margin="0,0,10,0" Padding="14,10" Cursor="Hand" MouseLeftButtonUp="OnCardClicked">
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel>
-                  <StackPanel Orientation="Horizontal">
-                    <Ellipse Width="7" Height="7" Margin="0,1,6,0" Fill="{Binding Status.Kind, Converter={StaticResource StatusBrush}}" />
-                    <TextBlock Text="{Binding Title}" Style="{StaticResource Caption}" />
-                  </StackPanel>
-                  <TextBlock Text="{Binding CardHeadline}" Style="{StaticResource MidNumber}" FontSize="18" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Text="{Binding CardCaption}" Style="{StaticResource Caption}" FontSize="11" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Text="{Binding CardTrend}" FontSize="11" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
-                             Foreground="{Binding CardTrendTone, Converter={StaticResource ToneBrush}}"
-                             Visibility="{Binding CardTrend, Converter={StaticResource TextVisible}}" />
+            <Border Style="{StaticResource Card}" Margin="0,0,10,0" Padding="14,10,14,8" Cursor="Hand" MouseLeftButtonUp="OnCardClicked">
+              <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                  <Ellipse Width="7" Height="7" Margin="0,1,6,0" Fill="{Binding Status.Kind, Converter={StaticResource StatusBrush}}" />
+                  <TextBlock Text="{Binding Title}" Style="{StaticResource Caption}" />
                 </StackPanel>
-                <c:Sparkline Grid.Column="1" Values="{Binding CardSpark}" Width="60" Height="36" VerticalAlignment="Bottom" Margin="6,0,0,2" />
-              </Grid>
+                <TextBlock Text="{Binding CardHeadline}" Style="{StaticResource MidNumber}" FontSize="18" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding CardCaption}" Style="{StaticResource Caption}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding CardTrend}" FontSize="11" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
+                           Foreground="{Binding CardTrendTone, Converter={StaticResource ToneBrush}}"
+                           Visibility="{Binding CardTrend, Converter={StaticResource TextVisible}}" />
+                <c:Sparkline Values="{Binding CardSpark}" Height="26" Margin="0,6,0,0" />
+              </StackPanel>
             </Border>
           </DataTemplate>
         </ItemsControl.ItemTemplate>

@@ -171,10 +171,16 @@ public class AreaViewModelTests
         Assert.Equal("8.432", vm.CardHeadline);
         Assert.Equal("7 h 32 min", vm.LastNightText);
         Assert.Equal("7.000 (+20%)", vm.CardLines[0].Value);
+        Assert.Equal("7 h 32 min", vm.Sleep.CardHeadline);
+        Assert.Equal("noite de 02/12", vm.Sleep.CardCaption);
+        Assert.StartsWith("+", vm.Sleep.CardTrend, StringComparison.Ordinal);
 
         await h.Display.SetAsync(true);
         Assert.Equal(PtBr.Mask, vm.CardHeadline);
         Assert.Equal(PtBr.Mask, vm.LastNightText);
+        Assert.Equal(PtBr.Mask, vm.Sleep.CardHeadline);
+        Assert.Equal(PtBr.Mask, vm.Sleep.CardTrend);
+        Assert.Empty(vm.Sleep.CardSpark);
         Assert.Equal(PtBr.Mask, vm.Metrics[0].TodayText);
     }
 

@@ -35,10 +35,12 @@ public sealed class HealthViewModel : AreaViewModel<HealthOverview>
     {
         _query = query;
         CardCaption = "passos hoje";
+        Sleep = new StripTile("Sono", AppPage.Health, Status) { CardCaption = "última noite" };
         PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(Status))
             {
+                Sleep.Status = Status;
                 OnPropertyChanged(nameof(NeedsSignIn));
                 OnPropertyChanged(nameof(ShowSignInNotice));
                 OnPropertyChanged(nameof(EmptyText));
@@ -49,6 +51,9 @@ public sealed class HealthViewModel : AreaViewModel<HealthOverview>
             }
         };
     }
+
+    /// <summary>Last night's sleep for the overview strip.</summary>
+    public StripTile Sleep { get; }
 
     /// <inheritdoc />
     public override string EmptyText => NeedsSignIn
@@ -130,6 +135,25 @@ public sealed class HealthViewModel : AreaViewModel<HealthOverview>
         CardSpark = Display.HideValues || steps is null ? [] : steps.Series30Days.Where(p => p.Value.HasValue).Select(p => p.Value!.Value).ToList();
         CardTrend = steps?.Average30Days is { } month ? "média 30 d: " + Display.Health(HealthMetric.Steps, month) : string.Empty;
         CardTrendTone = Tone.Neutral;
+
+        // The sleep tile: last night, against the 7 nights before, and the last 30 nights.
+        HealthMetricOverview? sleepMetric = overview.Metrics.FirstOrDefault(m => m.Metric == HealthMetric.SleepMinutes);
+        Sleep.CardHeadline = LastNightText;
+        Sleep.CardCaption = overview.LastNightSleep is { } lastNight ? "noite de " + PtBr.ShortDay(lastNight.Day) : "última noite";
+        Sleep.CardSpark = Display.HideValues || sleepMetric is null
+            ? []
+            : sleepMetric.Series30Days.Where(p => p.Value.HasValue).Select(p => p.Value!.Value).ToList();
+        if (overview.LastNightSleep is { } night7 && sleepMetric?.Average7Days is { } sleepAverage && sleepAverage > 0)
+        {
+            double difference = night7.Minutes - sleepAverage;
+            Sleep.CardTrend = Display.Sensitive((difference >= 0 ? "+" : "-") + PtBr.Hours(Math.Abs(difference)) + " vs. 7 d");
+            Sleep.CardTrendTone = difference >= 0 ? Tone.Good : Tone.Warning;
+        }
+        else
+        {
+            Sleep.CardTrend = string.Empty;
+            Sleep.CardTrendTone = Tone.Neutral;
+        }
 
         double? Value(HealthMetric metric) => overview.Metrics.FirstOrDefault(m => m.Metric == metric)?.Value;
     }
