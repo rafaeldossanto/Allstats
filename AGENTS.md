@@ -25,7 +25,7 @@ src/Cockpit.Core/     UI-free domain: config, scheduler, collectors, rules
 src/Cockpit.Data/     MongoDB: repositories, indexes, field encryption
 src/Cockpit.Sources.Ai/    AI usage collector over the MiniInfos code (linked sources, no UI)
 src/Cockpit.Sources.Sites/ Site collectors: uptime probe and Cloudflare analytics (GraphQL)
-src/Cockpit.Sources.Health/ Health collector (Google Health API) and the Google login (OAuth 2.0 + PKCE, loopback redirect)
+src/Cockpit.Sources.Health/ Health collectors: Google Health API and Strava, with their logins (OAuth 2.0, loopback redirect)
 tests/Cockpit.Tests/       xUnit v3, unit tests (Windows, no Docker)
 tests/Cockpit.Sources.Ai.Tests/  xUnit v3, AI collector tests (fake providers, temp folders, no Docker)
 tests/Cockpit.Sources.Sites.Tests/  xUnit v3, sites collector tests (fake HTTP handler and probe, loopback server, no Docker)
@@ -86,6 +86,13 @@ dotnet test -c Release
 - An `invalid_grant` answer deletes the refresh token and the source reports `Unauthorized` ("sign in again"); the screens keep showing the stored data.
 - **No test calls Google or opens a browser**: tests use a fake HTTP handler, `IBrowserLauncher` fakes, a fake clock (`TimeProvider`, never `Task.Delay`) and a loopback port picked by the OS. Never log or show a code, a token, the client secret, a URL with `code=` or a health value.
 - Register with `services.AddCockpitHealthSource()` after `AddCockpitCore()` and `AddCockpitData()`.
+
+## Strava source
+
+- `Cockpit.Sources.Health/Strava` has the `health.strava` collector (every hour) and the Strava login. It is a **companion** of the health area: `HealthViewModel` shows its data in the "Treinos · Strava" section and its status there, but it does not drive the Saúde status pill. Details: `Docs/Strava - coletor.md`.
+- Login: OAuth 2.0 through the system browser, redirect `http://127.0.0.1:<ephemeral port>/` (the Strava app's callback domain is `localhost`), scopes `read,profile:read_all,activity:read_all`; a return without `activity:read_all` stores nothing. Secrets `StravaClientId`, `StravaClientSecret`, and `StravaRefreshToken` (vault only). Strava rotates the refresh token: always store the newest one.
+- It reads the athlete, stats and zones into `strava_athlete`, every activity into `strava_activities` (the whole history on the first run, then the last 30 days again to catch edits and deletions), and the detail and streams of up to 30 pending activities per run, stopping when the read budget (`X-ReadRateLimit-*`) is near the limit. Names, summary and detail JSON, streams (GPS) and the athlete JSON are encrypted (`strava_activities.name|summary|detail`, `strava_streams.streams`, `strava_athlete.athlete|stats|zones`).
+- **No test calls Strava or opens a browser**: tests use `StravaRig` (fake HTTP handler, fake clock, in-memory stores) and `FakeBrowser`. Never log or show a code, a token, the client secret, an activity name or a coordinate.
 
 ## Overview and alerts (T11)
 
