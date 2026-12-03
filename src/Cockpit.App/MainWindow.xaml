@@ -12,13 +12,13 @@
     <!-- The app: navigation + page -->
     <Grid Visibility="{Binding Phase, Converter={StaticResource EnumVisible}, ConverterParameter=Ready}">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="230" />
+        <ColumnDefinition Width="210" />
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
 
       <Border Background="{StaticResource Surface1Brush}" BorderBrush="{StaticResource Surface3Brush}" BorderThickness="0,0,1,0">
-        <DockPanel Margin="14,22,14,16">
-          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,0,0,26">
+        <DockPanel Margin="12,18,12,12">
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,0,0,20">
             <Border Width="30" Height="30" CornerRadius="9" Background="{StaticResource BlueBrush}">
               <TextBlock Text="C" FontSize="18" FontWeight="Bold" Foreground="{StaticResource LimeBrush}"
                          HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -44,7 +44,7 @@
           <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid Margin="32,24,32,16">
+        <Grid Margin="24,16,24,12">
           <TextBlock Text="{Binding SelectedNav.Title}" Style="{StaticResource PageTitle}" VerticalAlignment="Center" />
           <ToggleButton Style="{StaticResource EyeToggle}" HorizontalAlignment="Right"
                         IsChecked="{Binding Display.HideValues, Mode=OneWay}"
@@ -70,7 +70,7 @@
 
         <StackPanel Grid.Row="1">
         <!-- A new version -->
-        <Border Margin="32,0,32,16" Padding="16,12" CornerRadius="12" Background="{StaticResource Surface2Brush}"
+        <Border Margin="24,0,24,12" Padding="14,10" CornerRadius="12" Background="{StaticResource Surface2Brush}"
                 BorderBrush="{StaticResource BlueBrush}" BorderThickness="1"
                 Visibility="{Binding Updates.IsVisible, FallbackValue=Collapsed, Converter={StaticResource BoolVisible}}">
           <Grid>
@@ -89,7 +89,7 @@
         </Border>
 
         <!-- Database down -->
-        <Border Margin="32,0,32,16" Padding="16,12" CornerRadius="12" Background="{StaticResource Surface2Brush}"
+        <Border Margin="24,0,24,12" Padding="14,10" CornerRadius="12" Background="{StaticResource Surface2Brush}"
                 BorderBrush="{StaticResource WarnBrush}" BorderThickness="1"
                 Visibility="{Binding IsMongoDown, Converter={StaticResource BoolVisible}}">
           <Grid>

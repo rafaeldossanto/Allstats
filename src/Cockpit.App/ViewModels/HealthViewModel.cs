@@ -120,7 +120,18 @@ public sealed class HealthViewModel : AreaViewModel<HealthOverview>
             new CardLine("Média de 7 dias", comparison, tone),
             new CardLine("Sono da última noite", LastNightText),
             new CardLine("FC de repouso", Display.Health(HealthMetric.RestingHeartRate, resting?.Value)),
+            new CardLine("VFC", Display.Health(HealthMetric.HeartRateVariability, Value(HealthMetric.HeartRateVariability))),
+            new CardLine("Minutos em zona ativa", Display.Health(HealthMetric.ActiveZoneMinutes, Value(HealthMetric.ActiveZoneMinutes))),
+            new CardLine("Distância", Display.Health(HealthMetric.Distance, Value(HealthMetric.Distance))),
+            new CardLine("Peso", Display.Health(HealthMetric.Weight, Value(HealthMetric.Weight))),
         ];
+
+        // The strip: steps over the last 30 days (health values, so nothing is drawn while values are hidden).
+        CardSpark = Display.HideValues || steps is null ? [] : steps.Series30Days.Where(p => p.Value.HasValue).Select(p => p.Value!.Value).ToList();
+        CardTrend = steps?.Average30Days is { } month ? "média de 30 dias " + Display.Health(HealthMetric.Steps, month) : string.Empty;
+        CardTrendTone = Tone.Neutral;
+
+        double? Value(HealthMetric metric) => overview.Metrics.FirstOrDefault(m => m.Metric == metric)?.Value;
     }
 
     private HealthMetricBlock Block(HealthMetricOverview m, string today) => new(

@@ -148,14 +148,32 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
             Display.Money(e.Amount))).ToList();
 
         CardHeadline = NetWorthText;
-        List<CardLine> lines =
+        CategorySpending? topCategory = overview.SpendingByCategory.FirstOrDefault(c => c.Current > 0);
+        UpcomingBill? next = overview.UpcomingBills.FirstOrDefault();
+        CardLines =
         [
             new("Saldo", BalanceText),
+            new("Investido", InvestedText),
+            new("Dívida no cartão", CardDebtText, overview.CardDebt > 0 ? Tone.Bad : Tone.Neutral),
             new("Gastos no mês", spending.Current == 0 && spending.Previous == 0 ? PtBr.Missing : SpendingText + (deltaText.Length > 0 ? " · " + deltaText : string.Empty), deltaTone),
+            new("Maior categoria", topCategory is null ? PtBr.Missing : $"{topCategory.Label} · {Display.Money(topCategory.Current)}"),
+            new("Próxima fatura", next is null ? PtBr.Missing : $"{Display.Money(next.Total)} · {DescribeDue(next.DueDate, today)}"),
         ];
-        UpcomingBill? next = overview.UpcomingBills.FirstOrDefault();
-        lines.Add(new CardLine("Próxima fatura", next is null ? PtBr.Missing : $"{Display.Money(next.Total)} · {DescribeDue(next.DueDate, today)}"));
-        CardLines = lines;
+
+        // The strip: net worth over the last 30 days and its change (money, so nothing is drawn while values are hidden).
+        List<decimal> recent = overview.NetWorthSeries.TakeLast(30).Select(p => p.Value).ToList();
+        CardSpark = Display.HideValues ? [] : recent.Select(v => (double)v).ToList();
+        if (recent.Count >= 2)
+        {
+            decimal change = recent[^1] - recent[0];
+            CardTrend = (change >= 0 ? "+" : "-") + Display.Money(Math.Abs(change)) + $" em {recent.Count} dias";
+            CardTrendTone = change >= 0 ? Tone.Good : Tone.Bad;
+        }
+        else
+        {
+            CardTrend = string.Empty;
+            CardTrendTone = Tone.Neutral;
+        }
     }
 
     private static (string Text, Tone Tone) DescribeChange(SpendingComparison spending)

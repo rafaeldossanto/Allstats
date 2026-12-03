@@ -88,6 +88,18 @@ public abstract partial class AreaViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private IReadOnlyList<CardLine> _cardLines = [];
 
+    /// <summary>A short trend under the strip figure (for example "+21% vs. média de 7 dias"), or empty.</summary>
+    [ObservableProperty]
+    private string _cardTrend = string.Empty;
+
+    /// <summary>How <see cref="CardTrend"/> is colored.</summary>
+    [ObservableProperty]
+    private Tone _cardTrendTone;
+
+    /// <summary>The recent series drawn as a sparkline next to the strip figure; empty to draw nothing (or while values are hidden).</summary>
+    [ObservableProperty]
+    private IReadOnlyList<double> _cardSpark = [];
+
     partial void OnHasDataChanged(bool value) => OnPropertyChanged(nameof(ShowEmpty));
 
     partial void OnIsLoadedChanged(bool value) => OnPropertyChanged(nameof(ShowEmpty));

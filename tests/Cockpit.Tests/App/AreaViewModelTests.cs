@@ -85,7 +85,8 @@ public class AreaViewModelTests
         Assert.Contains("vence 05/12 (em 3 dias)", vm.UpcomingBills[0].DueText);
         Assert.Equal("Sem categoria", vm.CategoryChart.Labels[1]);
         Assert.Single(vm.TopExpenses);
-        Assert.Equal(3, vm.CardLines.Count);
+        Assert.Equal(6, vm.CardLines.Count);
+        Assert.NotEmpty(vm.CardSpark);
     }
 
     [Fact]

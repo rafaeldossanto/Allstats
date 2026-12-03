@@ -1,8 +1,8 @@
 <UserControl x:Class="Cockpit.App.Views.OverviewView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:Cockpit.App.Controls">
   <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Margin="32,0,32,32">
+    <StackPanel Margin="24,0,24,24">
       <!-- The strip: the main figure of each area, one line. -->
-      <ItemsControl ItemsSource="{Binding Areas}" Margin="0,0,0,16">
+      <ItemsControl ItemsSource="{Binding Areas}" Margin="0,0,-10,10">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
             <UniformGrid Rows="1" />
@@ -10,22 +10,32 @@
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate>
-            <Border Style="{StaticResource Card}" Margin="0,0,12,0" Padding="16,12" Cursor="Hand" MouseLeftButtonUp="OnCardClicked">
-              <StackPanel>
-                <StackPanel Orientation="Horizontal">
-                  <Ellipse Width="8" Height="8" Margin="0,1,6,0" Fill="{Binding Status.Kind, Converter={StaticResource StatusBrush}}" />
-                  <TextBlock Text="{Binding Title}" Style="{StaticResource Caption}" />
+            <Border Style="{StaticResource Card}" Margin="0,0,10,0" Padding="14,10" Cursor="Hand" MouseLeftButtonUp="OnCardClicked">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                  <StackPanel Orientation="Horizontal">
+                    <Ellipse Width="7" Height="7" Margin="0,1,6,0" Fill="{Binding Status.Kind, Converter={StaticResource StatusBrush}}" />
+                    <TextBlock Text="{Binding Title}" Style="{StaticResource Caption}" />
+                  </StackPanel>
+                  <TextBlock Text="{Binding CardHeadline}" Style="{StaticResource MidNumber}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding CardCaption}" Style="{StaticResource Caption}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding CardTrend}" FontSize="11" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
+                             Foreground="{Binding CardTrendTone, Converter={StaticResource ToneBrush}}"
+                             Visibility="{Binding CardTrend, Converter={StaticResource TextVisible}}" />
                 </StackPanel>
-                <TextBlock Text="{Binding CardHeadline}" Style="{StaticResource MidNumber}" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding CardCaption}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
-              </StackPanel>
+                <c:Sparkline Grid.Column="1" Values="{Binding CardSpark}" Width="76" Height="40" VerticalAlignment="Bottom" Margin="8,0,0,2" />
+              </Grid>
             </Border>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
 
       <!-- The alerts. -->
-      <Border Style="{StaticResource Card}" Margin="0,0,16,16">
+      <Border Style="{StaticResource Card}" Margin="0,0,0,10" Padding="16,12">
         <StackPanel>
           <TextBlock Text="{Binding Alerts.Summary}" Style="{StaticResource SectionTitle}" />
           <TextBlock Text="Nenhum alerta no momento." Style="{StaticResource Caption}"
@@ -33,7 +43,7 @@
           <ItemsControl ItemsSource="{Binding Alerts.Items}" Visibility="{Binding Alerts.HasAlerts, Converter={StaticResource BoolVisible}}">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Grid Margin="0,6">
+                <Grid Margin="0,3">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -56,7 +66,7 @@
       </Border>
 
       <!-- The activity calendar: one rounded square per day of the last year, tokens or spending (picked by the icons). -->
-      <Border Style="{StaticResource Card}" Margin="0,0,16,16" DataContext="{Binding Activity}"
+      <Border Style="{StaticResource Card}" Margin="0,0,0,10" DataContext="{Binding Activity}"
               Visibility="{Binding HasData, FallbackValue=Collapsed, Converter={StaticResource BoolVisible}}">
         <StackPanel>
           <Grid>
@@ -77,7 +87,7 @@
             </StackPanel>
           </Grid>
 
-          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,16,0,0"
+          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,10,0,0"
                         Visibility="{Binding IsMasked, Converter={StaticResource NotBoolVisible}}">
             <Grid HorizontalAlignment="Left">
               <Grid.ColumnDefinitions>
@@ -142,7 +152,7 @@
                      Visibility="{Binding IsMasked, Converter={StaticResource BoolVisible}}" />
 
           <!-- Legend. -->
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0"
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0"
                       Visibility="{Binding IsMasked, Converter={StaticResource NotBoolVisible}}">
             <TextBlock Text="Menos" Style="{StaticResource Caption}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
             <ItemsControl ItemsSource="{Binding Legend}" VerticalAlignment="Center">
@@ -162,8 +172,7 @@
         </StackPanel>
       </Border>
 
-      <TextBlock Text="Um cartão por área. Clique para ver os detalhes." Style="{StaticResource MutedText}" Margin="0,0,0,18" />
-      <ItemsControl ItemsSource="{Binding Areas}">
+      <ItemsControl ItemsSource="{Binding Areas}" Margin="0,0,-10,0">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
             <UniformGrid Columns="2" />
@@ -171,7 +180,7 @@
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate>
-            <Border Style="{StaticResource Card}" Margin="0,0,16,16" Cursor="Hand" MinHeight="210"
+            <Border Style="{StaticResource Card}" Margin="0,0,10,10" Cursor="Hand" ToolTip="Clique para ver os detalhes"
                     MouseLeftButtonUp="OnCardClicked">
               <Grid>
                 <Grid.RowDefinitions>
@@ -186,15 +195,15 @@
                     <TextBlock Text="{Binding Status.Text}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" MaxWidth="260" />
                   </StackPanel>
                 </Grid>
-                <StackPanel Grid.Row="1" Margin="0,14,0,10">
-                  <TextBlock Text="{Binding CardHeadline}" Style="{StaticResource BigNumber}" />
-                  <TextBlock Text="{Binding CardCaption}" Style="{StaticResource Caption}" />
+                <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,8">
+                  <TextBlock Text="{Binding CardHeadline}" Style="{StaticResource BigNumber}" VerticalAlignment="Bottom" />
+                  <TextBlock Text="{Binding CardCaption}" Style="{StaticResource Caption}" VerticalAlignment="Bottom" Margin="8,0,0,5" />
                 </StackPanel>
-                <ItemsControl Grid.Row="2" ItemsSource="{Binding CardLines}" VerticalAlignment="Bottom"
+                <ItemsControl Grid.Row="2" ItemsSource="{Binding CardLines}" VerticalAlignment="Top"
                               Visibility="{Binding HasData, Converter={StaticResource BoolVisible}}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                      <Grid Margin="0,3">
+                      <Grid Margin="0,2">
                         <Grid.ColumnDefinitions>
                           <ColumnDefinition Width="Auto" />
                           <ColumnDefinition Width="*" />

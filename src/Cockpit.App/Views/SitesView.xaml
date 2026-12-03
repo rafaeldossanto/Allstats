@@ -1,6 +1,6 @@
 <UserControl x:Class="Cockpit.App.Views.SitesView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:Cockpit.App.Controls">
   <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Margin="32,0,32,32">
+    <StackPanel Margin="24,0,24,24">
       <c:AreaHeader Margin="0,0,0,20" />
       <c:EmptyState Visibility="{Binding ShowEmpty, Converter={StaticResource BoolVisible}}" />
       <TextBlock Text="{Binding LoadError}" Foreground="{StaticResource BadBrush}" Margin="0,0,0,12"

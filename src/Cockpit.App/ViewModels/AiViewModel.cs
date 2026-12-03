@@ -112,8 +112,46 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
             lines.Add(new CardLine("Maior limite", PtBr.Missing));
         }
 
+        foreach (AiProviderOverview p in overview.Providers)
+        {
+            var parts = new List<string> { PtBr.Tokens(p.TokensToday) + " hoje" };
+            if (p.FiveHourPercent is { } five)
+            {
+                parts.Add("5 h " + PtBr.Percent(five));
+            }
+
+            if (p.WeeklyPercent is { } weekly)
+            {
+                parts.Add("sem. " + PtBr.Percent(weekly));
+            }
+
+            double highest = Math.Max(p.FiveHourPercent ?? 0, p.WeeklyPercent ?? 0);
+            lines.Add(new CardLine(ProviderName(p.Provider), string.Join(" · ", parts), highest > AccentLimit ? ToneFor(highest) : Tone.Neutral));
+        }
+
         lines.Add(new CardLine("Semana", overview.Total.WeekTokens is { } week ? PtBr.Tokens(week) : PtBr.Missing));
+        if (overview.Total.CycleTokens is { } cycle)
+        {
+            lines.Add(new CardLine("Ciclo", PtBr.Tokens(cycle)));
+        }
+
         CardLines = lines;
+
+        // The strip: tokens of the last 7 days, and today against the average of the 6 days before it.
+        IReadOnlyList<DailyPoint<long>> days = overview.Total.Last7Days;
+        CardSpark = days.Select(d => (double)d.Value).ToList();
+        double average = days.Count > 1 ? days.Take(days.Count - 1).Average(d => (double)d.Value) : 0;
+        if (average > 0)
+        {
+            double change = (overview.Total.TokensToday - average) / average * 100;
+            CardTrend = PtBr.SignedPercent(change) + " vs. média da semana";
+            CardTrendTone = change >= 0 ? Tone.Accent : Tone.Neutral;
+        }
+        else
+        {
+            CardTrend = string.Empty;
+            CardTrendTone = Tone.Neutral;
+        }
     }
 
     private static (string Provider, string Window, double Percent, DateTimeOffset? Reset)? Worst(IReadOnlyList<AiProviderOverview> providers)

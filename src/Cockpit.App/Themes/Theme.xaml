@@ -50,16 +50,16 @@
     <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
   </Style>
   <Style x:Key="PageTitle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="24" />
+    <Setter Property="FontSize" Value="22" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style x:Key="SectionTitle" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontSize" Value="14" />
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Margin" Value="0,0,0,10" />
+    <Setter Property="Margin" Value="0,0,0,8" />
   </Style>
   <Style x:Key="BigNumber" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="30" />
+    <Setter Property="FontSize" Value="26" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style x:Key="MidNumber" TargetType="TextBlock">
@@ -75,8 +75,8 @@
     <Setter Property="Background" Value="{StaticResource Surface2Brush}" />
     <Setter Property="BorderBrush" Value="{StaticResource Surface4Brush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="14" />
-    <Setter Property="Padding" Value="20" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="16" />
   </Style>
   <Style x:Key="Notice" TargetType="Border">
     <Setter Property="Background" Value="{StaticResource Surface2Brush}" />
@@ -221,7 +221,7 @@
   <!-- Navigation -->
   <Style x:Key="NavItem" TargetType="ListBoxItem">
     <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
-    <Setter Property="Padding" Value="16,11" />
+    <Setter Property="Padding" Value="14,9" />
     <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
     <Setter Property="Margin" Value="0,2" />
     <Setter Property="Cursor" Value="Hand" />
