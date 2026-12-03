@@ -32,6 +32,7 @@ tests/Cockpit.Sources.Sites.Tests/  xUnit v3, sites collector tests (fake HTTP h
 tests/Cockpit.Sources.Health.Tests/  xUnit v3, health collector and login tests (fake HTTP handler, fake browser, loopback on an ephemeral port, fake clock, no Docker)
 tests/Cockpit.Data.Tests/  xUnit v3, tests against a real MongoDB via Testcontainers (needs Docker)
 external/MiniInfos/   git submodule, read-only, pinned to a commit
+installer/            Inno Setup script (`Cockpit.iss`) and `build.ps1`
 compose.yaml          local MongoDB, 127.0.0.1 only
 Docs/                 plan and documentation
 ```
@@ -90,3 +91,10 @@ dotnet test -c Release
 - Thresholds are `CockpitSettings.Alerts` (`AlertSettings`): bills within 3 days, AI limit above 90%, certificate under 14 days, stale after 3 intervals, notifications on. A source that is off, not configured or that never reported raises nothing; in demonstration mode the data rules still read the synthetic data and the collector rules (sign in, stale) stay quiet.
 - `AlertsViewModel` (App) reads the last overview of each area view model (`AreaViewModel<T>.Snapshot`, `Refreshed` event) and the hub statuses, shows the list on the overview and drives `IAlertSink` (the tray icon: red dot, count, balloon notification, no new package). It notifies only for keys not seen in the previous evaluation and never in demonstration mode.
 - **The text of a notification names nothing**: no amount, no health value, no merchant, no institution, no site. `AppAlert.NotificationText` is one generic sentence per kind; several new alerts become "N alertas novos". The on-screen list may name an institution, provider or site, but never an amount.
+
+## Installer and updates (T12)
+
+- `installer/Cockpit.iss` installs per user (no admin) in `%LOCALAPPDATA%\Programs\Cockpit`. The version is never in the file: `installer/build.ps1 -Version x.y.z` passes `/DAppVersion=`, and the same number is stamped on the app with `-p:Version=`. The uninstaller never deletes `%LOCALAPPDATA%\Cockpit`, the vault or the database by itself: an interactive uninstall asks (default No), a silent one keeps everything.
+- `.github/workflows/release.yml` runs only on a `v*` tag pushed by the owner, builds the installer and creates the release **as a draft** with the installer and its `.sha256`. Only the `draft-release` job has `contents: write`; the only secret is `GITHUB_TOKEN`; actions are pinned by SHA. **No session creates tags or releases.** How to release: `Docs/Release.md`.
+- Updates live in `Cockpit.Core/Updates`: `GitHubReleases` reads the latest *published* release through the public API (no token, no telemetry; the repository is the public constant `GitHubReleases.DefaultRepository`), `Updater` checks at startup and every 24 h (unless `settings.updates.checkEnabled` is off, and then it never touches the network), downloads only after the user clicks "Atualizar", checks the SHA-256 and only then runs the installer silently. A wrong hash deletes the file and runs nothing.
+- **Tests use a fake `HttpMessageHandler`**: no test calls GitHub, downloads a real installer or runs one.

@@ -1,4 +1,4 @@
-; The Cockpit installer: build it with build.ps1, which first publishes the app to out\app.
+﻿; The Cockpit installer: build it with build.ps1, which first publishes the app to out\app.
 
 #define AppName "Cockpit"
 #define AppExe "Cockpit.App.exe"
