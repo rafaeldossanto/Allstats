@@ -40,6 +40,7 @@ public sealed class ChartView : UserControl
     /// <summary>Creates the chart.</summary>
     public ChartView()
     {
+        _chart.Background = (System.Windows.Media.Brush)Application.Current.Resources["Surface2Brush"];
         Content = _chart;
         Height = 190;
     }
@@ -101,7 +102,7 @@ public sealed class ChartView : UserControl
         [
             new Axis
             {
-                Labels = model.Labels.ToList(),
+                Labeler = value => Label(model.Labels, value),
                 LabelsPaint = new SolidColorPaint(Muted),
                 TextSize = 11,
                 SeparatorsPaint = null,
@@ -117,9 +118,15 @@ public sealed class ChartView : UserControl
                 LabelsPaint = new SolidColorPaint(Muted),
                 TextSize = 11,
                 SeparatorsPaint = new SolidColorPaint(Grid) { StrokeThickness = 1 },
-                MinLimit = columns ? 0 : null,
+                MinLimit = columns || model.ZeroBased ? 0 : null,
             },
         ];
+    }
+
+    private static string Label(IReadOnlyList<string> labels, double value)
+    {
+        int index = (int)Math.Round(value);
+        return index >= 0 && index < labels.Count ? labels[index] : string.Empty;
     }
 
     private static ISeries Line(ChartSeries s, Func<double, string> format)

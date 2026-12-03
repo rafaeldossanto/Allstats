@@ -121,7 +121,8 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
             overview.NetWorthSeries.Select(p => PtBr.ShortDay(p.Day)).ToList(),
             [new ChartSeries("Patrimônio", overview.NetWorthSeries.Select(p => (double?)(double)p.Value).ToList(), Palette.At(0))],
             PtBr.MoneyCompact,
-            v => PtBr.Money((decimal)v));
+            v => PtBr.Money((decimal)v),
+            ZeroBased: false);
 
         List<CategorySpending> categories = overview.SpendingByCategory.Take(MaxCategories).ToList();
         CategoryChart = new ChartModel(
@@ -171,7 +172,8 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
         }
 
         string text = PtBr.SignedPercent(change.Value) + " vs. mês anterior";
-        return (text, change.Value > 0 ? Tone.Warning : change.Value < 0 ? Tone.Good : Tone.Neutral);
+        double rounded = Math.Round(change.Value, MidpointRounding.AwayFromZero);
+        return (text, rounded > 0 ? Tone.Warning : rounded < 0 ? Tone.Good : Tone.Neutral);
     }
 
     private static string BillTitle(UpcomingBill bill)

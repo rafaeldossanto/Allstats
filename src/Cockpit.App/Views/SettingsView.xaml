@@ -9,7 +9,9 @@
           <CheckBox IsChecked="{Binding StartWithWindows}" Content="Abrir com o Windows (inicia na bandeja)" Margin="0,0,0,10" />
           <CheckBox IsChecked="{Binding CloseToTray}" Content="Fechar para a bandeja" Margin="0,0,0,10" />
           <CheckBox IsChecked="{Binding HideValues}" Content="Ocultar valores (dinheiro e saúde), para compartilhar a tela" Margin="0,0,0,10" />
-          <CheckBox IsChecked="{Binding DemoMode}" Content="Modo demonstração (dados fictícios no banco cockpit_demo; nenhuma fonte roda)" />
+          <CheckBox IsChecked="{Binding DemoMode}">
+            <TextBlock Text="Modo demonstração (dados fictícios no banco cockpit_demo; nenhuma fonte roda)" />
+          </CheckBox>
           <TextBlock Text="O modo demonstração vale depois de Salvar." Style="{StaticResource Caption}" Margin="30,2,0,0" />
         </StackPanel>
       </Border>

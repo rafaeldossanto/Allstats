@@ -173,6 +173,7 @@
   <Style x:Key="NavItem" TargetType="ListBoxItem">
     <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
     <Setter Property="Padding" Value="16,11" />
+    <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
     <Setter Property="Margin" Value="0,2" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="FocusVisualStyle" Value="{x:Null}" />

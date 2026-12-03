@@ -103,7 +103,8 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
         (string Provider, string Window, double Percent, DateTimeOffset? Reset)? worst = Worst(overview.Providers);
         if (worst is { } w)
         {
-            string reset = w.Reset is { } at ? " · reinicia às " + PtBr.ClockTime(at, now, Time.LocalTimeZone) : string.Empty;
+            string clock = w.Reset is { } at ? PtBr.ClockTime(at, now, Time.LocalTimeZone) : string.Empty;
+            string reset = clock.Length == 0 ? string.Empty : clock.Contains('/') ? " · reinicia " + clock : " · reinicia às " + clock;
             lines.Add(new CardLine("Maior limite", $"{ProviderName(w.Provider)} {PtBr.Percent(w.Percent)} ({w.Window}){reset}", ToneFor(w.Percent)));
         }
         else

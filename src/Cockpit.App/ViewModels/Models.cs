@@ -46,11 +46,13 @@ public sealed record ChartSeries(string Name, IReadOnlyList<double?> Values, str
 /// <param name="Series">The series.</param>
 /// <param name="Format">Formats a value for the Y axis (short).</param>
 /// <param name="FormatDetail">Formats a value for the tooltip (precise); <see cref="Format"/> when <c>null</c>.</param>
+/// <param name="ZeroBased">Whether the Y axis starts at zero (not for net worth, where the variation is what matters).</param>
 public sealed record ChartModel(
     IReadOnlyList<string> Labels,
     IReadOnlyList<ChartSeries> Series,
     Func<double, string> Format,
-    Func<double, string>? FormatDetail = null)
+    Func<double, string>? FormatDetail = null,
+    bool ZeroBased = true)
 {
     /// <summary>A chart with nothing to draw.</summary>
     public static ChartModel Empty { get; } = new([], [], v => v.ToString(System.Globalization.CultureInfo.InvariantCulture));
