@@ -47,11 +47,14 @@ public static class CockpitHost
         services.AddSingleton<NavigationState>();
         services.AddSingleton<DisplayState>();
         services.AddSingleton<SourceStatusHub>();
+        services.AddSingleton<TrayAlertSink>();
+        services.AddSingleton<IAlertSink>(sp => sp.GetRequiredService<TrayAlertSink>());
         services.AddSingleton<AreaContext>();
         services.AddSingleton<FinanceViewModel>();
         services.AddSingleton<AiViewModel>();
         services.AddSingleton<SitesViewModel>();
         services.AddSingleton<HealthViewModel>();
+        services.AddSingleton<AlertsViewModel>();
         services.AddSingleton<OverviewViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<ShellViewModel>();

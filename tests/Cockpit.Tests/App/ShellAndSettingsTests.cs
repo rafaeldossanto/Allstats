@@ -26,13 +26,19 @@ public class ShellViewModelTests
             var ai = new AiViewModel(Ai, H.Context);
             var sites = new SitesViewModel(new FakeQuery<SitesOverview>(Samples.Sites()), H.Context);
             var health = new HealthViewModel(new FakeQuery<HealthOverview>(Samples.Health()), H.Context);
+            Sink = new FakeAlertSink();
+            Alerts = new AlertsViewModel(finance, ai, sites, health, H.Hub, H.Settings, H.Time, [], Sink, H.Navigation);
             SettingsPage = new SettingsViewModel(H.Settings, H.Secrets, new FakeStartup(), H.Display, new FakeHealthAccount(), H.Control);
             Shell = new ShellViewModel(
                 H.Settings, H.Secrets, Connector, H.Control, H.Hub, new SyncDispatcher(), H.Time, Clipboard, H.Navigation, H.Display,
-                new OverviewViewModel(finance, ai, sites, health, H.Navigation), finance, ai, sites, health, SettingsPage);
+                new OverviewViewModel(finance, ai, sites, health, Alerts, H.Navigation), finance, ai, sites, health, SettingsPage);
         }
 
         public Harness H { get; }
+
+        public FakeAlertSink Sink { get; }
+
+        public AlertsViewModel Alerts { get; }
 
         public FakeConnector Connector { get; }
 

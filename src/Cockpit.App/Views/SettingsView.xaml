@@ -8,6 +8,7 @@
           <TextBlock Text="Geral" Style="{StaticResource SectionTitle}" />
           <CheckBox IsChecked="{Binding StartWithWindows}" Content="Abrir com o Windows (inicia na bandeja)" Margin="0,0,0,10" />
           <CheckBox IsChecked="{Binding CloseToTray}" Content="Fechar para a bandeja" Margin="0,0,0,10" />
+          <CheckBox IsChecked="{Binding NotificationsEnabled}" Content="Avisar na bandeja quando surgir um alerta novo (sem valores nem nomes no texto)" Margin="0,0,0,10" />
           <CheckBox IsChecked="{Binding HideValues}" Content="Ocultar valores (dinheiro e saúde), para compartilhar a tela" Margin="0,0,0,10" />
           <CheckBox IsChecked="{Binding DemoMode}">
             <TextBlock Text="Modo demonstração (dados fictícios no banco cockpit_demo; nenhuma fonte roda)" />

@@ -258,6 +258,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _closeToTray = true;
 
+    /// <summary>Whether a new alert pops a Windows notification from the tray icon (applied at once).</summary>
+    [ObservableProperty]
+    private bool _notificationsEnabled = true;
+
     /// <summary>Whether the app opens with Windows (applied at once).</summary>
     [ObservableProperty]
     private bool _startWithWindows;
@@ -316,6 +320,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             CockpitSettings current = _settings.Current;
             DemoMode = current.DemoMode;
             CloseToTray = current.CloseToTray;
+            NotificationsEnabled = current.Alerts.NotificationsEnabled;
             StartWithWindows = _startup.IsOn;
             PluggyItemIds = string.Join(Environment.NewLine, current.Finance.PluggyItemIds);
             HealthLoopbackPort = current.Health.LoopbackPort?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
@@ -460,6 +465,16 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
 
         _ = _settings.SaveAsync(_settings.Current with { CloseToTray = value });
+    }
+
+    partial void OnNotificationsEnabledChanged(bool value)
+    {
+        if (_loading || _settings.Current.Alerts.NotificationsEnabled == value)
+        {
+            return;
+        }
+
+        _ = _settings.SaveAsync(_settings.Current with { Alerts = _settings.Current.Alerts with { NotificationsEnabled = value } });
     }
 
     partial void OnStartWithWindowsChanged(bool value)
