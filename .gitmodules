@@ -1,0 +1,4 @@
+[submodule "external/MiniInfos"]
+	path = external/MiniInfos
+	url = https://github.com/rafaeldossanto/MiniInfos.git
+	branch = dev
