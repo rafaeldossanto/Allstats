@@ -52,6 +52,7 @@ public static class AlertEvaluator
         if (!settings.DemoMode)
         {
             AddGoogleSignIn(alerts, input, settings);
+            AddStravaSignIn(alerts, input, settings);
             AddStale(alerts, input, settings, rules, now);
         }
 
@@ -227,6 +228,29 @@ public static class AlertEvaluator
         }
     }
 
+    private static void AddStravaSignIn(List<AppAlert> alerts, AlertInput input, CockpitSettings settings)
+    {
+        if (settings.GetSource(SourceIds.Strava).Enabled
+            && input.Statuses.TryGetValue(SourceIds.Strava, out SourceStatus? status)
+            && status is { State: SourceState.Error, LastErrorKind: CollectorErrorKind.Unauthorized })
+        {
+            alerts.Add(new AppAlert(
+                "strava-signin",
+                AlertKind.StravaSignIn,
+                AlertArea.Health,
+                AlertSeverity.Warning,
+                "Entre de novo no Strava",
+                "O login do Strava expirou: os treinos não atualizam até você entrar de novo, em Configurações.",
+                "É preciso entrar de novo no Strava.")
+            {
+                Explanation =
+                    "Por que o aviso: o Strava recusou o login guardado, que foi revogado (por exemplo em Configurações → Meus apps no site do Strava) ou deixou de valer. "
+                    + "Os treinos já guardados continuam aparecendo na aba Saúde, mas nada novo chega. "
+                    + "O que fazer: em Configurações → Treinos (Strava), clique em Entrar com Strava e deixe marcada a leitura de todas as atividades. O aviso some na primeira coleta depois do login.",
+            });
+        }
+    }
+
     private static void AddStale(List<AppAlert> alerts, AlertInput input, CockpitSettings settings, AlertSettings rules, DateTimeOffset now)
     {
         foreach (string sourceId in SourceIds.All)
@@ -272,6 +296,7 @@ public static class AlertEvaluator
         SourceIds.Finance => (AlertArea.Finance, "Finanças"),
         SourceIds.SitesAnalytics => (AlertArea.Sites, "Acessos dos sites"),
         SourceIds.SitesUptime => (AlertArea.Sites, "Disponibilidade dos sites"),
+        SourceIds.Strava => (AlertArea.Health, "Treinos (Strava)"),
         _ => (AlertArea.Health, "Saúde"),
     };
 

@@ -234,6 +234,38 @@ public class AlertEvaluatorTests
         Assert.Equal(AlertKind.GoogleSignIn, alert.Kind);
     }
 
+    // ---- Strava sign-in ----
+
+    [Fact]
+    public void A_strava_login_that_expired_alerts_on_health_without_naming_a_value()
+    {
+        var statuses = new Dictionary<string, SourceStatus>
+        {
+            [SourceIds.Strava] = Status(SourceIds.Strava, SourceState.Error, Noon.AddDays(-30), CollectorErrorKind.Unauthorized),
+        };
+        var intervals = new Dictionary<string, TimeSpan> { [SourceIds.Strava] = TimeSpan.FromHours(1) };
+
+        AppAlert alert = Assert.Single(Evaluate(Input(statuses: statuses, intervals: intervals)));
+
+        Assert.Equal(AlertKind.StravaSignIn, alert.Kind);
+        Assert.Equal(AlertArea.Health, alert.Area);
+        Assert.Equal("strava-signin", alert.Key);
+        Assert.StartsWith("Por que o aviso:", alert.Explanation, StringComparison.Ordinal);
+        Assert.Equal("É preciso entrar de novo no Strava.", alert.NotificationText);
+    }
+
+    [Fact]
+    public void A_strava_login_problem_says_nothing_when_strava_is_off()
+    {
+        var statuses = new Dictionary<string, SourceStatus>
+        {
+            [SourceIds.Strava] = Status(SourceIds.Strava, SourceState.Error, kind: CollectorErrorKind.Unauthorized),
+        };
+        var settings = new CockpitSettings().WithSource(SourceIds.Strava, new SourceSettings { Enabled = false });
+
+        Assert.Empty(Evaluate(Input(statuses: statuses), settings));
+    }
+
     // ---- stale collection ----
 
     [Theory]

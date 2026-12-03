@@ -18,6 +18,9 @@ public enum AlertKind
     /// <summary>The Google login is gone: sign in again.</summary>
     GoogleSignIn,
 
+    /// <summary>The Strava login is gone: sign in again.</summary>
+    StravaSignIn,
+
     /// <summary>A source has not collected successfully for too long.</summary>
     StaleCollection,
 }

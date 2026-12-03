@@ -155,6 +155,44 @@
         </StackPanel>
       </Border>
 
+      <!-- Treinos (login do Strava) -->
+      <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+        <StackPanel>
+          <TextBlock Text="Treinos (Strava)" Style="{StaticResource SectionTitle}" />
+          <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,10"
+                     Text="Crie um app em strava.com/settings/api (domínio de retorno: localhost), salve o Client ID e o Client Secret do Strava em Segredos, mais abaixo, e entre. O Cockpit pede só leitura (perfil, equipamentos e atividades, inclusive as privadas) e guarda no cofre apenas a permissão de acesso contínuo. Os treinos aparecem na aba Saúde." />
+          <StackPanel Orientation="Horizontal">
+            <Button Content="Entrar com Strava" Style="{StaticResource AccentButton}" Command="{Binding SignInStravaCommand}" />
+            <Button Content="Sair" Margin="8,0,0,0" Command="{Binding SignOutStravaCommand}" />
+            <TextBlock VerticalAlignment="Center" Margin="12,0,0,0">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                  <Setter Property="Text" Value="não conectado" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding StravaSignedIn}" Value="True">
+                      <Setter Property="Text" Value="conectado (cofre)" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </StackPanel>
+          <TextBlock Text="{Binding StravaMessage}" TextWrapping="Wrap" Margin="0,8,0,0"
+                     Visibility="{Binding StravaMessage, Converter={StaticResource TextVisible}}">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{StaticResource GoodBrush}" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding StravaMessageIsError}" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource BadBrush}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+        </StackPanel>
+      </Border>
+
       <!-- Salvar -->
       <StackPanel Orientation="Horizontal" Margin="0,0,0,24">
         <Button Content="Salvar configurações" Style="{StaticResource AccentButton}" Command="{Binding SaveCommand}" />

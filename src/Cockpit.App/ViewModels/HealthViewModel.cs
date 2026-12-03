@@ -57,7 +57,7 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
 
     /// <summary>Creates the area.</summary>
     public HealthViewModel(IHealthOverviewQuery query, AreaContext context)
-        : base(AppPage.Health, "Saúde", [SourceIds.Health], context)
+        : base(AppPage.Health, "Saúde", [SourceIds.Health], context, [SourceIds.Strava])
     {
         _query = query;
         CardCaption = "passos hoje";
@@ -80,6 +80,9 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
 
     /// <summary>Last night's sleep for the overview strip.</summary>
     public StripTile Sleep { get; }
+
+    /// <summary>The workouts block (Strava).</summary>
+    public TrainingViewModel Training { get; } = new();
 
     /// <inheritdoc />
     public override string EmptyText => NeedsSignIn
@@ -180,11 +183,12 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
     {
         _last = overview;
         string today = DayKey.Today(Time);
-        HasData = overview.LastNightSleep is not null || overview.Metrics.Any(m => m.Value.HasValue);
+        HasData = overview.LastNightSleep is not null || overview.Metrics.Any(m => m.Value.HasValue) || overview.Training is { ActivityCount: > 0 };
 
         Metrics = overview.Metrics.Select(m => Block(m, today)).ToList();
         OnPropertyChanged(nameof(SelectedMetric));
         ProjectSleep(overview);
+        Training.Project(overview.Training, Display, today, CompanionStatus(SourceIds.Strava));
         LastNightText = overview.LastNightSleep is { } sleep ? Display.Sensitive(PtBr.Hours(sleep.Minutes)) : PtBr.Missing;
         LastNightCaption = overview.LastNightSleep is { } night ? "noite de " + PtBr.ShortDay(night.Day) : string.Empty;
 
@@ -241,6 +245,16 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
         }
 
         double? Value(HealthMetric metric) => overview.Metrics.FirstOrDefault(m => m.Metric == metric)?.Value;
+    }
+
+    /// <inheritdoc />
+    protected override void OnCompanionStatusChanged()
+    {
+        // Called from the base constructor too, before the fields are set.
+        if (Training is not null)
+        {
+            Training.StatusText = CompanionStatus(SourceIds.Strava).Text;
+        }
     }
 
     private HealthMetricBlock Block(HealthMetricOverview m, string today) => new(

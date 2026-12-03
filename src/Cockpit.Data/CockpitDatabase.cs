@@ -128,6 +128,17 @@ public sealed class CockpitDatabase
         await CreateAsync<HealthPointsDocument>(CollectionNames.HealthPoints, cancellationToken,
             Unique("dataType_day", Keys<HealthPointsDocument>().Ascending(d => d.DataType).Ascending(d => d.Day))).ConfigureAwait(false);
 
+        await CreateAsync<StravaActivityDocument>(CollectionNames.StravaActivities, cancellationToken,
+            Unique("activityId", Keys<StravaActivityDocument>().Ascending(d => d.ActivityId)),
+            Plain("day", Keys<StravaActivityDocument>().Descending(d => d.Day)),
+            Plain("start", Keys<StravaActivityDocument>().Descending(d => d.Start))).ConfigureAwait(false);
+
+        await CreateAsync<StravaStreamsDocument>(CollectionNames.StravaStreams, cancellationToken,
+            Unique("activityId", Keys<StravaStreamsDocument>().Ascending(d => d.ActivityId))).ConfigureAwait(false);
+
+        await CreateAsync<StravaAthleteDocument>(CollectionNames.StravaAthlete, cancellationToken,
+            Unique("key", Keys<StravaAthleteDocument>().Ascending(d => d.Key))).ConfigureAwait(false);
+
         await CreateAsync<SyncRunDocument>(CollectionNames.SyncRuns, cancellationToken,
             Unique("source_startedAt", Keys<SyncRunDocument>().Ascending(d => d.Source).Descending(d => d.StartedAt)),
             new CreateIndexModel<SyncRunDocument>(

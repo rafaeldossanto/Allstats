@@ -37,6 +37,9 @@ public static class CockpitDataServiceCollectionExtensions
         services.TryAddSingleton<IHealthRollupRepository, HealthRollupRepository>();
         services.TryAddSingleton<IHealthIntradayRepository, HealthIntradayRepository>();
         services.TryAddSingleton<IHealthPointRepository, HealthPointRepository>();
+        services.TryAddSingleton<IStravaActivityRepository, StravaActivityRepository>();
+        services.TryAddSingleton<IStravaStreamsRepository, StravaStreamsRepository>();
+        services.TryAddSingleton<IStravaAthleteRepository, StravaAthleteRepository>();
         services.TryAddSingleton<SyncRunRepository>();
         services.TryAddSingleton<ISyncRunStore>(sp => sp.GetRequiredService<SyncRunRepository>());
         services.TryAddSingleton<MetaRepository>();

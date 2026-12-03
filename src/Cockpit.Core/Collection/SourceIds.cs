@@ -18,6 +18,9 @@ public static class SourceIds
     /// <summary>Health (Google Health API).</summary>
     public const string Health = "health";
 
+    /// <summary>Workouts (Strava API), shown on the Saúde page next to the Google data.</summary>
+    public const string Strava = "health.strava";
+
     /// <summary>All known sources, in display order.</summary>
-    public static IReadOnlyList<string> All { get; } = [Ai, Finance, SitesAnalytics, SitesUptime, Health];
+    public static IReadOnlyList<string> All { get; } = [Ai, Finance, SitesAnalytics, SitesUptime, Health, Strava];
 }

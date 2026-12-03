@@ -6,6 +6,7 @@ using Cockpit.App.Infrastructure;
 using Cockpit.Core.Collection;
 using Cockpit.Core.Config;
 using Cockpit.Sources.Health.Auth;
+using Cockpit.Sources.Health.Strava;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -174,21 +175,29 @@ public sealed partial class SecretFieldViewModel : ObservableObject
 public sealed partial class SettingsViewModel : ObservableObject
 {
     private static readonly Regex SiteIdPattern = new("^[a-z0-9][a-z0-9_-]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
-    private static readonly SecretKey[] HiddenSecrets = [SecretKey.DataKey, SecretKey.GoogleRefreshToken];
+    private static readonly SecretKey[] HiddenSecrets = [SecretKey.DataKey, SecretKey.GoogleRefreshToken, SecretKey.StravaRefreshToken];
 
     private readonly ISettingsStore _settings;
     private readonly IStartupShortcut _startup;
     private readonly IHealthAccount _health;
+    private readonly IStravaAccount _strava;
     private readonly ICollectionControl _control;
     private bool _loading;
 
     /// <summary>Creates the page from the current settings.</summary>
     public SettingsViewModel(
-        ISettingsStore settings, ISecretStore secrets, IStartupShortcut startup, DisplayState display, IHealthAccount health, ICollectionControl control)
+        ISettingsStore settings,
+        ISecretStore secrets,
+        IStartupShortcut startup,
+        DisplayState display,
+        IHealthAccount health,
+        IStravaAccount strava,
+        ICollectionControl control)
     {
         _settings = settings;
         _startup = startup;
         _health = health;
+        _strava = strava;
         _control = control;
         Display = display;
         Secrets = SecretCatalog.All
@@ -249,6 +258,26 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _healthMessageIsError;
 
+    /// <summary>Whether a Strava login is stored.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SignInStravaCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SignOutStravaCommand))]
+    private bool _stravaSignedIn;
+
+    /// <summary>Whether a Strava login is in progress.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SignInStravaCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SignOutStravaCommand))]
+    private bool _stravaBusy;
+
+    /// <summary>The result of the last Strava login or logout. Never carries a token or a code.</summary>
+    [ObservableProperty]
+    private string _stravaMessage = string.Empty;
+
+    /// <summary>Whether <see cref="StravaMessage"/> is an error.</summary>
+    [ObservableProperty]
+    private bool _stravaMessageIsError;
+
     /// <summary>A fixed loopback port for the login redirect; empty means an ephemeral one (Desktop app clients).</summary>
     [ObservableProperty]
     private string _healthLoopbackPort = string.Empty;
@@ -303,6 +332,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         SourceIds.SitesAnalytics => "Sites: acessos (Cloudflare)",
         SourceIds.SitesUptime => "Sites: disponibilidade",
         SourceIds.Health => "Saúde (Google)",
+        SourceIds.Strava => "Treinos (Strava)",
         _ => sourceId,
     };
 
@@ -315,6 +345,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         SecretKey.CloudflareApiToken => "Cloudflare: token de leitura",
         SecretKey.GoogleClientId => "Google: Client ID",
         SecretKey.GoogleClientSecret => "Google: Client Secret",
+        SecretKey.StravaClientId => "Strava: Client ID",
+        SecretKey.StravaClientSecret => "Strava: Client Secret",
         _ => key.ToString(),
     };
 
@@ -335,6 +367,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             HealthLoopbackPort = current.Health.LoopbackPort?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
             SleepGoalHours = (current.Health.EffectiveSleepGoalMinutes / 60.0).ToString("0.##", CultureInfo.GetCultureInfo("pt-BR"));
             HealthSignedIn = _health.IsSignedIn;
+            StravaSignedIn = _strava.IsSignedIn;
 
             Sources.Clear();
             foreach (string id in SourceIds.All)
@@ -389,6 +422,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             HealthSignInResult result = await _health.SignInAsync();
             HealthSignedIn = _health.IsSignedIn;
+            StravaSignedIn = _strava.IsSignedIn;
             HealthMessage = result.Message;
             HealthMessageIsError = !result.Succeeded;
             if (result.Succeeded)
@@ -415,6 +449,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             await _health.SignOutAsync();
             HealthSignedIn = _health.IsSignedIn;
+            StravaSignedIn = _strava.IsSignedIn;
             HealthMessage = "Você saiu da conta do Google. Os dados já coletados continuam no painel.";
             HealthMessageIsError = false;
             await _control.RefreshNowAsync(SourceIds.Health);
@@ -426,6 +461,55 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     private bool CanSignOut() => !HealthBusy && HealthSignedIn;
+
+    /// <summary>Opens the system browser on Strava's authorization page and waits for the return.</summary>
+    [RelayCommand(CanExecute = nameof(CanSignInStrava))]
+    private async Task SignInStravaAsync()
+    {
+        StravaBusy = true;
+        StravaMessage = "Aguardando o login no navegador…";
+        StravaMessageIsError = false;
+        try
+        {
+            HealthSignInResult result = await _strava.SignInAsync();
+            StravaSignedIn = _strava.IsSignedIn;
+            StravaMessage = result.Message;
+            StravaMessageIsError = !result.Succeeded;
+            if (result.Succeeded)
+            {
+                StravaMessage = "Login concluído. Buscando os treinos (o histórico completo chega aos poucos)…";
+                await _control.RefreshNowAsync(SourceIds.Strava);
+                StravaMessage = "Login concluído.";
+            }
+        }
+        finally
+        {
+            StravaBusy = false;
+        }
+    }
+
+    private bool CanSignInStrava() => !StravaBusy && !StravaSignedIn;
+
+    /// <summary>Forgets the Strava login (and revokes the app's access on Strava).</summary>
+    [RelayCommand(CanExecute = nameof(CanSignOutStrava))]
+    private async Task SignOutStravaAsync()
+    {
+        StravaBusy = true;
+        try
+        {
+            await _strava.SignOutAsync();
+            StravaSignedIn = _strava.IsSignedIn;
+            StravaMessage = "Você saiu da conta do Strava. Os treinos já coletados continuam no painel.";
+            StravaMessageIsError = false;
+            await _control.RefreshNowAsync(SourceIds.Strava);
+        }
+        finally
+        {
+            StravaBusy = false;
+        }
+    }
+
+    private bool CanSignOutStrava() => !StravaBusy && StravaSignedIn;
 
     /// <summary>Adds an empty site to the list.</summary>
     [RelayCommand]

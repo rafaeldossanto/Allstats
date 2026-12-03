@@ -3,6 +3,7 @@ using Cockpit.Core.Config;
 using Cockpit.Data.Repositories;
 using Cockpit.Sources.Health.Api;
 using Cockpit.Sources.Health.Auth;
+using Cockpit.Sources.Health.Strava;
 using Cockpit.Sources.Health.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -20,12 +21,15 @@ public sealed class DependencyInjectionTests
         services.AddSingleton<IHealthRollupRepository, FakeHealthRollupRepository>();
         services.AddSingleton<IHealthIntradayRepository, FakeHealthIntradayRepository>();
         services.AddSingleton<IHealthPointRepository, FakeHealthPointRepository>();
+        services.AddSingleton<IStravaActivityRepository, FakeStravaActivityRepository>();
+        services.AddSingleton<IStravaStreamsRepository, FakeStravaStreamsRepository>();
+        services.AddSingleton<IStravaAthleteRepository, FakeStravaAthleteRepository>();
         services.AddSingleton<ISyncRunStore, FakeSyncRunStore>();
         return services;
     }
 
     [Fact]
-    public void Registers_the_collector_as_icollector_exactly_once()
+    public void Registers_the_google_and_strava_collectors_exactly_once()
     {
         ServiceCollection services = Services();
 
@@ -33,10 +37,14 @@ public sealed class DependencyInjectionTests
         services.AddCockpitHealthSource();
 
         using ServiceProvider provider = services.BuildServiceProvider(validateScopes: true);
-        ICollector collector = Assert.Single(provider.GetServices<ICollector>());
-        Assert.IsType<HealthCollector>(collector);
-        Assert.Equal(SourceIds.Health, collector.SourceId);
-        Assert.Equal(TimeSpan.FromHours(2), collector.DefaultInterval);
+        List<ICollector> collectors = provider.GetServices<ICollector>().ToList();
+        Assert.Equal(2, collectors.Count);
+        ICollector google = Assert.Single(collectors, c => c is HealthCollector);
+        Assert.Equal(SourceIds.Health, google.SourceId);
+        Assert.Equal(TimeSpan.FromHours(2), google.DefaultInterval);
+        ICollector strava = Assert.Single(collectors, c => c is StravaCollector);
+        Assert.Equal(SourceIds.Strava, strava.SourceId);
+        Assert.Equal(TimeSpan.FromHours(1), strava.DefaultInterval);
     }
 
     [Fact]
@@ -48,6 +56,8 @@ public sealed class DependencyInjectionTests
         using ServiceProvider provider = services.BuildServiceProvider(validateScopes: true);
 
         Assert.IsType<GoogleHealthAccount>(provider.GetRequiredService<IHealthAccount>());
+        Assert.IsType<StravaAccount>(provider.GetRequiredService<IStravaAccount>());
+        Assert.NotNull(provider.GetRequiredService<StravaClient>());
         Assert.NotNull(provider.GetRequiredService<GoogleHealthClient>());
         Assert.NotNull(provider.GetRequiredService<IBrowserLauncher>());
     }

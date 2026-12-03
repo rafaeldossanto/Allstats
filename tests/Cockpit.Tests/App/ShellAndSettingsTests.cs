@@ -28,7 +28,7 @@ public class ShellViewModelTests
             var health = new HealthViewModel(new FakeQuery<HealthOverview>(Samples.Health()), H.Context);
             Sink = new FakeAlertSink();
             Alerts = new AlertsViewModel(finance, ai, sites, health, H.Hub, H.Settings, H.Time, [], Sink, H.Navigation);
-            SettingsPage = new SettingsViewModel(H.Settings, H.Secrets, new FakeStartup(), H.Display, new FakeHealthAccount(), H.Control);
+            SettingsPage = new SettingsViewModel(H.Settings, H.Secrets, new FakeStartup(), H.Display, new FakeHealthAccount(), new FakeStravaAccount(), H.Control);
             Shell = new ShellViewModel(
                 H.Settings, H.Secrets, Connector, H.Control, H.Hub, new SyncDispatcher(), H.Time, Clipboard, H.Navigation, H.Display,
                 new OverviewViewModel(finance, ai, sites, health, Alerts, H.Navigation), finance, ai, sites, health, SettingsPage);
@@ -206,8 +206,57 @@ public class ShellViewModelTests
 
 public class SettingsViewModelTests
 {
-    private static SettingsViewModel Create(Harness h, FakeStartup? startup = null, FakeHealthAccount? health = null) =>
-        new(h.Settings, h.Secrets, startup ?? new FakeStartup(), h.Display, health ?? new FakeHealthAccount(), h.Control);
+    private static SettingsViewModel Create(Harness h, FakeStartup? startup = null, FakeHealthAccount? health = null, FakeStravaAccount? strava = null) =>
+        new(h.Settings, h.Secrets, startup ?? new FakeStartup(), h.Display, health ?? new FakeHealthAccount(), strava ?? new FakeStravaAccount(), h.Control);
+
+    [Fact]
+    public async Task Signing_in_with_strava_updates_the_state_and_refreshes_only_strava()
+    {
+        var h = new Harness();
+        var account = new FakeStravaAccount();
+        SettingsViewModel vm = Create(h, strava: account);
+        Assert.False(vm.StravaSignedIn);
+
+        await vm.SignInStravaCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, account.SignIns);
+        Assert.True(vm.StravaSignedIn);
+        Assert.False(vm.StravaMessageIsError);
+        Assert.Equal([SourceIds.Strava], h.Control.Refreshed);
+        Assert.False(vm.SignInStravaCommand.CanExecute(null));
+        Assert.True(vm.SignOutStravaCommand.CanExecute(null));
+        Assert.False(vm.HealthSignedIn); // the Google login is a separate thing
+    }
+
+    [Fact]
+    public async Task A_failed_strava_login_shows_the_safe_message_and_refreshes_nothing()
+    {
+        var h = new Harness();
+        var account = new FakeStravaAccount { Result = new(false, "Faltou a permissão de ler as atividades.") };
+        SettingsViewModel vm = Create(h, strava: account);
+
+        await vm.SignInStravaCommand.ExecuteAsync(null);
+
+        Assert.False(vm.StravaSignedIn);
+        Assert.True(vm.StravaMessageIsError);
+        Assert.Equal("Faltou a permissão de ler as atividades.", vm.StravaMessage);
+        Assert.Empty(h.Control.Refreshed);
+    }
+
+    [Fact]
+    public async Task Signing_out_of_strava_forgets_the_login()
+    {
+        var h = new Harness();
+        var account = new FakeStravaAccount { IsSignedIn = true };
+        SettingsViewModel vm = Create(h, strava: account);
+        Assert.True(vm.StravaSignedIn);
+
+        await vm.SignOutStravaCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, account.SignOuts);
+        Assert.False(vm.StravaSignedIn);
+        Assert.Equal([SourceIds.Strava], h.Control.Refreshed);
+    }
 
     [Fact]
     public async Task Signing_in_with_google_updates_the_state_and_refreshes_only_health()
@@ -275,8 +324,9 @@ public class SettingsViewModelTests
     public void Secrets_exclude_the_data_key_and_the_refresh_token()
     {
         SettingsViewModel vm = Create(new Harness());
-        Assert.DoesNotContain(vm.Secrets, s => s.Key is SecretKey.DataKey or SecretKey.GoogleRefreshToken);
-        Assert.Equal(6, vm.Secrets.Count);
+        Assert.DoesNotContain(vm.Secrets, s => s.Key is SecretKey.DataKey or SecretKey.GoogleRefreshToken or SecretKey.StravaRefreshToken);
+        Assert.Equal(8, vm.Secrets.Count);
+        Assert.Contains(vm.Secrets, s => s.Key == SecretKey.StravaClientSecret);
     }
 
     [Fact]
