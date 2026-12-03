@@ -5,7 +5,6 @@ name: cockpit
 services:
   mongo:
     image: mongo:8
-    container_name: cockpit-mongo
     restart: unless-stopped
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${COCKPIT_MONGO_USER:?Set COCKPIT_MONGO_USER in .env (see .env.example)}
