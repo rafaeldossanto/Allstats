@@ -34,6 +34,10 @@ jobs:
       - name: Test
         run: dotnet test --project tests/Cockpit.Tests/Cockpit.Tests.csproj -c Release --no-build
 
+      # Fake providers and temp folders only: no test reads real AI logs.
+      - name: Test AI source
+        run: dotnet test --project tests/Cockpit.Sources.Ai.Tests/Cockpit.Sources.Ai.Tests.csproj -c Release --no-build
+
       - name: Test (finance source)
         run: dotnet test --project tests/Cockpit.Sources.Finance.Tests/Cockpit.Sources.Finance.Tests.csproj -c Release --no-build
 

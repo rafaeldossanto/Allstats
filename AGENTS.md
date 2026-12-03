@@ -23,14 +23,16 @@ Cockpit is an open source Windows dashboard (.NET 10 + WPF) that gathers finance
 src/Cockpit.App/      WPF: windows, cards, tray, Settings
 src/Cockpit.Core/     UI-free domain: config, scheduler, collectors, rules
 src/Cockpit.Data/     MongoDB: repositories, indexes, field encryption
+src/Cockpit.Sources.Ai/    AI usage collector over the MiniInfos code (linked sources, no UI)
 tests/Cockpit.Tests/       xUnit v3, unit tests (Windows, no Docker)
+tests/Cockpit.Sources.Ai.Tests/  xUnit v3, AI collector tests (fake providers, temp folders, no Docker)
 tests/Cockpit.Data.Tests/  xUnit v3, tests against a real MongoDB via Testcontainers (needs Docker)
 external/MiniInfos/   git submodule, read-only, pinned to a commit
 compose.yaml          local MongoDB, 127.0.0.1 only
 Docs/                 plan and documentation
 ```
 
-Project dependencies: `App` → `Core`, `Data`; `Data` → `Core`; `Core` references nothing. Screens read only from MongoDB, never directly from a source; collectors write to MongoDB.
+Project dependencies: `App` → `Core`, `Data`, `Sources.*`; `Sources.*` → `Core`, `Data`; `Data` → `Core`; `Core` references nothing. Screens read only from MongoDB, never directly from a source; collectors write to MongoDB.
 
 ## Conventions
 
@@ -61,3 +63,11 @@ dotnet test -c Release
 - Sensitive text goes through `IFieldProtector` with the context `collection.field`; repositories do it for you.
 - A collector implements `ICollector`, throws `CollectorException` with a safe message (no data, no URL) and is run by `CollectorScheduler`. Screens read only the `I*OverviewQuery` interfaces.
 - Call `DatabaseInitializer.InitializeAsync` once at startup, and again after the database changes (demonstration mode).
+
+## AI source (T04)
+
+- `Cockpit.Sources.Ai` compiles the MiniInfos provider, subscription and storage sources by linked `Compile Include` (as `external/MiniInfos/desktop/MiniInfos.Desktop.csproj` does), without any UI. Only `MiniInfosUsageSource` touches MiniInfos types; the collector depends on `IAiUsageSource`, so tests use fakes.
+- **No test creates the real MiniInfos providers**: they read the owner's chat logs from the user profile, which cannot be redirected. Tests use fake `IUsageProvider`s or fake `IAiUsageSource`s, and temp folders.
+- MiniInfos reads `MINIINFOS_DATA_DIR` once into a static. `AddCockpitAiSource()` (and the adapter, before it creates the providers) sets it to `CockpitPaths.AiDataDir` (`%LOCALAPPDATA%\Cockpit\ai`), so Cockpit keeps its own ledgers and never writes into an installed MiniInfos' folder.
+- On the first collection, if `AiDataDir` has no ledger and `CockpitPaths.MiniInfosSourceDirectory` (`%LOCALAPPDATA%\MiniInfos`, `COCKPIT_MINIINFOS_SOURCE_DIR` in tests) exists, `AiDataImporter` **copies** the ledgers and `subscriptions.json` (bytes only, source read-only) and writes `import.done`.
+- Register with `services.AddCockpitAiSource()` after `AddCockpitCore()` and `AddCockpitData()`.
