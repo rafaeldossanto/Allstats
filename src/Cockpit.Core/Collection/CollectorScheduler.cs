@@ -405,8 +405,7 @@ public sealed class CollectorScheduler : IAsyncDisposable
 
     private static TimeSpan EffectiveInterval(ICollector collector, CockpitSettings settings)
     {
-        TimeSpan? configured = settings.GetSource(collector.SourceId).Interval;
-        return configured is { } value && value > TimeSpan.Zero ? value : collector.DefaultInterval;
+        return settings.EffectiveInterval(collector.SourceId, collector.DefaultInterval);
     }
 
     private void OnSettingsChanged(object? sender, CockpitSettings settings)

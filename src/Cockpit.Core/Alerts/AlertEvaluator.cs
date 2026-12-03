@@ -1,0 +1,257 @@
+using System.Globalization;
+using Cockpit.Core.Collection;
+using Cockpit.Core.Config;
+using Cockpit.Core.Overview;
+
+namespace Cockpit.Core.Alerts;
+
+/// <summary>What the alert rules look at: what the overview queries returned and how the sources are doing.</summary>
+/// <param name="Finance">The latest finance overview, or <c>null</c> when it was not read yet.</param>
+/// <param name="Ai">The latest AI overview, or <c>null</c>.</param>
+/// <param name="Sites">The latest sites overview, or <c>null</c>.</param>
+/// <param name="Statuses">The latest status of every source that reported (its last success comes from <c>sync_runs</c>).</param>
+/// <param name="Intervals">The effective interval of every registered source, by source id.</param>
+public sealed record AlertInput(
+    FinanceOverview? Finance,
+    AiOverview? Ai,
+    SitesOverview? Sites,
+    IReadOnlyDictionary<string, SourceStatus> Statuses,
+    IReadOnlyDictionary<string, TimeSpan> Intervals);
+
+/// <summary>
+/// The alert rules, as pure functions: data and statuses in, alerts out. No UI, no database, no clock of its own
+/// (the local day and "now" come from the <see cref="TimeProvider"/>). A source that is off or not configured raises no alert;
+/// in demonstration mode every collector is off, so the rules read the synthetic data and the "stale" and "sign in" rules, which
+/// are about collectors, stay quiet.
+/// </summary>
+public static class AlertEvaluator
+{
+    /// <summary>Evaluates every rule, most urgent first.</summary>
+    public static IReadOnlyList<AppAlert> Evaluate(AlertInput input, CockpitSettings settings, TimeProvider time)
+    {
+        var alerts = new List<AppAlert>();
+        string today = DayKey.Today(time);
+        DateTimeOffset now = time.GetUtcNow();
+        AlertSettings rules = settings.Alerts;
+
+        if (input.Finance is not null && IsActive(SourceIds.Finance, input, settings))
+        {
+            AddBills(alerts, input.Finance, today, rules);
+        }
+
+        if (input.Ai is not null && IsActive(SourceIds.Ai, input, settings))
+        {
+            AddAiLimits(alerts, input.Ai, rules);
+        }
+
+        if (input.Sites is not null && IsActive(SourceIds.SitesUptime, input, settings))
+        {
+            AddSites(alerts, input.Sites, rules);
+        }
+
+        if (!settings.DemoMode)
+        {
+            AddGoogleSignIn(alerts, input, settings);
+            AddStale(alerts, input, settings, rules, now);
+        }
+
+        return alerts
+            .OrderByDescending(a => a.Severity)
+            .ThenBy(a => a.Kind)
+            .ThenBy(a => a.Key, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>The name of an area, as the alert texts say it.</summary>
+    public static string AreaName(AlertArea area) => area switch
+    {
+        AlertArea.Finance => "Finanças",
+        AlertArea.Ai => "IA",
+        AlertArea.Sites => "Sites",
+        _ => "Saúde",
+    };
+
+    private static bool IsActive(string sourceId, AlertInput input, CockpitSettings settings)
+    {
+        if (settings.DemoMode)
+        {
+            return true;
+        }
+
+        if (!settings.GetSource(sourceId).Enabled)
+        {
+            return false;
+        }
+
+        return input.Statuses.TryGetValue(sourceId, out SourceStatus? status)
+            && status.State is not (SourceState.Disabled or SourceState.NotConfigured);
+    }
+
+    private static void AddBills(List<AppAlert> alerts, FinanceOverview finance, string today, AlertSettings rules)
+    {
+        DateOnly todayDate = DayKey.Parse(today);
+        foreach (UpcomingBill bill in finance.UpcomingBills)
+        {
+            int daysLeft = DayKey.Parse(bill.DueDate).DayNumber - todayDate.DayNumber;
+            if (daysLeft < 0 || daysLeft > rules.BillDueDays)
+            {
+                continue;
+            }
+
+            string when = daysLeft switch
+            {
+                0 => "vence hoje",
+                1 => "vence amanhã",
+                _ => $"vence em {daysLeft} dias",
+            };
+            string card = string.IsNullOrWhiteSpace(bill.Institution) ? "Cartão" : bill.Institution;
+            alerts.Add(new AppAlert(
+                $"bill:{bill.ProviderId}:{bill.DueDate}",
+                AlertKind.BillDue,
+                AlertArea.Finance,
+                daysLeft <= 1 ? AlertSeverity.Critical : AlertSeverity.Warning,
+                "Fatura vencendo",
+                $"{card}: {when}.",
+                "Uma fatura vence em breve."));
+        }
+    }
+
+    private static void AddAiLimits(List<AppAlert> alerts, AiOverview ai, AlertSettings rules)
+    {
+        foreach (AiProviderOverview provider in ai.Providers)
+        {
+            AddLimit(alerts, provider, "5h", "limite de 5 horas", provider.FiveHourPercent, rules);
+            AddLimit(alerts, provider, "week", "limite da semana", provider.WeeklyPercent, rules);
+        }
+    }
+
+    private static void AddLimit(List<AppAlert> alerts, AiProviderOverview provider, string window, string label, double? percent, AlertSettings rules)
+    {
+        if (percent is not { } used || used <= rules.AiLimitPercent)
+        {
+            return;
+        }
+
+        string text = Math.Round(used, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture);
+        alerts.Add(new AppAlert(
+            $"ai:{provider.Provider}:{window}",
+            AlertKind.AiLimit,
+            AlertArea.Ai,
+            used >= 100 ? AlertSeverity.Critical : AlertSeverity.Warning,
+            "Limite de IA quase no fim",
+            $"{provider.Provider}: {text}% do {label}.",
+            "Um limite de IA está quase no fim."));
+    }
+
+    private static void AddSites(List<AppAlert> alerts, SitesOverview sites, AlertSettings rules)
+    {
+        foreach (SiteOverview site in sites.Sites)
+        {
+            if (site.LastCheck is { IsUp: false })
+            {
+                alerts.Add(new AppAlert(
+                    $"site-down:{site.SiteId}",
+                    AlertKind.SiteDown,
+                    AlertArea.Sites,
+                    AlertSeverity.Critical,
+                    "Site fora do ar",
+                    $"{site.Name} não respondeu à última verificação.",
+                    "Um site está fora do ar."));
+            }
+
+            if (site.CertificateDaysLeft is { } days && days < rules.CertificateDays)
+            {
+                string when = days switch
+                {
+                    < 0 => "venceu",
+                    0 => "vence hoje",
+                    1 => "vence amanhã",
+                    _ => $"vence em {days} dias",
+                };
+                alerts.Add(new AppAlert(
+                    $"cert:{site.SiteId}",
+                    AlertKind.CertificateExpiring,
+                    AlertArea.Sites,
+                    days <= 3 ? AlertSeverity.Critical : AlertSeverity.Warning,
+                    "Certificado vencendo",
+                    $"{site.Name}: o certificado {when}.",
+                    "Um certificado está perto de vencer."));
+            }
+        }
+    }
+
+    private static void AddGoogleSignIn(List<AppAlert> alerts, AlertInput input, CockpitSettings settings)
+    {
+        if (settings.GetSource(SourceIds.Health).Enabled
+            && input.Statuses.TryGetValue(SourceIds.Health, out SourceStatus? status)
+            && status is { State: SourceState.Error, LastErrorKind: CollectorErrorKind.Unauthorized })
+        {
+            alerts.Add(new AppAlert(
+                "google-signin",
+                AlertKind.GoogleSignIn,
+                AlertArea.Health,
+                AlertSeverity.Critical,
+                "Entre de novo no Google",
+                "O login do Google expirou: a saúde não atualiza até você entrar de novo, em Configurações.",
+                "É preciso entrar de novo no Google."));
+        }
+    }
+
+    private static void AddStale(List<AppAlert> alerts, AlertInput input, CockpitSettings settings, AlertSettings rules, DateTimeOffset now)
+    {
+        foreach (string sourceId in SourceIds.All)
+        {
+            if (!settings.GetSource(sourceId).Enabled
+                || !input.Statuses.TryGetValue(sourceId, out SourceStatus? status)
+                || status.State is SourceState.Disabled or SourceState.NotConfigured
+                || status is { State: SourceState.Error, LastErrorKind: CollectorErrorKind.Unauthorized }
+                || status.LastSuccessAt is not { } last
+                || !input.Intervals.TryGetValue(sourceId, out TimeSpan interval))
+            {
+                continue;
+            }
+
+            TimeSpan limit = interval * rules.StaleIntervalMultiplier;
+            TimeSpan silence = now - last;
+            if (silence <= limit)
+            {
+                continue;
+            }
+
+            (AlertArea area, string name) = Describe(sourceId);
+            alerts.Add(new AppAlert(
+                $"stale:{sourceId}",
+                AlertKind.StaleCollection,
+                area,
+                AlertSeverity.Warning,
+                "Coleta atrasada",
+                $"{name} não atualiza {Elapsed(silence)}.",
+                "Uma fonte está sem atualizar."));
+        }
+    }
+
+    private static (AlertArea Area, string Name) Describe(string sourceId) => sourceId switch
+    {
+        SourceIds.Ai => (AlertArea.Ai, "Uso de IA"),
+        SourceIds.Finance => (AlertArea.Finance, "Finanças"),
+        SourceIds.SitesAnalytics => (AlertArea.Sites, "Acessos dos sites"),
+        SourceIds.SitesUptime => (AlertArea.Sites, "Disponibilidade dos sites"),
+        _ => (AlertArea.Health, "Saúde"),
+    };
+
+    private static string Elapsed(TimeSpan span)
+    {
+        if (span < TimeSpan.FromHours(1))
+        {
+            return $"há {(int)span.TotalMinutes} min";
+        }
+
+        if (span < TimeSpan.FromDays(1))
+        {
+            return $"há {(int)span.TotalHours} h";
+        }
+
+        int days = (int)span.TotalDays;
+        return days == 1 ? "há 1 dia" : $"há {days} dias";
+    }
+}
