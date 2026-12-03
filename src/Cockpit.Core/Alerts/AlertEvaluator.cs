@@ -112,7 +112,13 @@ public static class AlertEvaluator
                 daysLeft <= 1 ? AlertSeverity.Critical : AlertSeverity.Warning,
                 "Fatura vencendo",
                 $"{card}: {when}.",
-                "Uma fatura vence em breve."));
+                "Uma fatura vence em breve.")
+            {
+                Explanation =
+                    $"Por que o aviso: a fatura do cartão {card} {when} ({PtDate(bill.DueDate)}) e ainda não aparece como paga. "
+                    + $"O Cockpit avisa quando faltam {rules.BillDueDays} dias ou menos para o vencimento de uma fatura em aberto. "
+                    + "O que fazer: pague a fatura ou confira em Finanças. O aviso some quando o banco informar o pagamento ou quando a data passar.",
+            });
         }
     }
 
@@ -140,7 +146,13 @@ public static class AlertEvaluator
             used >= 100 ? AlertSeverity.Critical : AlertSeverity.Warning,
             "Limite de IA quase no fim",
             $"{provider.Provider}: {text}% do {label}.",
-            "Um limite de IA está quase no fim."));
+            "Um limite de IA está quase no fim.")
+        {
+            Explanation =
+                $"Por que o aviso: o uso de {provider.Provider} chegou a {text}% do {label}, acima dos {rules.AiLimitPercent.ToString("0", CultureInfo.InvariantCulture)}% que disparam o alerta. "
+                + "Ao chegar a 100%, o serviço bloqueia novas mensagens até a janela do limite reiniciar. "
+                + "O que fazer: espere a janela reiniciar ou reduza o uso. A aba IA mostra quando cada limite reinicia; o aviso some quando o uso volta a ficar abaixo do limite.",
+        });
     }
 
     private static void AddSites(List<AppAlert> alerts, SitesOverview sites, AlertSettings rules)
@@ -156,7 +168,13 @@ public static class AlertEvaluator
                     AlertSeverity.Critical,
                     "Site fora do ar",
                     $"{site.Name} não respondeu à última verificação.",
-                    "Um site está fora do ar."));
+                    "Um site está fora do ar.")
+                {
+                    Explanation =
+                        $"Por que o aviso: a última verificação de disponibilidade de {site.Name} não teve resposta válida (erro, tempo esgotado ou falha de conexão). "
+                        + "O Cockpit testa o endereço do site de tempos em tempos e avisa na primeira falha. "
+                        + "O que fazer: abra o site para confirmar e confira a hospedagem. O aviso some na próxima verificação que responder.",
+                });
             }
 
             if (site.CertificateDaysLeft is { } days && days < rules.CertificateDays)
@@ -175,7 +193,13 @@ public static class AlertEvaluator
                     days <= 3 ? AlertSeverity.Critical : AlertSeverity.Warning,
                     "Certificado vencendo",
                     $"{site.Name}: o certificado {when}.",
-                    "Um certificado está perto de vencer."));
+                    "Um certificado está perto de vencer.")
+                {
+                    Explanation =
+                        $"Por que o aviso: o certificado HTTPS de {site.Name} {when}, e o Cockpit avisa com menos de {rules.CertificateDays} dias. "
+                        + "Com o certificado vencido, os navegadores mostram um erro de segurança e muitos visitantes desistem do site. "
+                        + "O que fazer: renove o certificado ou confira se a renovação automática está funcionando. O aviso some quando o site passar a mostrar o certificado novo.",
+                });
             }
         }
     }
@@ -193,7 +217,13 @@ public static class AlertEvaluator
                 AlertSeverity.Critical,
                 "Entre de novo no Google",
                 "O login do Google expirou: a saúde não atualiza até você entrar de novo, em Configurações.",
-                "É preciso entrar de novo no Google."));
+                "É preciso entrar de novo no Google.")
+            {
+                Explanation =
+                    "Por que o aviso: o Google recusou o login guardado, que expirou ou foi revogado (no modo Teste da tela de consentimento ele vence a cada 7 dias). "
+                    + "Os dados de saúde já guardados continuam aparecendo, mas nada novo chega. "
+                    + "O que fazer: em Configurações → Saúde (Google), clique em Entrar com Google e deixe todas as permissões marcadas. O aviso some na primeira coleta depois do login.",
+            });
         }
     }
 
@@ -226,7 +256,13 @@ public static class AlertEvaluator
                 AlertSeverity.Warning,
                 "Coleta atrasada",
                 $"{name} não atualiza {Elapsed(silence)}.",
-                "Uma fonte está sem atualizar."));
+                "Uma fonte está sem atualizar.")
+            {
+                Explanation =
+                    $"Por que o aviso: a última coleta bem-sucedida de {name} foi {Elapsed(silence)}, e o normal é a cada {Every(interval)}. "
+                    + $"O Cockpit avisa depois de {rules.StaleIntervalMultiplier.ToString("0.#", CultureInfo.InvariantCulture)} intervalos sem sucesso, então os números dessa área podem estar desatualizados. "
+                    + "O que fazer: veja o estado da fonte em Configurações (pode ser a internet, um login ou o serviço fora do ar) e use Atualizar agora na aba. O aviso some na próxima coleta que der certo.",
+            });
         }
     }
 
@@ -238,6 +274,25 @@ public static class AlertEvaluator
         SourceIds.SitesUptime => (AlertArea.Sites, "Disponibilidade dos sites"),
         _ => (AlertArea.Health, "Saúde"),
     };
+
+    private static string PtDate(string day) => DayKey.Parse(day).ToString("dd/MM", CultureInfo.InvariantCulture);
+
+    private static string Every(TimeSpan interval)
+    {
+        if (interval < TimeSpan.FromHours(1))
+        {
+            return $"{(int)Math.Round(interval.TotalMinutes)} min";
+        }
+
+        if (interval < TimeSpan.FromDays(1))
+        {
+            int hours = (int)Math.Round(interval.TotalHours);
+            return hours == 1 ? "1 hora" : $"{hours} horas";
+        }
+
+        int days = (int)Math.Round(interval.TotalDays);
+        return days == 1 ? "1 dia" : $"{days} dias";
+    }
 
     private static string Elapsed(TimeSpan span)
     {

@@ -181,6 +181,50 @@ public class AlertsViewModelTests
     }
 
     [Fact]
+    public async Task The_explanation_stays_hidden_until_asked_and_survives_a_new_evaluation()
+    {
+        var rig = new Rig();
+        await rig.ReadAll();
+        rig.SourceOk(SourceIds.Finance);
+        rig.SourceOk(SourceIds.SitesUptime);
+
+        AlertItem bill = rig.Alerts.Items.Single(i => i.Alert.Kind == AlertKind.BillDue);
+        Assert.True(bill.HasExplanation);
+        Assert.StartsWith("Por que o aviso:", bill.Explanation, StringComparison.Ordinal);
+        Assert.False(bill.IsExpanded);
+        Assert.Equal("Ver detalhes", bill.ToggleText);
+
+        rig.Alerts.ToggleDetailsCommand.Execute(bill);
+        Assert.True(bill.IsExpanded);
+        Assert.Equal("Ocultar detalhes", bill.ToggleText);
+
+        rig.H.Time.Advance(TimeSpan.FromMinutes(1));
+        rig.SourceOk(SourceIds.Ai);
+        Assert.True(rig.Alerts.Items.Single(i => i.Alert.Kind == AlertKind.BillDue).IsExpanded);
+        Assert.All(rig.Alerts.Items.Where(i => i.Alert.Kind != AlertKind.BillDue), i => Assert.False(i.IsExpanded));
+
+        rig.Alerts.ToggleDetailsCommand.Execute(rig.Alerts.Items.Single(i => i.Alert.Kind == AlertKind.BillDue));
+        rig.SourceOk(SourceIds.Ai);
+        Assert.False(rig.Alerts.Items.Single(i => i.Alert.Kind == AlertKind.BillDue).IsExpanded);
+    }
+
+    [Fact]
+    public async Task The_explanation_never_shows_a_value_in_money()
+    {
+        var rig = new Rig();
+        await rig.ReadAll();
+        rig.SourceOk(SourceIds.Finance);
+        rig.SourceOk(SourceIds.SitesUptime);
+        rig.SourceOk(SourceIds.Ai);
+
+        string text = string.Join(' ', rig.Alerts.Items.Select(i => i.Explanation));
+
+        Assert.DoesNotContain("R$", text);
+        Assert.DoesNotContain("450", text);
+        Assert.DoesNotContain("Loja Exemplo", text);
+    }
+
+    [Fact]
     public async Task A_google_login_that_expired_shows_in_the_list()
     {
         var rig = new Rig();

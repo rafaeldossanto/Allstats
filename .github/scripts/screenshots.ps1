@@ -89,4 +89,17 @@ if ($money) {
     Write-Warning 'The money icon of the activity calendar was not found.'
 }
 
+# An alert on the overview with its explanation open ("Ver detalhes").
+$detailsCond = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::NameProperty, 'Ver detalhes')
+$details = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $detailsCond)
+if ($details) {
+    try { $details.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView() } catch { }
+    $details.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Start-Sleep -Seconds 2
+    Save-Window $handle '1c-visao-geral-aviso'
+} else {
+    Write-Warning 'No alert with details was found on the overview.'
+}
+
 Stop-Process -Id $proc.Id -Force
