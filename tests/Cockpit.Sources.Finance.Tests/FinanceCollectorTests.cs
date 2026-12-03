@@ -388,6 +388,156 @@ public sealed class FinanceCollectorTests
         Assert.Equal(3500.50m, Assert.Single(_daily.Stored.Values).TotalBalance);
     }
 
+    // ---- window reconciliation ----
+
+    private void SeedStored(string id, string accountId, string date) =>
+        _transactions.Stored[id] = new FinanceTransactionData { ProviderId = id, AccountId = accountId, Date = date, Amount = 1m, Description = "ANTIGA EXEMPLO" };
+
+    [Fact]
+    public async Task A_transaction_that_was_in_the_window_and_did_not_come_back_is_deleted()
+    {
+        SeedStored("tx-recreated", Fixtures.Checking, "2026-11-30"); // Pluggy now sends it under another id
+        SeedStored("tx-card-old", Fixtures.Card, "2026-11-22");
+
+        await Collector().CollectAsync(Context(Fixtures.ItemId), CancellationToken.None);
+
+        Assert.DoesNotContain("tx-recreated", _transactions.Stored.Keys);
+        Assert.DoesNotContain("tx-card-old", _transactions.Stored.Keys);
+        Assert.Contains("tx-0001", _transactions.Stored.Keys);
+        Assert.Contains("tx-0102", _transactions.Stored.Keys);
+    }
+
+    [Fact]
+    public async Task Reconciliation_asks_for_the_window_that_was_read_up_to_yesterday_with_every_returned_id()
+    {
+        SeedKnownItem();
+        _runs.LastSuccess = new DateTimeOffset(2026, 12, 1, 6, 0, 0, TimeSpan.Zero);
+
+        await Collector().CollectAsync(Context(Fixtures.ItemId), CancellationToken.None);
+
+        (string accountId, string fromDay, string toDay, string[] keep) = _transactions.Deletes.Single(d => d.AccountId == Fixtures.Checking);
+        Assert.Equal(("acc-0001", "2026-11-01", "2026-12-01"), (accountId, fromDay, toDay));
+        Assert.Equal(["tx-0001", "tx-0002"], keep.Order(StringComparer.Ordinal));
+        // The savings account returned nothing, which is not proof that its window is empty.
+        Assert.Equal(["acc-0001", "acc-0003"], _transactions.Deletes.Select(d => d.AccountId).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task What_is_outside_the_window_or_on_today_or_on_another_account_stays()
+    {
+        SeedKnownItem();
+        _runs.LastSuccess = new DateTimeOffset(2026, 12, 1, 6, 0, 0, TimeSpan.Zero); // window 2026-11-01 .. 2026-12-02
+        SeedStored("before-window", Fixtures.Checking, "2026-10-31");
+        SeedStored("today", Fixtures.Checking, "2026-12-02"); // the evening of today may not have been returned yet
+        SeedStored("other-account", "acc-elsewhere", "2026-11-30");
+        SeedStored("inside", Fixtures.Checking, "2026-11-01"); // first day of the window: deleted
+        SeedStored("last-day", Fixtures.Checking, "2026-12-01"); // yesterday: deleted
+
+        await Collector().CollectAsync(Context(Fixtures.ItemId), CancellationToken.None);
+
+        Assert.Contains("before-window", _transactions.Stored.Keys);
+        Assert.Contains("today", _transactions.Stored.Keys);
+        Assert.Contains("other-account", _transactions.Stored.Keys);
+        Assert.DoesNotContain("inside", _transactions.Stored.Keys);
+        Assert.DoesNotContain("last-day", _transactions.Stored.Keys);
+    }
+
+    [Fact]
+    public async Task A_failed_read_deletes_nothing()
+    {
+        SeedStored("stale-card", Fixtures.Card, "2026-11-22");
+        SeedStored("stale-checking", Fixtures.Checking, "2026-11-22");
+        _handler.OnGet("/v2/transactions", request => request.Query.Contains("accountId=acc-0003", StringComparison.Ordinal)
+            ? FakePluggyHandler.Status(HttpStatusCode.InternalServerError)
+            : FakePluggyHandler.Json(request.Query.Contains("accountId=acc-0001", StringComparison.Ordinal) ? Fixtures.CheckingTransactions : Fixtures.EmptyCursorPage));
+
+        await Assert.ThrowsAsync<CollectorException>(() => Collector().CollectAsync(Context(Fixtures.ItemId), CancellationToken.None));
+
+        Assert.Contains("stale-card", _transactions.Stored.Keys); // its read failed
+        Assert.DoesNotContain(_transactions.Deletes, d => d.AccountId == Fixtures.Card);
+    }
+
+    [Fact]
+    public async Task A_failure_on_a_later_page_of_the_window_deletes_nothing_for_that_account()
+    {
+        SeedStored("stale", Fixtures.Checking, "2026-11-22");
+        _handler.OnGet("/v2/transactions", request => request.Query.Contains("after=", StringComparison.Ordinal)
+            ? FakePluggyHandler.Status(HttpStatusCode.BadGateway)
+            : FakePluggyHandler.Json("""{"results":[{"id":"tx-0001","accountId":"acc-0001","date":"2026-11-30T12:00:00.000Z","type":"DEBIT","amount":-5}],"next":"https://api.example.com/v2/transactions?after=cursor-2"}"""));
+
+        await Assert.ThrowsAsync<CollectorException>(() => Collector().CollectAsync(Context(Fixtures.ItemId), CancellationToken.None));
+
+        Assert.Contains("stale", _transactions.Stored.Keys);
+        Assert.Empty(_transactions.Deletes);
+    }
+
+    [Theory]
+    [InlineData("UPDATING")]
+    [InlineData("LOGIN_ERROR")]
+    [InlineData("OUTDATED")]
+    public async Task An_item_that_is_not_ready_is_not_reconciled(string status)
+    {
+        SeedStored("stale", Fixtures.Checking, "2026-11-22");
+        _handler.OnGet("/items/item-0001", Fixtures.Item(status));
+
+        try
+        {
+            await Collector().CollectAsync(Context(Fixtures.ItemId), CancellationToken.None);
+        }
+        catch (CollectorException)
+        {
+            // An item that needs the user ends in an error after writing what came: not what this test is about.
+        }
+
+        Assert.Contains("stale", _transactions.Stored.Keys);
+        Assert.Empty(_transactions.Deletes);
+    }
+
+    [Fact]
+    public async Task An_expired_consent_is_not_reconciled()
+    {
+        SeedStored("stale", Fixtures.Checking, "2026-11-22");
+        _handler.OnGet("/items/item-0001", Fixtures.Item(consentExpiresAt: "2026-12-01T00:00:00.000Z"));
+
+        await Assert.ThrowsAsync<CollectorException>(() => Collector().CollectAsync(Context(Fixtures.ItemId), CancellationToken.None));
+
+        Assert.Contains("stale", _transactions.Stored.Keys);
+    }
+
+    [Fact]
+    public async Task An_empty_answer_is_not_taken_as_proof_that_everything_was_removed()
+    {
+        SeedStored("stale", Fixtures.Checking, "2026-11-22");
+        _handler.OnGet("/v2/transactions", Fixtures.EmptyCursorPage);
+
+        await Collector().CollectAsync(Context(Fixtures.ItemId), CancellationToken.None);
+
+        Assert.Contains("stale", _transactions.Stored.Keys);
+        Assert.Empty(_transactions.Deletes);
+    }
+
+    [Fact]
+    public async Task Collecting_twice_with_the_same_answers_deletes_nothing_the_second_time()
+    {
+        FinanceCollector collector = Collector();
+        await collector.CollectAsync(Context(Fixtures.ItemId), CancellationToken.None);
+        int before = _transactions.Stored.Count;
+
+        await collector.CollectAsync(Context(Fixtures.ItemId), CancellationToken.None);
+
+        Assert.Equal(before, _transactions.Stored.Count);
+    }
+
+    [Fact]
+    public async Task The_written_count_does_not_include_deletions()
+    {
+        SeedStored("stale", Fixtures.Checking, "2026-11-22");
+
+        int written = await Collector().CollectAsync(Context(Fixtures.ItemId), CancellationToken.None);
+
+        Assert.Equal(12, written);
+    }
+
     private void SeedKnownItem() =>
         _accounts.Stored[Fixtures.Checking] = new FinanceAccountDocument { ProviderId = Fixtures.Checking, ItemId = Fixtures.ItemId };
 }

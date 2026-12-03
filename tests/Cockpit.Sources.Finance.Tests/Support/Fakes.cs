@@ -157,6 +157,30 @@ internal sealed class FakeTransactionRepository : IFinanceTransactionRepository
     public Task<IReadOnlyList<FinanceTransactionData>> GetRangeAsync(string fromDay, string toDay, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
+    public Task<IReadOnlyList<FinanceTransactionDocument>> GetDocumentsAsync(string fromDay, string toDay, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    /// <summary>Every call to <see cref="DeleteMissingAsync"/>, in order.</summary>
+    public List<(string AccountId, string FromDay, string ToDay, string[] Keep)> Deletes { get; } = [];
+
+    public Task<long> DeleteMissingAsync(string accountId, string fromDay, string toDay, IReadOnlyCollection<string> keepProviderIds, CancellationToken cancellationToken = default)
+    {
+        Deletes.Add((accountId, fromDay, toDay, keepProviderIds.ToArray()));
+        string[] doomed = Stored.Values
+            .Where(t => t.AccountId == accountId
+                && string.CompareOrdinal(t.Date, fromDay) >= 0
+                && string.CompareOrdinal(t.Date, toDay) <= 0
+                && !keepProviderIds.Contains(t.ProviderId))
+            .Select(t => t.ProviderId)
+            .ToArray();
+        foreach (string id in doomed)
+        {
+            Stored.Remove(id);
+        }
+
+        return Task.FromResult((long)doomed.Length);
+    }
+
     public FinanceTransactionData Decrypt(FinanceTransactionDocument document) => throw new NotSupportedException();
 }
 
@@ -175,6 +199,9 @@ internal sealed class FakeBillRepository : IFinanceBillRepository
     }
 
     public Task<IReadOnlyList<FinanceBillDocument>> GetUnpaidDueBetweenAsync(string fromDay, string toDay, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task<IReadOnlyList<FinanceBillDocument>> GetAllAsync(CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 }
 

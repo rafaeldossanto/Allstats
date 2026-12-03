@@ -11,6 +11,13 @@ namespace Cockpit.Sources.Finance;
 /// the first time, or for an item never seen), the card bills and the investments, and upserts everything. At the end it
 /// stores the day's picture in <c>finance_daily</c>.
 /// <para>
+/// Window reconciliation: Pluggy may delete a transaction and recreate it with another id, so after an account's window was
+/// read in full the stored transactions of that window that did not come back are deleted (<see cref="ReconcilableTo"/>
+/// explains the edge). It happens only when the item is <c>Ready</c> with a valid consent (not while Pluggy is updating it,
+/// not when it needs the user), only when the read finished without failure and returned something, and never outside the
+/// window or on another account.
+/// </para>
+/// <para>
 /// An item that needs the user (login, consent) or is outdated still has what it returned written, and the collection ends
 /// with <see cref="CollectorErrorKind.ProviderError"/>. Messages are fixed text: no id, amount or description.
 /// </para>
@@ -113,6 +120,13 @@ internal sealed class FinanceCollector : ICollector
         return written;
     }
 
+    /// <summary>
+    /// The last day reconciliation may delete from. Pluggy filters by UTC timestamp and Cockpit stores the Brazilian calendar day,
+    /// so a purchase made in the evening of <paramref name="today"/> is stored on that day but belongs to the next UTC day and
+    /// may not have been returned for a window ending today. Yesterday is the last day that is always fully inside the read.
+    /// </summary>
+    internal static DateOnly ReconcilableTo(DateOnly today) => today.AddDays(-1);
+
     private static DateOnly WindowStart(DateTimeOffset? lastSuccess, bool itemKnown, DateOnly today, TimeProvider time)
     {
         DateOnly floor = today.AddDays(-FirstRunDays);
@@ -132,6 +146,7 @@ internal sealed class FinanceCollector : ICollector
         PluggyItemState state = PluggyMapper.ToItemState(item.Status);
         bool needsRefresh = state is PluggyItemState.NeedsUserAction or PluggyItemState.Failed
             || (item.ConsentExpiresAt is { } expires && expires <= readAt);
+        bool canReconcile = state == PluggyItemState.Ready && !needsRefresh;
 
         IReadOnlyList<PluggyAccount> pluggyAccounts = await _client.GetAccountsAsync(itemId, cancellationToken).ConfigureAwait(false);
         string institution = PluggyMapper.InstitutionOf(item, pluggyAccounts);
@@ -151,6 +166,19 @@ internal sealed class FinanceCollector : ICollector
                 .OfType<FinanceTransactionData>()
                 .ToList();
             written += await _transactions.UpsertAsync(transactions, cancellationToken).ConfigureAwait(false);
+
+            // Only reached when the whole window was read: a failed read throws above and nothing is deleted.
+            if (canReconcile && pluggyTransactions.Count > 0)
+            {
+                string[] keep = pluggyTransactions.Select(t => t.Id).Where(id => !string.IsNullOrEmpty(id)).Select(id => id!).Distinct(StringComparer.Ordinal).ToArray();
+                DateOnly reconcileTo = ReconcilableTo(today);
+                if (from <= reconcileTo)
+                {
+                    await _transactions
+                        .DeleteMissingAsync(account.ProviderId, DayKey.ToText(from), DayKey.ToText(reconcileTo), keep, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+            }
 
             if (account.Kind == FinanceAccountKind.CreditCard)
             {
