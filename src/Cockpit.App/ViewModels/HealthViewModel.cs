@@ -149,6 +149,9 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
     /// <summary>The nightly goal: <c>meta 8 h</c>.</summary>
     public string SleepGoalText { get; private set; } = string.Empty;
 
+    /// <summary>The nightly goal alone (<c>8 h</c>), for the goal column.</summary>
+    public string SleepGoalValueText { get; private set; } = string.Empty;
+
     /// <summary>Average of the last 7 nights with data.</summary>
     public string SleepAverage7Text { get; private set; } = PtBr.Missing;
 
@@ -249,7 +252,7 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
         Display.Health(m.Metric, m.Average30Days),
         new ChartModel(
             m.Series30Days.Select(p => PtBr.ShortDay(p.Day)).ToList(),
-            [new ChartSeries(HealthFormat.Name(m.Metric), m.Series30Days.Select(p => p.Value).ToList(), Palette.At(3))],
+            [new ChartSeries(HealthFormat.Name(m.Metric), m.Series30Days.Select(p => p.Value).ToList(), Palette.At(0))],
             v => HealthFormat.Value(m.Metric, v)),
         Display.HideValues ? [] : m.Series30Days.Where(p => p.Value.HasValue).Select(p => p.Value!.Value).ToList(),
         m.Metric == _selected);
@@ -302,6 +305,7 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
         int goal = Settings.Health.EffectiveSleepGoalMinutes;
         SleepDebt debt = SleepRules.Debt(overview.SleepWeek.Select(p => p.Value), goal);
         SleepGoalText = "meta de " + PtBr.Hours(goal) + " por noite";
+        SleepGoalValueText = PtBr.Hours(goal);
         if (debt.NightsWithData == 0)
         {
             SleepDebtText = PtBr.Missing;
@@ -345,7 +349,7 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
         {
             nameof(SleepWindowText), nameof(SleepStages), nameof(HasSleepStages), nameof(SleepEfficiencyText), nameof(SleepFallAsleepText),
             nameof(SleepDebtText), nameof(SleepDebtCaption), nameof(SleepDebtTone), nameof(SleepWeekBars), nameof(SleepGoalLineMargin),
-            nameof(SleepGoalText), nameof(SleepAverage7Text), nameof(SleepAverage30Text),
+            nameof(SleepGoalText), nameof(SleepGoalValueText), nameof(SleepAverage7Text), nameof(SleepAverage30Text),
         })
         {
             OnPropertyChanged(name);

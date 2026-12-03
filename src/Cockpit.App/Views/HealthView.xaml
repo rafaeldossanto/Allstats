@@ -135,8 +135,8 @@
               <TextBlock Text="{Binding SleepAverage7Text}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" />
               <TextBlock Text="Média de 30 noites" Style="{StaticResource Caption}" />
               <TextBlock Text="{Binding SleepAverage30Text}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" />
-              <TextBlock Text="Meta" Style="{StaticResource Caption}" />
-              <TextBlock Text="{Binding SleepGoalText}" FontSize="12.5" TextWrapping="Wrap" MaxWidth="140" />
+              <TextBlock Text="Meta por noite" Style="{StaticResource Caption}" />
+              <TextBlock Text="{Binding SleepGoalValueText}" FontSize="16" FontWeight="SemiBold" ToolTip="Ajuste em Configurações" />
             </StackPanel>
           </Grid>
         </Border>

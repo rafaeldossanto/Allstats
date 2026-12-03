@@ -57,6 +57,7 @@ public class SleepViewModelTests
         Assert.Equal("4 de 6 noites abaixo da meta", vm.SleepDebtCaption);
         Assert.Equal(Tone.Warning, vm.SleepDebtTone);
         Assert.Equal("meta de 8 h por noite", vm.SleepGoalText);
+        Assert.Equal("8 h", vm.SleepGoalValueText);
         Assert.Equal(7, vm.SleepWeekBars.Count);
         Assert.False(vm.SleepWeekBars[2].HasData);
         Assert.True(vm.SleepWeekBars[0].IsBelowGoal);
