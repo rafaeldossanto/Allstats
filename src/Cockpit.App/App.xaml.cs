@@ -48,6 +48,7 @@ public partial class App : Application
             toggle: ToggleWindow,
             refreshNow: () => Dispatcher.BeginInvoke(() => _ = _shell.RefreshAllAsync()),
             exit: () => Dispatcher.BeginInvoke(Quit));
+        _host.Services.GetRequiredService<TrayAlertSink>().Attach(_tray);
         _instance.ListenForActivation(() => Dispatcher.BeginInvoke(ShowWindow));
 
         if (!e.Args.Contains("--tray", StringComparer.OrdinalIgnoreCase))

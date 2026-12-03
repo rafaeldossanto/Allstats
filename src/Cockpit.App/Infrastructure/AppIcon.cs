@@ -11,10 +11,10 @@ namespace Cockpit.App.Infrastructure;
 /// <summary>The app icon, drawn at startup (a rounded blue square with a lime "C"), so the repository holds no binary asset.</summary>
 public static class AppIcon
 {
-    /// <summary>Creates the icon for the tray.</summary>
-    public static Drawing.Icon CreateIcon(int size = 32)
+    /// <summary>Creates the icon for the tray, with a red dot in the corner when <paramref name="alert"/> is set.</summary>
+    public static Drawing.Icon CreateIcon(int size = 32, bool alert = false)
     {
-        using Drawing.Bitmap bitmap = Draw(size);
+        using Drawing.Bitmap bitmap = Draw(size, alert);
         nint handle = bitmap.GetHicon();
         try
         {
@@ -44,7 +44,7 @@ public static class AppIcon
         }
     }
 
-    private static Drawing.Bitmap Draw(int size)
+    private static Drawing.Bitmap Draw(int size, bool alert = false)
     {
         var bitmap = new Drawing.Bitmap(size, size);
         using Drawing.Graphics g = Drawing.Graphics.FromImage(bitmap);
@@ -67,6 +67,16 @@ public static class AppIcon
         using var ink = new Drawing.SolidBrush(Drawing.ColorTranslator.FromHtml("#D4F34A"));
         using var format = new Drawing.StringFormat { Alignment = Drawing.StringAlignment.Center, LineAlignment = Drawing.StringAlignment.Center };
         g.DrawString("C", font, ink, new Drawing.RectangleF(0, 0, size, size), format);
+        if (alert)
+        {
+            float dot = size * 0.42f;
+            var area = new Drawing.RectangleF(size - dot - 1, 0, dot, dot);
+            using var ring = new Drawing.SolidBrush(Drawing.ColorTranslator.FromHtml("#0B0B0C"));
+            using var red = new Drawing.SolidBrush(Drawing.ColorTranslator.FromHtml("#F87171"));
+            g.FillEllipse(ring, Drawing.RectangleF.Inflate(area, size * 0.06f, size * 0.06f));
+            g.FillEllipse(red, area);
+        }
+
         return bitmap;
     }
 

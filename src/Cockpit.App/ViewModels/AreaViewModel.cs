@@ -48,6 +48,9 @@ public abstract partial class AreaViewModel : ObservableObject, IDisposable
     /// <summary>Raised when a read failed because the database cannot be reached.</summary>
     public event EventHandler? DatabaseUnreachable;
 
+    /// <summary>Raised on the UI thread after every read of the query, whether it worked or not.</summary>
+    public event EventHandler? Refreshed;
+
     /// <summary>The page this area owns.</summary>
     public AppPage Page { get; }
 
@@ -165,6 +168,7 @@ public abstract partial class AreaViewModel : ObservableObject, IDisposable
                 }
 
                 IsLoaded = true;
+                Refreshed?.Invoke(this, EventArgs.Empty);
             }
             while (_again);
         }
@@ -229,6 +233,9 @@ public abstract class AreaViewModel<TOverview> : AreaViewModel
 
     /// <summary>The last overview read, or <c>null</c> before the first read.</summary>
     protected TOverview? Last => _last;
+
+    /// <summary>The last overview read, for the alert rules. <c>null</c> before the first read.</summary>
+    public TOverview? Snapshot => _last;
 
     /// <summary>Reads the overview from the query.</summary>
     protected abstract Task<TOverview> QueryAsync();

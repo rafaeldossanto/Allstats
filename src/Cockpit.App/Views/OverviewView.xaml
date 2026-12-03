@@ -1,6 +1,60 @@
 <UserControl x:Class="Cockpit.App.Views.OverviewView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:Cockpit.App.Controls">
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="32,0,32,32">
+      <!-- The strip: the main figure of each area, one line. -->
+      <ItemsControl ItemsSource="{Binding Areas}" Margin="0,0,0,16">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <UniformGrid Rows="1" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Border Style="{StaticResource Card}" Margin="0,0,12,0" Padding="16,12" Cursor="Hand" MouseLeftButtonUp="OnCardClicked">
+              <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                  <Ellipse Width="8" Height="8" Margin="0,1,6,0" Fill="{Binding Status.Kind, Converter={StaticResource StatusBrush}}" />
+                  <TextBlock Text="{Binding Title}" Style="{StaticResource Caption}" />
+                </StackPanel>
+                <TextBlock Text="{Binding CardHeadline}" Style="{StaticResource MidNumber}" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding CardCaption}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <!-- The alerts. -->
+      <Border Style="{StaticResource Card}" Margin="0,0,16,16">
+        <StackPanel>
+          <TextBlock Text="{Binding Alerts.Summary}" Style="{StaticResource SectionTitle}" />
+          <TextBlock Text="Nenhum alerta no momento." Style="{StaticResource Caption}"
+                     Visibility="{Binding Alerts.HasNoAlerts, Converter={StaticResource BoolVisible}}" />
+          <ItemsControl ItemsSource="{Binding Alerts.Items}" Visibility="{Binding Alerts.HasAlerts, Converter={StaticResource BoolVisible}}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="0,6">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <Ellipse Width="10" Height="10" Margin="0,4,12,0" VerticalAlignment="Top"
+                           Fill="{Binding Tone, Converter={StaticResource ToneBrush}}" />
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Button Grid.Column="2" Content="{Binding OpenText}" Style="{StaticResource GhostButton}" VerticalAlignment="Center"
+                          Command="{Binding DataContext.Alerts.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
       <TextBlock Text="Um cartão por área. Clique para ver os detalhes." Style="{StaticResource MutedText}" Margin="0,0,0,18" />
       <ItemsControl ItemsSource="{Binding Areas}">
         <ItemsControl.ItemsPanel>

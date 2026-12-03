@@ -68,6 +68,17 @@ internal sealed class FakeClipboard : IClipboardService
     }
 }
 
+internal sealed class FakeAlertSink : IAlertSink
+{
+    public int Count { get; private set; } = -1;
+
+    public List<(string Title, string Text)> Notifications { get; } = [];
+
+    public void SetAlertCount(int count) => Count = count;
+
+    public void Notify(string title, string text) => Notifications.Add((title, text));
+}
+
 internal sealed class FakeStartup : IStartupShortcut
 {
     public bool IsOn { get; set; }

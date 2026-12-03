@@ -29,6 +29,25 @@ public sealed record HealthSettings
     public int? LoopbackPort { get; init; }
 }
 
+/// <summary>When alerts fire and whether they pop a notification.</summary>
+public sealed record AlertSettings
+{
+    /// <summary>An unpaid bill alerts when it is due within this many days (today included). Defaults to 3.</summary>
+    public int BillDueDays { get; init; } = 3;
+
+    /// <summary>An AI limit alerts when its use is above this percent. Defaults to 90.</summary>
+    public double AiLimitPercent { get; init; } = 90;
+
+    /// <summary>A certificate alerts when it expires in fewer than this many days. Defaults to 14.</summary>
+    public int CertificateDays { get; init; } = 14;
+
+    /// <summary>A source alerts when its last success is older than this many times its interval. Defaults to 3.</summary>
+    public double StaleIntervalMultiplier { get; init; } = 3;
+
+    /// <summary>Whether a new alert pops a Windows notification from the tray icon. Defaults to <c>true</c>.</summary>
+    public bool NotificationsEnabled { get; init; } = true;
+}
+
 /// <summary>A site shown in the Sites area.</summary>
 public sealed record SiteSettings
 {
@@ -87,6 +106,9 @@ public sealed record CockpitSettings
     /// <summary>Health settings.</summary>
     public HealthSettings Health { get; init; } = new();
 
+    /// <summary>Alert thresholds and the notification switch.</summary>
+    public AlertSettings Alerts { get; init; } = new();
+
     /// <summary>Sites to monitor.</summary>
     public IReadOnlyList<SiteSettings> Sites { get; init; } = [];
 
@@ -99,6 +121,10 @@ public sealed record CockpitSettings
     /// <summary>The switches of one source (defaults when absent).</summary>
     public SourceSettings GetSource(string sourceId) =>
         Sources.TryGetValue(sourceId, out SourceSettings? source) ? source : new SourceSettings();
+
+    /// <summary>The time between runs of a source: the configured interval, or the collector's default.</summary>
+    public TimeSpan EffectiveInterval(string sourceId, TimeSpan defaultInterval) =>
+        GetSource(sourceId).Interval is { } value && value > TimeSpan.Zero ? value : defaultInterval;
 
     /// <summary>
     /// Whether the scheduler should run the source. Always <c>false</c> in demonstration mode, so real

@@ -1,0 +1,177 @@
+using Cockpit.App.Infrastructure;
+using Cockpit.Core.Alerts;
+using Cockpit.Core.Collection;
+using Cockpit.Core.Config;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace Cockpit.App.ViewModels;
+
+/// <summary>One alert in the list of the overview.</summary>
+/// <param name="Alert">The alert from the rules.</param>
+/// <param name="Page">The tab of the area it is about.</param>
+/// <param name="AreaName">The name of that area.</param>
+/// <param name="Tone">The color of the dot: warning or bad.</param>
+public sealed record AlertItem(AppAlert Alert, AppPage Page, string AreaName, Tone Tone)
+{
+    /// <summary>The headline.</summary>
+    public string Title => Alert.Title;
+
+    /// <summary>The second line.</summary>
+    public string Detail => Alert.Detail;
+
+    /// <summary>The label of the button that opens the area.</summary>
+    public string OpenText => "Abrir " + AreaName;
+}
+
+/// <summary>
+/// The alerts: runs the rules over what the area view models last read and over the source statuses, shows the list on the
+/// overview, puts the count on the tray icon and pops a notification when a new alert appears. All members assume the UI thread.
+/// </summary>
+public sealed partial class AlertsViewModel : ObservableObject, IDisposable
+{
+    /// <summary>The title of every notification.</summary>
+    public const string NotificationTitle = "Cockpit";
+
+    private readonly FinanceViewModel _finance;
+    private readonly AiViewModel _ai;
+    private readonly SitesViewModel _sites;
+    private readonly HealthViewModel _health;
+    private readonly SourceStatusHub _hub;
+    private readonly ISettingsStore _settings;
+    private readonly TimeProvider _time;
+    private readonly IReadOnlyList<ICollector> _collectors;
+    private readonly IAlertSink _sink;
+    private readonly NavigationState _navigation;
+    private readonly AlertTracker _tracker = new();
+    private bool _lastDemo;
+    private bool _bound;
+
+    /// <summary>Creates the alerts and starts listening to the areas and the sources.</summary>
+    public AlertsViewModel(
+        FinanceViewModel finance,
+        AiViewModel ai,
+        SitesViewModel sites,
+        HealthViewModel health,
+        SourceStatusHub hub,
+        ISettingsStore settings,
+        TimeProvider time,
+        IEnumerable<ICollector> collectors,
+        IAlertSink sink,
+        NavigationState navigation)
+    {
+        _finance = finance;
+        _ai = ai;
+        _sites = sites;
+        _health = health;
+        _hub = hub;
+        _settings = settings;
+        _time = time;
+        _collectors = collectors.ToList();
+        _sink = sink;
+        _navigation = navigation;
+        _lastDemo = settings.Current.DemoMode;
+
+        foreach (AreaViewModel area in new AreaViewModel[] { finance, ai, sites, health })
+        {
+            area.Refreshed += OnChanged;
+        }
+
+        hub.StatusChanged += OnStatusChanged;
+        hub.SettingsChanged += OnSettingsChanged;
+        _bound = true;
+    }
+
+    /// <summary>The alerts now, most urgent first.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAlerts), nameof(HasNoAlerts), nameof(Count), nameof(Summary))]
+    private IReadOnlyList<AlertItem> _items = [];
+
+    /// <summary>Whether there is any alert.</summary>
+    public bool HasAlerts => Items.Count > 0;
+
+    /// <summary>Whether the list is empty (the page says everything is fine).</summary>
+    public bool HasNoAlerts => Items.Count == 0;
+
+    /// <summary>How many alerts there are.</summary>
+    public int Count => Items.Count;
+
+    /// <summary>The heading of the list: "Alertas (2)".</summary>
+    public string Summary => Items.Count == 0 ? "Alertas" : $"Alertas ({Items.Count})";
+
+    /// <summary>Runs the rules again. Cheap and pure, so it runs on every read and every status change.</summary>
+    public void Recompute()
+    {
+        CockpitSettings settings = _settings.Current;
+        if (settings.DemoMode != _lastDemo)
+        {
+            // The alerts of the real database and of the synthetic one are unrelated: start the "new" bookkeeping over.
+            _lastDemo = settings.DemoMode;
+            _tracker.Reset();
+        }
+
+        var intervals = new Dictionary<string, TimeSpan>(StringComparer.Ordinal);
+        foreach (ICollector collector in _collectors)
+        {
+            intervals[collector.SourceId] = settings.EffectiveInterval(collector.SourceId, collector.DefaultInterval);
+        }
+
+        var input = new AlertInput(_finance.Snapshot, _ai.Snapshot, _sites.Snapshot, _hub.Statuses, intervals);
+        IReadOnlyList<AppAlert> alerts = AlertEvaluator.Evaluate(input, settings, _time);
+        IReadOnlyList<AppAlert> added = _tracker.Update(alerts);
+
+        Items = alerts.Select(ToItem).ToList();
+        _sink.SetAlertCount(alerts.Count);
+
+        // The tracker always advances, so switching notifications on later does not dump the alerts that were already there.
+        // Demonstration data is not the owner's, so it never pops a notification.
+        if (added.Count > 0 && settings.Alerts.NotificationsEnabled && !settings.DemoMode)
+        {
+            _sink.Notify(NotificationTitle, NotificationText(added));
+        }
+    }
+
+    /// <summary>The text of the notification for the new alerts: one generic sentence, or just a count. Never a value or a name.</summary>
+    public static string NotificationText(IReadOnlyList<AppAlert> added) =>
+        added.Count == 1 ? added[0].NotificationText : $"{added.Count} alertas novos. Abra o Cockpit para ver.";
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (!_bound)
+        {
+            return;
+        }
+
+        _bound = false;
+        foreach (AreaViewModel area in new AreaViewModel[] { _finance, _ai, _sites, _health })
+        {
+            area.Refreshed -= OnChanged;
+        }
+
+        _hub.StatusChanged -= OnStatusChanged;
+        _hub.SettingsChanged -= OnSettingsChanged;
+    }
+
+    /// <summary>Opens the tab of the area an alert is about.</summary>
+    [RelayCommand]
+    private void Open(AlertItem item) => _navigation.GoTo(item.Page);
+
+    private static AlertItem ToItem(AppAlert alert)
+    {
+        AppPage page = alert.Area switch
+        {
+            AlertArea.Finance => AppPage.Finance,
+            AlertArea.Ai => AppPage.Ai,
+            AlertArea.Sites => AppPage.Sites,
+            _ => AppPage.Health,
+        };
+        return new AlertItem(alert, page, AlertEvaluator.AreaName(alert.Area), alert.Severity == AlertSeverity.Critical ? Tone.Bad : Tone.Warning);
+    }
+
+    private void OnChanged(object? sender, EventArgs e) => Recompute();
+
+    private void OnStatusChanged(object? sender, StatusUpdate update) => Recompute();
+
+    private void OnSettingsChanged(object? sender, EventArgs e) => Recompute();
+}
