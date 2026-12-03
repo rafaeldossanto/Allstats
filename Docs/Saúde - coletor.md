@@ -39,7 +39,36 @@ Nunca vão para log, mensagem de erro, tela ou URL: o código de autorização, 
 
 ## Coletor `health` — a cada 2 horas
 
-Grava em `health_daily` (um documento por **dia local**, `yyyy-MM-dd`). Para cada métrica, um pedido sequencial (com um intervalo mínimo de 250 ms entre pedidos, via `TimeProvider`, para ficar abaixo de 5 pedidos/s):
+O coletor lê **tudo o que a API entrega nos três escopos de leitura** (a lista está em `HealthCatalog`) e grava em quatro coleções. Os pedidos são sequenciais, com um intervalo mínimo de 250 ms entre eles (via `TimeProvider`), abaixo do limite de 300 pedidos por minuto por usuário.
+
+| Coleção | O que guarda | Chave |
+|---|---|---|
+| `health_daily` | as oito métricas da aba Saúde (tabela abaixo), como antes | `day` |
+| `health_rollups_daily` | o `dailyRollUp` de **todo** tipo que tem um: o objeto de valor como a API manda (por exemplo `heartRate.beatsPerMinuteAvg/Min/Max`, `steps.countSum`), com números em texto virando números | `dataType` + `day` |
+| `health_intraday` | janelas de **5 minutos** (`rollUp` com `windowSize: "300s"`) dos fluxos de minuto e de segundo: **frequência cardíaca (mínima, média e máxima)**, passos, distância, andares, altitude, energia ativa, calorias totais, minutos ativos, minutos em zona ativa, tempo e calorias por zona de FC. Um documento por tipo e dia com a lista de janelas (só as que têm dado), para um ano ser milhares de documentos e não milhões | `dataType` + `day` |
+| `health_points` | os pontos brutos (`dataPoints:reconcile`, um fluxo único sem contagem dupla) de sessões, resumos e medidas, **inteiros e cifrados** (`IFieldProtector`, contexto `health_points.points`): sono com estágios, exercícios, resumos diários (FC de repouso, VFC, SpO2, respiração, zonas de FC, temperatura no sono, VO2 máx.), VFC e SpO2 minuto a minuto, respiração no sono, peso, gordura, altura, glicose, temperatura, VO2 máx., nível de atividade, períodos sedentários, natação | `dataType` + `day` |
+
+Tipos lidos, por operação:
+
+| Operação | Tipos |
+|---|---|
+| `dailyRollUp` e `rollUp` de 5 min | `heart-rate`, `steps`, `distance`, `floors`, `altitude`, `active-energy-burned`, `total-calories`, `active-minutes`, `active-zone-minutes`, `time-in-heart-rate-zone`, `calories-in-heart-rate-zone` |
+| só `dailyRollUp` | `weight`, `body-fat`, `blood-glucose`, `core-body-temperature`, `run-vo2-max`, `sedentary-period`, `swim-lengths-data` |
+| `dataPoints:reconcile` | diários (`date`): `daily-resting-heart-rate`, `daily-heart-rate-variability`, `daily-oxygen-saturation`, `daily-respiratory-rate`, `daily-heart-rate-zones`, `daily-sleep-temperature-derivations`, `daily-vo2-max`; amostras (`sample_time.civil_time`): `heart-rate-variability`, `oxygen-saturation`, `respiratory-rate-sleep-summary`, `weight`, `body-fat`, `height`, `blood-glucose`, `core-body-temperature`, `vo2-max`, `run-vo2-max`; intervalos (`interval.civil_start_time`): `exercise` (página de 25), `activity-level`, `sedentary-period`, `swim-lengths-data`; sono (`interval.civil_end_time`, página de 25): `sleep` |
+
+**Fora, de propósito:** os tipos que pedem outros escopos (`food`, `food-measurement-unit`, `hydration-log`, `nutrition-log` → nutrição; `electrocardiogram` → ECG; `irregular-rhythm-notification` → IRN) e os que a API só deixa escrever (`menstrual-period`, `ovulation-test`, `moods`, `symptoms`). A FC por segundo e os fluxos por minuto não são guardados ponto a ponto: ficam as janelas de 5 minutos e o total do dia.
+
+Regras do arquivo:
+
+- **Dias inteiros, substituídos.** Cada leitura cobre dias locais inteiros (o filtro civil do tipo, ou o `rollUp` a partir da meia-noite local) e substitui o documento do dia. O dia de um ponto é o mesmo campo civil do filtro: início de um intervalo, hora de uma amostra, `date` de um resumo, **fim** de uma noite de sono; sem o campo civil, a hora física com o `utcOffset` do próprio ponto. As janelas de 5 minutos ficam no dia local (fuso do PC) em que começam.
+- **Limites de intervalo da API.** `rollUp` e `dailyRollUp` aceitam no máximo **14 dias** para `heart-rate`, `active-minutes`, `total-calories` e `calories-in-heart-rate-zone` e **90 dias** para os outros; o coletor divide a leitura em pedaços (7 pedidos de 14 dias na primeira coleta). Um dia de 25 horas (horário de verão) encurta o pedaço para não passar do limite.
+- **Páginas.** Listas e roll-ups pedem 10.000 por página (sessões: 25) e seguem `nextPageToken` até 20 páginas; se o limite de páginas cortar uma lista, o último dia lido (talvez incompleto) é descartado e volta na próxima coleta.
+- **Tipo recusado.** Uma recusa (400/404) de um tipo que não é da aba Saúde é ignorada sem falhar a coleta: o tipo pode simplesmente não existir para os dispositivos da conta. A recusa de uma métrica da aba continua nomeada no fim (abaixo).
+- **Custo.** A primeira coleta (90 dias) faz uns 100 pedidos (cerca de 30 s, mais se houver muitas páginas); as seguintes (7 dias), uns 50.
+
+### As métricas da aba Saúde (`health_daily`)
+
+Um documento por **dia local** (`yyyy-MM-dd`), tirado das mesmas leituras acima (nenhum pedido extra):
 
 | Métrica | Pedido | Campo lido | Conversão |
 |---|---|---|---|
@@ -47,9 +76,9 @@ Grava em `health_daily` (um documento por **dia local**, `yyyy-MM-dd`). Para cad
 | distância | `POST …/distance/dataPoints:dailyRollUp` | `distance.millimetersSum` | mm → km |
 | minutos em zona ativa | `POST …/active-zone-minutes/dataPoints:dailyRollUp` | `activeZoneMinutes.sumInCardioHeartZone + sumInPeakHeartZone + sumInFatBurnHeartZone` | soma dos presentes |
 | peso | `POST …/weight/dataPoints:dailyRollUp` | `weight.weightGramsAvg` | g → kg |
-| FC de repouso | `GET …/daily-resting-heart-rate/dataPoints?filter=…` | `dailyRestingHeartRate.beatsPerMinute` | — |
-| VFC | `GET …/daily-heart-rate-variability/dataPoints?filter=…` | `dailyHeartRateVariability.averageHeartRateVariabilityMilliseconds` | ms |
-| SpO2 | `GET …/daily-oxygen-saturation/dataPoints?filter=…` | `dailyOxygenSaturation.averagePercentage` | % |
+| FC de repouso | `GET …/daily-resting-heart-rate/dataPoints:reconcile?filter=…` | `dailyRestingHeartRate.beatsPerMinute` | — |
+| VFC | `GET …/daily-heart-rate-variability/dataPoints:reconcile?filter=…` | `dailyHeartRateVariability.averageHeartRateVariabilityMilliseconds` | ms |
+| SpO2 | `GET …/daily-oxygen-saturation/dataPoints:reconcile?filter=…` | `dailyOxygenSaturation.averagePercentage` | % |
 | sono | `GET …/sleep/dataPoints:reconcile?filter=…&pageSize=25` | `sleep.summary.minutesAsleep`, somado por dia | dia em que o sono **terminou** |
 
 O corpo do `dailyRollUp` é `{"range":{"start":{"date":{year,month,day},"time":{…0}},"end":{…}},"windowSizeDays":1}` (`end` exclusivo, janelas de 1 dia). Os filtros usam só `>=`, `<` e `AND` (por exemplo `daily_resting_heart_rate.date >= "2026-03-01" AND daily_resting_heart_rate.date < "2026-03-11"`; no sono, `sleep.interval.civil_end_time`). As listas seguem `nextPageToken`.
@@ -57,8 +86,8 @@ O corpo do `dailyRollUp` é `{"range":{"start":{"date":{year,month,day},"time":{
 - **Primeiro login: 90 dias.** Sem nenhuma coleta anterior bem-sucedida, lê 90 dias (hoje e os 89 anteriores; 90 é o limite de intervalo da API para esses tipos). As coletas seguintes leem do dia da última coleta bem-sucedida, no mínimo 7 dias e no máximo 90, para recolher sincronizações atrasadas do relógio.
 - **Dia local.** Os dias do `dailyRollUp` e dos tipos diários são datas civis do fuso da conta, usadas como chegam. O dia do sono vem do horário de término do registro com o `endUtcOffset` do próprio registro (sem ele, o fuso do PC). "Hoje" é sempre o dia local do `TimeProvider`.
 - **Sem dado não é zero.** Um dia sem nenhuma métrica não é gravado; uma métrica que a leitura não trouxe mantém o valor já gravado (mescla com o documento existente, pois o upsert substitui o documento inteiro).
-- **Falha de uma métrica** (400/404 sem ser `ACCOUNT_NOT_LINKED`) não derruba as outras: elas são gravadas e o fim da coleta é um `ProviderError` que **nomeia as métricas** ("passos", "peso"…) sem dado nenhum.
-- **429** (`RESOURCE_EXHAUSTED`): grava o que já foi lido e termina com `RateLimited`, com o `Retry-After` quando houver; sem ele, o backoff é o do agendador. **401**: renova o access token uma vez e repete. **403**: `Unauthorized` ("confira se a API do Google Health está ativada e entre de novo concedendo todas as permissões"). **5xx** e rede: erros fixos, sem URL.
+- **Falha de uma métrica** (400/404 sem ser `ACCOUNT_NOT_LINKED`) não derruba as outras: elas são gravadas e o fim da coleta é um `ProviderError` que **nomeia as métricas** ("passos", "peso"…) sem dado nenhum. As métricas da aba são lidas primeiro; o resto do arquivo vem depois.
+- **429** (`RESOURCE_EXHAUSTED`): grava o que já foi lido (em todas as coleções) e termina com `RateLimited`, com o `Retry-After` quando houver; sem ele, o backoff é o do agendador. **401**: renova o access token uma vez e repete. **403**: `Unauthorized` ("confira se a API do Google Health está ativada e entre de novo concedendo todas as permissões"). **5xx** e rede: erros fixos, sem URL.
 - **Login perdido.** Se o Google responde `invalid_grant` ao renovar (token revogado ou vencido, inclusive os 7 dias do modo Teste), o Cockpit **apaga o refresh token do cofre** e a fonte passa a dizer "O login com o Google expirou ou foi revogado. Entre de novo." (`Unauthorized`): o cartão e a aba de saúde mostram esse aviso com o atalho para Configurações, **continuam exibindo os dados já guardados** e nada mais é pedido ao Google até um novo login. Sem login algum e sem coleta anterior, a fonte fica "não configurada".
 
 ## Tela
@@ -77,24 +106,27 @@ O corpo do `dailyRollUp` é `{"range":{"start":{"date":{year,month,day},"time":{
 - **Dispositivos:** a página inicial diz que a API entrega dados do Fitbit, do Pixel Watch e de outros apps e dispositivos; **o Fitbit Air consta** nas listas de dispositivos de vários tipos (atividade, zona ativa, distância, sono, FC de repouso).
 - **OAuth do Google** (`…/identity/protocols/oauth2/native-app`): endpoints `https://accounts.google.com/o/oauth2/v2/auth` e `https://oauth2.googleapis.com/token`; para apps de computador, redirecionamento em `http://127.0.0.1:porta` com "porta aleatória disponível" e tipo **"Desktop app"**; PKCE com `S256` (`code_challenge = BASE64URL(SHA256(verifier))`, verifier de 43 a 128 caracteres) e `code_verifier` na troca; `client_secret` é **opcional** no pedido de token; resposta com `access_token`, `expires_in`, `refresh_token`, `scope`, `token_type`; revogação em `https://oauth2.googleapis.com/revoke`. O redirecionamento deve ser **igual** a um cadastrado no cliente.
 
+- **Arquivo completo** (`…/health/data-types`, `…/guides/filter`, `…/reference/rest/v4/users.dataTypes.dataPoints/rollUp` e `/reconcile`, `…/health/rate-limits`, lidos em 2026-12-03): a tabela de tipos com operações e escopos; os campos de filtro por tipo de registro (`interval.civil_start_time`, `sample_time.civil_time`, `date`; sono só por `interval.civil_end_time`) e datas civis `"2026-03-01"`; o corpo do `rollUp` (`range.startTime/endTime` físicos, `windowSize` como `"300s"`, `pageSize` padrão 1440 e máximo 10.000); a resposta `rollupDataPoints[{startTime, endTime, <valor>}]` sem valor nas janelas sem dado; `HeartRateRollupValue` = `beatsPerMinuteAvg/Max/Min`; o `reconcile` devolve `dataPoints` com `dataPointName`; os limites de 14/90 dias; página de 25 para sono e exercício; 300 pedidos por minuto por usuário com backoff em 429/503/504.
+
 ## O que é suposição (a validar com a conta real)
 
 1. **Que o cliente "App para computador" é aceito pela Health API.** A documentação da Health API só descreve "Web Server" e não menciona "Desktop app", loopback nem PKCE. As páginas gerais de OAuth do Google valem para apps de computador, então o Cockpit tenta isso primeiro; se for recusado (`redirect_uri_mismatch`, `invalid_client`), use o cliente "Web Server" com a porta fixa (passo 5 acima). **Um cliente "Web Server" aceitar `http://127.0.0.1:PORTA/` também é suposição**: o guia geral só cita `http://localhost:8080` como exemplo para testes.
 2. **Que o Google devolve `refresh_token` com `access_type=offline&prompt=consent`** num cliente de computador (a página de apps nativos diz que "refresh tokens são sempre devolvidos para apps instalados"; a de servidor web documenta `access_type=offline`). O Cockpit pede ambos.
 3. **Pedir `client_secret` na troca.** Enviamos quando está salvo; a documentação diz "opcional".
-4. **FC de repouso, VFC e SpO2 pelo `dataPoints` (lista), não pelo `dailyRollUp`.** A tabela de operações dos tipos diários só lista `list` e `reconcile` (sem rollup), enquanto a página do `dailyRollUp` cita `restingHeartRatePersonalRange` e `heartRateVariabilityPersonalRange` (faixa mínimo–máximo, sem média). Como a faixa não é o valor do dia, o Cockpit lê o ponto diário (`beatsPerMinute`, `averageHeartRateVariabilityMilliseconds`, `averagePercentage`). **Os nomes desses campos, a chave do ponto (`dailyRestingHeartRate`…) e o filtro `daily_oxygen_saturation.date` vêm de um resumo da referência, não de texto literal.** O filtro de `daily_resting_heart_rate.date` e `daily_heart_rate_variability.date` apareceu literalmente na página de filtros. Se o Google mudar, os testes de mapeamento (`HealthMapperTests`) mostram onde ajustar.
+4. **FC de repouso, VFC e SpO2 pelo `dataPoints:reconcile`, não pelo `dailyRollUp`.** A tabela de operações dos tipos diários só lista `list` e `reconcile` (sem rollup), enquanto a página do `dailyRollUp` cita `restingHeartRatePersonalRange` e `heartRateVariabilityPersonalRange` (faixa mínimo–máximo, sem média). Como a faixa não é o valor do dia, o Cockpit lê o ponto diário (`beatsPerMinute`, `averageHeartRateVariabilityMilliseconds`, `averagePercentage`). **Os nomes desses campos, a chave do ponto (`dailyRestingHeartRate`…) e o filtro `daily_oxygen_saturation.date` vêm de um resumo da referência, não de texto literal.** O filtro de `daily_resting_heart_rate.date` e `daily_heart_rate_variability.date` apareceu literalmente na página de filtros. Se o Google mudar, os testes de mapeamento (`HealthMapperTests`) mostram onde ajustar.
 5. **"Minutos em zona ativa" = soma dos três campos** (`sumIn…HeartZone`). A documentação não traz um campo de total nem diz se o Google já pesa a zona de pico em dobro, como o app faz.
 6. **Peso pelo `dailyRollUp`** (`weightGramsAvg`): visto na página do valor, mas a lista de operações do peso veio de um resumo.
-7. **Limite de 5 pedidos por segundo por usuário.** **Não foi encontrado** nas páginas lidas (só a linha "429 Quota exceeded or rate limited" e a recomendação de backoff exponencial). O Cockpit espaça os pedidos em 250 ms e não presume `Retry-After`: usa o cabeçalho quando vier e, sem ele, o backoff do agendador.
+7. **Limite de pedidos.** A página de limites diz 300 pedidos por minuto por usuário; o Cockpit espaça os pedidos em 250 ms (até 240 por minuto) e não presume `Retry-After`: usa o cabeçalho quando vier e, sem ele, o backoff do agendador.
 8. **Paginação do `dailyRollUp`.** O corpo aceita `pageToken`, mas a resposta documentada não traz `nextPageToken`. O Cockpit segue `nextPageToken` se ele aparecer (até 20 páginas) e, como 90 dias cabem em um pedido de `pageSize` 90, não depende disso.
 9. **O dia dos pontos do `dailyRollUp`** é a data civil do fuso da conta (o resumo da página de tipos diz "dia local do usuário"); não há campo de fuso no pedido.
 10. **Unidade do sono** (`minutesAsleep` em minutos, como texto): vista em exemplos; a unidade da VFC (ms) vem do nome do campo.
-11. **Dados do Fitbit Air chegam pela API:** a documentação lista o Fitbit Air, mas só a conta real confirma (a pendência da seção "Riscos" do plano).
+11. **O formato exato de cada tipo do arquivo.** Os pontos e os valores são guardados como a API manda, sem mapear campo a campo, então um nome de campo diferente não perde nada. Fica por confirmar: que `reconcile` aceita todos os tipos diários e de amostra da lista, que o `rollUp` de 5 minutos funciona para os 11 fluxos e que o fuso do PC é o da conta (as janelas usam o do PC).
+12. **Dados do Fitbit Air chegam pela API:** a documentação lista o Fitbit Air, mas só a conta real confirma (a pendência da seção "Riscos" do plano).
 
 ## Para validar com a conta real (depois da T09)
 
 1. Entre com o tipo "App para computador"; se falhar, troque para "Web Server" com porta fixa.
-2. Confira a primeira coleta (90 dias): passos, distância, minutos em zona ativa, peso, FC de repouso, VFC, SpO2 e sono devem aparecer na aba Saúde. Uma métrica ausente aparece em "O Google recusou a leitura de: …" no estado da fonte.
+2. Confira a primeira coleta (90 dias): passos, distância, minutos em zona ativa, peso, FC de repouso, VFC, SpO2 e sono devem aparecer na aba Saúde. Uma métrica ausente aparece em "O Google recusou a leitura de: …" no estado da fonte. No MongoDB local, `health_intraday` deve ter `heart-rate` com janelas de 5 minutos e `health_points` deve ter `sleep` e `exercise`.
 3. Compare um dia com o app Google Health (principalmente minutos em zona ativa e sono).
 4. Anote no PR/plano o que mudou (nomes de campos, tipo de cliente) e ajuste `HealthMapper` e os testes.
 
@@ -104,3 +136,5 @@ O corpo do `dailyRollUp` é `{"range":{"start":{"date":{year,month,day},"time":{
 - O Cockpit lê só dados; os escopos são todos `.readonly`.
 - Modo Teste do consentimento: refresh token de 7 dias. Publique em produção (sem verificação).
 - Várias contas do Google não são suportadas: um login por vez (o novo login substitui o token).
+- O histórico vai até 90 dias antes do primeiro login. A API não limita o passado; ler mais para trás (em blocos de 90 dias, em segundo plano) fica para depois.
+- Um ponto apagado no app depois de lido só some do arquivo quando o dia dele for lido de novo com outros pontos; um dia que ficou vazio mantém o que tinha.
