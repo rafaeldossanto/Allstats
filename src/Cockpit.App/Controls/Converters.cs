@@ -105,3 +105,45 @@ public sealed class SiteStateBrushConverter : IValueConverter
     /// <inheritdoc />
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
+
+/// <summary>
+/// The colour of a square of the activity calendar (<see cref="ActivityCell"/> or <see cref="ActivityLegendCell"/>):
+/// an empty square for level 0, then blue (tokens) or lime (spending) getting stronger up to the last level.
+/// </summary>
+public sealed class ActivityBrushConverter : IValueConverter
+{
+    private static readonly byte[] Alphas = [0x48, 0x80, 0xB8, 0xFF];
+    private static readonly Brush Empty = Freeze(new SolidColorBrush(Color.FromRgb(0x26, 0x26, 0x2B)));
+    private static readonly Brush[] Blue = Scale(Color.FromRgb(0x3D, 0x5A, 0xFE));
+    private static readonly Brush[] Lime = Scale(Color.FromRgb(0xD4, 0xF3, 0x4A));
+
+    /// <inheritdoc />
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        (int level, ActivityMetric metric) = value switch
+        {
+            ActivityCell cell => (cell.Level, cell.Metric),
+            ActivityLegendCell legend => (legend.Level, legend.Metric),
+            _ => (0, ActivityMetric.Tokens),
+        };
+        if (level <= 0)
+        {
+            return Empty;
+        }
+
+        Brush[] scale = metric == ActivityMetric.Spending ? Lime : Blue;
+        return scale[Math.Min(level, scale.Length) - 1];
+    }
+
+    /// <inheritdoc />
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+
+    private static Brush[] Scale(Color color) =>
+        Alphas.Select(a => Freeze(new SolidColorBrush(Color.FromArgb(a, color.R, color.G, color.B)))).ToArray();
+
+    private static Brush Freeze(Brush brush)
+    {
+        brush.Freeze();
+        return brush;
+    }
+}

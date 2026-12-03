@@ -7,7 +7,8 @@ on:
   push:
     branches: ['claude/**']
     paths:
-      - 'src/Cockpit.App/**'
+      - 'src/**'
+      - 'tests/Cockpit.Tests/**'
       - '.github/workflows/screenshots.yml'
       - '.github/scripts/screenshots.ps1'
 
@@ -29,6 +30,10 @@ jobs:
 
       - name: Build
         run: dotnet build src/Cockpit.App/Cockpit.App.csproj -c Release -o out/app
+
+      # The unit tests too, so a branch gets them before its pull request (CI runs them on dev, main and PRs).
+      - name: Unit tests
+        run: dotnet test --project tests/Cockpit.Tests/Cockpit.Tests.csproj -c Release
 
       # Throwaway MongoDB on 127.0.0.1 only, for this runner's lifetime.
       - name: Start MongoDB

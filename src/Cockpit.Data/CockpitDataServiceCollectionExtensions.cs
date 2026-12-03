@@ -43,6 +43,7 @@ public static class CockpitDataServiceCollectionExtensions
         services.TryAddSingleton<IAiOverviewQuery, AiOverviewQuery>();
         services.TryAddSingleton<ISitesOverviewQuery, SitesOverviewQuery>();
         services.TryAddSingleton<IHealthOverviewQuery, HealthOverviewQuery>();
+        services.TryAddSingleton<IActivityQuery, ActivityQuery>();
 
         services.TryAddSingleton<DemoDataSeeder>();
         return services;

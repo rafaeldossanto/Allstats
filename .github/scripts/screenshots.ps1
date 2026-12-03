@@ -75,4 +75,18 @@ for ($i = 0; $i -lt $names.Count; $i++) {
     Save-Window $handle $names[$i]
 }
 
+# The activity calendar on the overview, switched to spending by its money icon.
+$items[0].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+Start-Sleep -Seconds 2
+$nameCond = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::NameProperty, 'Gastos em dinheiro')
+$money = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $nameCond)
+if ($money) {
+    $money.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Start-Sleep -Seconds 2
+    Save-Window $handle '1b-visao-geral-gastos'
+} else {
+    Write-Warning 'The money icon of the activity calendar was not found.'
+}
+
 Stop-Process -Id $proc.Id -Force

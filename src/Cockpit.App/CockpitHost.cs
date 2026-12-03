@@ -67,6 +67,7 @@ public static class CockpitHost
         services.AddSingleton<SitesViewModel>();
         services.AddSingleton<HealthViewModel>();
         services.AddSingleton<AlertsViewModel>();
+        services.AddSingleton<ActivityViewModel>();
         services.AddSingleton<OverviewViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<ShellViewModel>();

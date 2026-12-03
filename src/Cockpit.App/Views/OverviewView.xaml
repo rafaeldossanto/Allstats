@@ -55,6 +55,113 @@
         </StackPanel>
       </Border>
 
+      <!-- The activity calendar: one rounded square per day of the last year, tokens or spending (picked by the icons). -->
+      <Border Style="{StaticResource Card}" Margin="0,0,16,16" DataContext="{Binding Activity}"
+              Visibility="{Binding HasData, FallbackValue=Collapsed, Converter={StaticResource BoolVisible}}">
+        <StackPanel>
+          <Grid>
+            <StackPanel>
+              <TextBlock Text="Atividade" Style="{StaticResource SectionTitle}" Margin="0,0,0,2" />
+              <TextBlock Text="{Binding Summary}" Style="{StaticResource Caption}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+              <RadioButton GroupName="ActivityMetric" Style="{StaticResource IconToggle}" IsChecked="{Binding IsTokens}"
+                           ToolTip="Uso de tokens de IA" AutomationProperties.Name="Uso de tokens de IA">
+                <Path Data="M9,0 L1,10 H7 L5,17 L13,6 H7 Z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                      Width="14" Height="17" Stretch="Uniform" />
+              </RadioButton>
+              <RadioButton GroupName="ActivityMetric" Style="{StaticResource IconToggle}" IsChecked="{Binding IsSpending}"
+                           ToolTip="Gastos em dinheiro" AutomationProperties.Name="Gastos em dinheiro">
+                <TextBlock Text="R$" FontWeight="Bold" FontSize="12" />
+              </RadioButton>
+            </StackPanel>
+          </Grid>
+
+          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,16,0,0"
+                        Visibility="{Binding IsMasked, Converter={StaticResource NotBoolVisible}}">
+            <Grid HorizontalAlignment="Left">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="32" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="18" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+
+              <!-- Month names over the columns that start a month. -->
+              <ItemsControl Grid.Column="1" ItemsSource="{Binding Weeks}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Canvas Width="15" Height="18" ClipToBounds="False">
+                      <TextBlock Text="{Binding MonthLabel}" Style="{StaticResource Caption}" FontSize="11" Canvas.Left="1.5" />
+                    </Canvas>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <!-- Weekday names, as on GitHub: every other row. -->
+              <StackPanel Grid.Row="1">
+                <TextBlock Height="15" />
+                <TextBlock Text="Seg" Height="15" Style="{StaticResource Caption}" FontSize="11" />
+                <TextBlock Height="15" />
+                <TextBlock Text="Qua" Height="15" Style="{StaticResource Caption}" FontSize="11" />
+                <TextBlock Height="15" />
+                <TextBlock Text="Sex" Height="15" Style="{StaticResource Caption}" FontSize="11" />
+                <TextBlock Height="15" />
+              </StackPanel>
+
+              <ItemsControl Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Weeks}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <ItemsControl ItemsSource="{Binding Days}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <Border Style="{StaticResource ActivitySquare}" ToolTip="{Binding Tooltip}" ToolTipService.InitialShowDelay="100"
+                                  Visibility="{Binding IsVisible, Converter={StaticResource BoolVisible}}" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Grid>
+          </ScrollViewer>
+
+          <TextBlock Text="Valores ocultos. Mostre os valores para ver os gastos por dia." Style="{StaticResource Caption}" Margin="0,16,0,0"
+                     Visibility="{Binding IsMasked, Converter={StaticResource BoolVisible}}" />
+
+          <!-- Legend. -->
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0"
+                      Visibility="{Binding IsMasked, Converter={StaticResource NotBoolVisible}}">
+            <TextBlock Text="Menos" Style="{StaticResource Caption}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <ItemsControl ItemsSource="{Binding Legend}" VerticalAlignment="Center">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Width="12" Height="12" Margin="1.5" CornerRadius="3.5" Background="{Binding Converter={StaticResource ActivityBrush}}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="Mais" Style="{StaticResource Caption}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
       <TextBlock Text="Um cartão por área. Clique para ver os detalhes." Style="{StaticResource MutedText}" Margin="0,0,0,18" />
       <ItemsControl ItemsSource="{Binding Areas}">
         <ItemsControl.ItemsPanel>

@@ -9,15 +9,20 @@ public sealed partial class OverviewViewModel
 
     /// <summary>Creates the page.</summary>
     public OverviewViewModel(
-        FinanceViewModel finance, AiViewModel ai, SitesViewModel sites, HealthViewModel health, AlertsViewModel alerts, NavigationState navigation)
+        FinanceViewModel finance, AiViewModel ai, SitesViewModel sites, HealthViewModel health, AlertsViewModel alerts, NavigationState navigation,
+        ActivityViewModel? activity = null)
     {
         _navigation = navigation;
         Alerts = alerts;
+        Activity = activity;
         Areas = [finance, ai, sites, health];
     }
 
     /// <summary>The alerts list above the cards.</summary>
     public AlertsViewModel Alerts { get; }
+
+    /// <summary>The GitHub-style calendar of tokens and spending (<c>null</c> in tests that do not need it).</summary>
+    public ActivityViewModel? Activity { get; }
 
     /// <summary>The areas, in display order. The strip at the top and the cards below both show them.</summary>
     public IReadOnlyList<AreaViewModel> Areas { get; }

@@ -92,6 +92,11 @@ dotnet test -c Release
 - `AlertsViewModel` (App) reads the last overview of each area view model (`AreaViewModel<T>.Snapshot`, `Refreshed` event) and the hub statuses, shows the list on the overview and drives `IAlertSink` (the tray icon: red dot, count, balloon notification, no new package). It notifies only for keys not seen in the previous evaluation and never in demonstration mode.
 - **The text of a notification names nothing**: no amount, no health value, no merchant, no institution, no site. `AppAlert.NotificationText` is one generic sentence per kind; several new alerts become "N alertas novos". The on-screen list may name an institution, provider or site, but never an amount.
 
+## Activity calendar
+
+- The overview has a GitHub-style calendar: one rounded square per day of the last 53 weeks, coloured by AI tokens (blue) or money spent (lime), picked by two icons. Contract and pure rules (range, quartile intensity) in `Cockpit.Core/Overview/Activity.cs`; `ActivityQuery` (Data) sums `ai_daily` and the transactions that count as spending (`SpendingRules`), reading dates and amounts only, never descriptions.
+- `ActivityViewModel` reloads after every read of the AI and finance areas. While values are hidden, the spending calendar is replaced by a notice and its tooltips are masked.
+
 ## Installer and updates (T12)
 
 - `installer/Cockpit.iss` installs per user (no admin) in `%LOCALAPPDATA%\Programs\Cockpit`. The version is never in the file: `installer/build.ps1 -Version x.y.z` passes `/DAppVersion=`, and the same number is stamped on the app with `-p:Version=`. The uninstaller never deletes `%LOCALAPPDATA%\Cockpit`, the vault or the database by itself: an interactive uninstall asks (default No), a silent one keeps everything.
