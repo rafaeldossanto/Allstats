@@ -1,0 +1,162 @@
+<UserControl x:Class="Cockpit.App.Views.SettingsView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:Cockpit.App.Controls">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="32,0,32,32" MaxWidth="900" HorizontalAlignment="Left">
+
+      <!-- Geral -->
+      <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+        <StackPanel>
+          <TextBlock Text="Geral" Style="{StaticResource SectionTitle}" />
+          <CheckBox IsChecked="{Binding StartWithWindows}" Content="Abrir com o Windows (inicia na bandeja)" Margin="0,0,0,10" />
+          <CheckBox IsChecked="{Binding CloseToTray}" Content="Fechar para a bandeja" Margin="0,0,0,10" />
+          <CheckBox IsChecked="{Binding HideValues}" Content="Ocultar valores (dinheiro e saúde), para compartilhar a tela" Margin="0,0,0,10" />
+          <CheckBox IsChecked="{Binding DemoMode}" Content="Modo demonstração (dados fictícios no banco cockpit_demo; nenhuma fonte roda)" />
+          <TextBlock Text="O modo demonstração vale depois de Salvar." Style="{StaticResource Caption}" Margin="30,2,0,0" />
+        </StackPanel>
+      </Border>
+
+      <!-- Fontes -->
+      <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+        <StackPanel>
+          <TextBlock Text="Fontes de dados" Style="{StaticResource SectionTitle}" />
+          <ItemsControl ItemsSource="{Binding Sources}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="90" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <CheckBox IsChecked="{Binding Enabled}" Content="{Binding Label}" />
+                  <TextBlock Grid.Column="1" Text="Intervalo (min):" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                  <TextBox Grid.Column="2" Text="{Binding IntervalMinutes, UpdateSourceTrigger=PropertyChanged}" />
+                  <TextBlock Grid.Column="3" Text="vazio = padrão" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <!-- Pluggy -->
+      <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+        <StackPanel>
+          <TextBlock Text="Pluggy: Item IDs" Style="{StaticResource SectionTitle}" Margin="0,0,0,4" />
+          <TextBlock Text="Um por linha. São identificadores das suas conexões no Meu Pluggy, não são segredos." Style="{StaticResource Caption}" Margin="0,0,0,8" />
+          <TextBox Text="{Binding PluggyItemIds, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" MinHeight="70" MaxHeight="140"
+                   VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap" VerticalContentAlignment="Top" />
+        </StackPanel>
+      </Border>
+
+      <!-- Sites -->
+      <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+        <StackPanel>
+          <TextBlock Text="Sites" Style="{StaticResource SectionTitle}" Margin="0,0,0,4" />
+          <TextBlock Text="Id (letras minúsculas, números, - e _), nome, URL, zona da Cloudflare (sites com proxy) e tag do Web Analytics (sites sem proxy)."
+                     Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,10" />
+          <ItemsControl ItemsSource="{Binding Sites}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Background="{StaticResource Surface1Brush}" CornerRadius="10" Padding="12" Margin="0,0,0,10">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                      <RowDefinition /><RowDefinition /><RowDefinition />
+                    </Grid.RowDefinitions>
+                    <StackPanel Margin="0,0,8,8">
+                      <TextBlock Text="Id" Style="{StaticResource Caption}" />
+                      <TextBox Text="{Binding Id, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Margin="0,0,8,8">
+                      <TextBlock Text="Nome" Style="{StaticResource Caption}" />
+                      <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <Button Grid.Column="2" Content="Remover" VerticalAlignment="Bottom" Margin="0,0,0,8"
+                            Command="{Binding DataContext.RemoveSiteCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                            CommandParameter="{Binding}" />
+                    <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,0,0,8">
+                      <TextBlock Text="URL" Style="{StaticResource Caption}" />
+                      <TextBox Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="2" Margin="0,0,8,0">
+                      <TextBlock Text="Zona da Cloudflare (opcional)" Style="{StaticResource Caption}" />
+                      <TextBox Text="{Binding ZoneId, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,0,8,0">
+                      <TextBlock Text="Tag do Web Analytics (opcional)" Style="{StaticResource Caption}" />
+                      <TextBox Text="{Binding WebAnalyticsTag, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Content="Adicionar site" Command="{Binding AddSiteCommand}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <!-- Salvar -->
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,24">
+        <Button Content="Salvar configurações" Style="{StaticResource AccentButton}" Command="{Binding SaveCommand}" />
+        <Button Content="Descartar alterações" Style="{StaticResource GhostButton}" Command="{Binding LoadCommand}" Margin="8,0,0,0" />
+        <TextBlock Text="{Binding Message}" VerticalAlignment="Center" Margin="16,0,0,0" TextWrapping="Wrap" MaxWidth="520">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock">
+              <Setter Property="Foreground" Value="{StaticResource GoodBrush}" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding MessageIsError}" Value="True">
+                  <Setter Property="Foreground" Value="{StaticResource BadBrush}" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+      </StackPanel>
+
+      <!-- Segredos -->
+      <Border Style="{StaticResource Card}">
+        <StackPanel>
+          <TextBlock Text="Segredos (cofre do Windows)" Style="{StaticResource SectionTitle}" Margin="0,0,0,4" />
+          <TextBlock Text="Os valores vão para o Gerenciador de Credenciais e nunca voltam para esta tela. Cada segredo salva e remove por conta própria."
+                     Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,12" />
+          <ItemsControl ItemsSource="{Binding Secrets}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Background="{StaticResource Surface1Brush}" CornerRadius="10" Padding="12" Margin="0,0,0,10">
+                  <StackPanel>
+                    <Grid>
+                      <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding StatusText}" HorizontalAlignment="Right" Style="{StaticResource Caption}" />
+                    </Grid>
+                    <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0"
+                               Visibility="{Binding EnvironmentVariable, Converter={StaticResource NotNullVisible}}">
+                      <Run Text="Variável de ambiente alternativa:" />
+                      <Run Text="{Binding EnvironmentVariable, Mode=OneWay}" />
+                    </TextBlock>
+                    <Grid Margin="0,8,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <PasswordBox c:PasswordBoxAssist.BoundPassword="{Binding NewValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                      <Button Grid.Column="1" Content="Salvar" Margin="8,0,0,0" Style="{StaticResource AccentButton}" Command="{Binding SaveCommand}" />
+                      <Button Grid.Column="2" Content="Remover" Margin="8,0,0,0" Command="{Binding RemoveCommand}" />
+                    </Grid>
+                    <TextBlock Text="{Binding Message}" Style="{StaticResource Caption}" Margin="0,6,0,0"
+                               Visibility="{Binding Message, Converter={StaticResource TextVisible}}" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
