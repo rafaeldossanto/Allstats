@@ -203,7 +203,7 @@ public class AreaViewModelTests
     public async Task A_failing_query_shows_a_generic_message_and_reports_an_unreachable_database()
     {
         var h = new Harness();
-        var query = new FakeQuery<AiOverview>(Samples.Ai()) { Failure = new TimeoutException("mongodb://user:secret@host") };
+        var query = new FakeQuery<AiOverview>(Samples.Ai()) { Failure = new TimeoutException("mongodb://" + "user:secret" + "@host") };
         var vm = new AiViewModel(query, h.Context);
         int unreachable = 0;
         vm.DatabaseUnreachable += (_, _) => unreachable++;

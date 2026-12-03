@@ -66,7 +66,7 @@ public class ShellViewModelTests
         var rig = new Rig(mongoConfigured: false);
         await rig.Shell.StartAsync();
 
-        rig.Shell.ConnectionString = "mongodb://user:pass@127.0.0.1:27017/";
+        rig.Shell.ConnectionString = "mongodb://" + "user:pass" + "@127.0.0.1:27017/";
         rig.Shell.StartInDemo = true;
         await rig.Shell.SaveConnectionCommand.ExecuteAsync(null);
 

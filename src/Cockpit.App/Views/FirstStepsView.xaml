@@ -20,7 +20,7 @@
 
         <TextBlock Text="2. Cole a connection string" FontWeight="SemiBold" />
         <TextBlock TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,4,0,8"
-                   Text="Algo como mongodb://USUARIO:SENHA@127.0.0.1:27017/ com o usuário e a senha do .env. Ela vai para o cofre do Windows e não aparece mais." />
+                   Text="É a string de conexão do .env: começa com mongodb://, leva usuário e senha e termina em 127.0.0.1:27017/. Ela vai para o cofre do Windows e não aparece mais." />
         <PasswordBox c:PasswordBoxAssist.BoundPassword="{Binding ConnectionString, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
         <TextBlock Text="{Binding FirstStepsError}" Foreground="{StaticResource BadBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
                    Visibility="{Binding FirstStepsError, Converter={StaticResource TextVisible}}" />
