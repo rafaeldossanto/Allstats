@@ -285,6 +285,20 @@ internal sealed class HealthCollector : ICollector
         Apply(HealthMapper.HeartRateVariability(Points(HealthMapper.DataTypes.HeartRateVariability)), (d, v) => d with { HeartRateVariabilityMs = v });
         Apply(HealthMapper.Spo2(Points(HealthMapper.DataTypes.OxygenSaturation)), (d, v) => d with { Spo2Percent = v });
         Apply(HealthMapper.SleepMinutes(Points(HealthMapper.DataTypes.Sleep), context.Time), (d, v) => d with { SleepMinutes = (int)Math.Round(v) });
+        foreach ((string day, HealthMapper.SleepDetail sleep) in HealthMapper.MainSleep(Points(HealthMapper.DataTypes.Sleep), context.Time))
+        {
+            values[day] = (values.GetValueOrDefault(day) ?? new HealthDailyDocument { Day = day }) with
+            {
+                SleepStart = sleep.Start,
+                SleepEnd = sleep.End,
+                SleepInBedMinutes = sleep.InBedMinutes,
+                SleepDeepMinutes = sleep.DeepMinutes,
+                SleepLightMinutes = sleep.LightMinutes,
+                SleepRemMinutes = sleep.RemMinutes,
+                SleepAwakeMinutes = sleep.AwakeMinutes,
+                SleepToFallAsleepMinutes = sleep.MinutesToFallAsleep,
+            };
+        }
 
         if (values.Count == 0)
         {
@@ -339,6 +353,14 @@ internal sealed class HealthCollector : ICollector
         HeartRateVariabilityMs = fresh.HeartRateVariabilityMs ?? old.HeartRateVariabilityMs,
         Spo2Percent = fresh.Spo2Percent ?? old.Spo2Percent,
         SleepMinutes = fresh.SleepMinutes ?? old.SleepMinutes,
+        SleepStart = fresh.SleepStart ?? old.SleepStart,
+        SleepEnd = fresh.SleepEnd ?? old.SleepEnd,
+        SleepInBedMinutes = fresh.SleepInBedMinutes ?? old.SleepInBedMinutes,
+        SleepDeepMinutes = fresh.SleepDeepMinutes ?? old.SleepDeepMinutes,
+        SleepLightMinutes = fresh.SleepLightMinutes ?? old.SleepLightMinutes,
+        SleepRemMinutes = fresh.SleepRemMinutes ?? old.SleepRemMinutes,
+        SleepAwakeMinutes = fresh.SleepAwakeMinutes ?? old.SleepAwakeMinutes,
+        SleepToFallAsleepMinutes = fresh.SleepToFallAsleepMinutes ?? old.SleepToFallAsleepMinutes,
         WeightKg = fresh.WeightKg ?? old.WeightKg,
         DistanceKm = fresh.DistanceKm ?? old.DistanceKm,
     };

@@ -253,6 +253,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string _healthLoopbackPort = string.Empty;
 
+    /// <summary>The nightly sleep goal in hours (<c>8</c>, <c>7,5</c>), used by the sleep debt.</summary>
+    [ObservableProperty]
+    private string _sleepGoalHours = "8";
+
     /// <summary>Whether closing the window hides the app in the tray (applied at once).</summary>
 
     [ObservableProperty]
@@ -329,6 +333,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             StartWithWindows = _startup.IsOn;
             PluggyItemIds = string.Join(Environment.NewLine, current.Finance.PluggyItemIds);
             HealthLoopbackPort = current.Health.LoopbackPort?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+            SleepGoalHours = (current.Health.EffectiveSleepGoalMinutes / 60.0).ToString("0.##", CultureInfo.GetCultureInfo("pt-BR"));
             HealthSignedIn = _health.IsSignedIn;
 
             Sources.Clear();
@@ -587,13 +592,20 @@ public sealed partial class SettingsViewModel : ObservableObject
             loopbackPort = port;
         }
 
+        string goalText = SleepGoalHours.Trim().Replace('.', ',');
+        if (!double.TryParse(goalText, NumberStyles.AllowDecimalPoint, CultureInfo.GetCultureInfo("pt-BR"), out double goalHours) || goalHours is < 3 or > 14)
+        {
+            error = "A meta de sono precisa ser um número de horas entre 3 e 14 (por exemplo 8 ou 7,5).";
+            return false;
+        }
+
         settings = _settings.Current with
         {
             DemoMode = DemoMode,
             Sources = sources,
             Sites = sites,
             Finance = new FinanceSettings { PluggyItemIds = itemIds },
-            Health = new HealthSettings { LoopbackPort = loopbackPort },
+            Health = _settings.Current.Health with { LoopbackPort = loopbackPort, SleepGoalMinutes = (int)Math.Round(goalHours * 60) },
         };
         error = string.Empty;
         return true;

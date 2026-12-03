@@ -312,6 +312,42 @@ public sealed class HealthArchiveMappingTests
     }
 
     [Fact]
+    public void The_main_sleep_of_a_day_gives_its_window_stages_and_summary()
+    {
+        var time = new FakeTimeProvider();
+        JsonElement[] points =
+        [
+            // A nap the same day: shorter and not the main sleep.
+            Parse("""{"sleep":{"interval":{"startTime":"2026-03-09T15:00:00Z","endTime":"2026-03-09T15:40:00Z","endUtcOffset":"0s"},"summary":{"minutesAsleep":"38"}}}"""),
+            Parse("""
+                {"sleep":{"interval":{"startTime":"2026-03-08T23:30:00Z","endTime":"2026-03-09T07:00:00Z","endUtcOffset":"0s"},
+                 "metadata":{"mainSleep":true},
+                 "summary":{"minutesInSleepPeriod":"450","minutesAsleep":"420","minutesAwake":"30","minutesToFallAsleep":"12",
+                   "stagesSummary":[{"type":"DEEP","minutes":"80","count":"4"},{"type":"LIGHT","minutes":"250"},{"type":"REM","minutes":"90"},{"type":"AWAKE","minutes":"30"}]}}}
+                """),
+            // Without a summary of stages, the stage intervals are added up.
+            Parse("""
+                {"sleep":{"interval":{"startTime":"2026-03-09T23:00:00Z","endTime":"2026-03-10T01:00:00Z","endUtcOffset":"0s"},
+                 "stages":[{"type":"LIGHT","startTime":"2026-03-09T23:00:00Z","endTime":"2026-03-10T00:00:00Z"},
+                           {"type":"DEEP","startTime":"2026-03-10T00:00:00Z","endTime":"2026-03-10T00:45:00Z"},
+                           {"type":"LIGHT","startTime":"2026-03-10T00:45:00Z","endTime":"2026-03-10T01:00:00Z"}],
+                 "summary":{"minutesAsleep":"120"}}}
+                """),
+        ];
+
+        Dictionary<string, HealthMapper.SleepDetail> nights = HealthMapper.MainSleep(points, time);
+
+        HealthMapper.SleepDetail ninth = nights["2026-03-09"];
+        Assert.Equal(new DateTimeOffset(2026, 3, 8, 23, 30, 0, TimeSpan.Zero), ninth.Start);
+        Assert.Equal(new DateTimeOffset(2026, 3, 9, 7, 0, 0, TimeSpan.Zero), ninth.End);
+        Assert.Equal((450, 80, 250, 90, 30, 12), (ninth.InBedMinutes, ninth.DeepMinutes, ninth.LightMinutes, ninth.RemMinutes, ninth.AwakeMinutes, ninth.MinutesToFallAsleep));
+
+        HealthMapper.SleepDetail tenth = nights["2026-03-10"];
+        Assert.Equal((75, 45, (int?)null), (tenth.LightMinutes, tenth.DeepMinutes, tenth.RemMinutes));
+        Assert.Null(tenth.InBedMinutes);
+    }
+
+    [Fact]
     public void The_catalog_filters_use_snake_case_and_the_field_of_each_record_kind()
     {
         Assert.Equal("daily_resting_heart_rate.date", new HealthPointType("daily-resting-heart-rate", HealthRecordKind.Daily).FilterField);

@@ -1,6 +1,8 @@
+using System.Windows;
 using Cockpit.App.Formatting;
 using Cockpit.Core.Collection;
 using Cockpit.Core.Overview;
+using CommunityToolkit.Mvvm.Input;
 
 namespace Cockpit.App.ViewModels;
 
@@ -12,6 +14,8 @@ namespace Cockpit.App.ViewModels;
 /// <param name="Average7Text">Average of the 7 days before today.</param>
 /// <param name="Average30Text">Average of the 30 days before today.</param>
 /// <param name="Series30Days">The last 30 days (hidden by the view while values are hidden).</param>
+/// <param name="Spark">The 30 days as a small line (empty while values are hidden).</param>
+/// <param name="IsSelected">Whether this metric is the one drawn in the 30-day chart.</param>
 public sealed record HealthMetricBlock(
     HealthMetric Metric,
     string Name,
@@ -19,12 +23,34 @@ public sealed record HealthMetricBlock(
     string TodayCaption,
     string Average7Text,
     string Average30Text,
-    ChartModel Series30Days);
+    ChartModel Series30Days,
+    IReadOnlyList<double> Spark,
+    bool IsSelected);
+
+/// <summary>One stage of last night's sleep: a slice of the bar and a line of the legend.</summary>
+/// <param name="Name">"Profundo", "Leve", "REM", "Acordado".</param>
+/// <param name="Text">Duration and share: <c>1 h 12 min · 17%</c>.</param>
+/// <param name="Color">The slice color.</param>
+/// <param name="Weight">The slice's share of the bar (its minutes).</param>
+public sealed record SleepStageItem(string Name, string Text, string Color, double Weight);
+
+/// <summary>One night in the sleep-debt chart.</summary>
+/// <param name="Label">The weekday initial.</param>
+/// <param name="Height">The bar height in pixels (0 without a record).</param>
+/// <param name="IsBelowGoal">Whether the night fell short of the goal (drawn in the warning color).</param>
+/// <param name="HasData">Whether the night has a record.</param>
+/// <param name="Tooltip">Day, duration and what it missed.</param>
+public sealed record SleepNightBar(string Label, double Height, bool IsBelowGoal, bool HasData, string Tooltip);
 
 /// <summary>The Health area.</summary>
-public sealed class HealthViewModel : AreaViewModel<HealthOverview>
+public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
 {
+    /// <summary>The height of the sleep-debt chart, in pixels (the view uses the same number).</summary>
+    public const double SleepChartHeight = 64;
+
     private readonly IHealthOverviewQuery _query;
+    private HealthMetric _selected = HealthMetric.Steps;
+    private HealthOverview? _last;
     private IReadOnlyList<HealthMetricBlock> _metrics = [];
     private string _lastNightText = PtBr.Missing;
     private string _lastNightCaption = string.Empty;
@@ -90,16 +116,72 @@ public sealed class HealthViewModel : AreaViewModel<HealthOverview>
         private set => SetProperty(ref _lastNightCaption, value);
     }
 
+    /// <summary>Bedtime, wake time and time in bed: <c>23:41 → 07:05 · 7 h 24 min na cama</c>.</summary>
+    public string SleepWindowText { get; private set; } = string.Empty;
+
+    /// <summary>The stages of last night (empty without them or while values are hidden).</summary>
+    public IReadOnlyList<SleepStageItem> SleepStages { get; private set; } = [];
+
+    /// <summary>Whether the stage bar shows.</summary>
+    public bool HasSleepStages => SleepStages.Count > 0;
+
+    /// <summary>Minutes asleep over minutes in bed.</summary>
+    public string SleepEfficiencyText { get; private set; } = PtBr.Missing;
+
+    /// <summary>Minutes to fall asleep.</summary>
+    public string SleepFallAsleepText { get; private set; } = PtBr.Missing;
+
+    /// <summary>The sleep debt of the last 7 nights.</summary>
+    public string SleepDebtText { get; private set; } = PtBr.Missing;
+
+    /// <summary>The goal and how many nights fell short.</summary>
+    public string SleepDebtCaption { get; private set; } = string.Empty;
+
+    /// <summary>The color of the debt: good without debt, warning with some, bad above 5 hours.</summary>
+    public Tone SleepDebtTone { get; private set; } = Tone.Neutral;
+
+    /// <summary>The last 7 nights against the goal (empty while values are hidden).</summary>
+    public IReadOnlyList<SleepNightBar> SleepWeekBars { get; private set; } = [];
+
+    /// <summary>Where the goal line sits, from the bottom of the chart.</summary>
+    public Thickness SleepGoalLineMargin { get; private set; }
+
+    /// <summary>The nightly goal: <c>meta 8 h</c>.</summary>
+    public string SleepGoalText { get; private set; } = string.Empty;
+
+    /// <summary>Average of the last 7 nights with data.</summary>
+    public string SleepAverage7Text { get; private set; } = PtBr.Missing;
+
+    /// <summary>Average of the 30 nights before today.</summary>
+    public string SleepAverage30Text { get; private set; } = PtBr.Missing;
+
+    /// <summary>The metric drawn in the 30-day chart.</summary>
+    public HealthMetricBlock? SelectedMetric => Metrics.FirstOrDefault(m => m.IsSelected);
+
+    /// <summary>Draws another metric in the 30-day chart.</summary>
+    [RelayCommand]
+    private void SelectMetric(HealthMetricBlock block)
+    {
+        _selected = block.Metric;
+        if (_last is not null)
+        {
+            Project(_last);
+        }
+    }
+
     /// <inheritdoc />
     protected override Task<HealthOverview> QueryAsync() => _query.GetAsync();
 
     /// <inheritdoc />
     protected override void Project(HealthOverview overview)
     {
+        _last = overview;
         string today = DayKey.Today(Time);
         HasData = overview.LastNightSleep is not null || overview.Metrics.Any(m => m.Value.HasValue);
 
         Metrics = overview.Metrics.Select(m => Block(m, today)).ToList();
+        OnPropertyChanged(nameof(SelectedMetric));
+        ProjectSleep(overview);
         LastNightText = overview.LastNightSleep is { } sleep ? Display.Sensitive(PtBr.Hours(sleep.Minutes)) : PtBr.Missing;
         LastNightCaption = overview.LastNightSleep is { } night ? "noite de " + PtBr.ShortDay(night.Day) : string.Empty;
 
@@ -168,5 +250,105 @@ public sealed class HealthViewModel : AreaViewModel<HealthOverview>
         new ChartModel(
             m.Series30Days.Select(p => PtBr.ShortDay(p.Day)).ToList(),
             [new ChartSeries(HealthFormat.Name(m.Metric), m.Series30Days.Select(p => p.Value).ToList(), Palette.At(3))],
-            v => HealthFormat.Value(m.Metric, v)));
+            v => HealthFormat.Value(m.Metric, v)),
+        Display.HideValues ? [] : m.Series30Days.Where(p => p.Value.HasValue).Select(p => p.Value!.Value).ToList(),
+        m.Metric == _selected);
+
+    private void ProjectSleep(HealthOverview overview)
+    {
+        SleepSummary? night = overview.LastNightSleep;
+        bool hide = Display.HideValues;
+        TimeZoneInfo zone = Time.LocalTimeZone;
+
+        // Last night: the window, the stages, efficiency and time to fall asleep.
+        string window = string.Empty;
+        if (night is { Start: { } start, End: { } end })
+        {
+            window = $"{TimeZoneInfo.ConvertTime(start, zone):HH:mm} → {TimeZoneInfo.ConvertTime(end, zone):HH:mm}";
+        }
+
+        if (night?.InBedMinutes is { } bed)
+        {
+            window += (window.Length > 0 ? " · " : string.Empty) + PtBr.Hours(bed) + " na cama";
+        }
+
+        SleepWindowText = hide && window.Length > 0 ? PtBr.Mask : window;
+        SleepEfficiencyText = night?.Efficiency is { } efficiency ? Display.Sensitive(PtBr.Percent(Math.Round(efficiency))) : PtBr.Missing;
+        SleepFallAsleepText = night?.MinutesToFallAsleep is { } fall ? Display.Sensitive(PtBr.Hours(fall)) : PtBr.Missing;
+
+        var stages = new List<SleepStageItem>();
+        if (!hide && night is { HasStages: true })
+        {
+            (string Name, int? Minutes, string Color)[] parts =
+            [
+                ("Profundo", night.DeepMinutes, "#3D5AFE"),
+                ("Leve", night.LightMinutes, "#93A5FF"),
+                ("REM", night.RemMinutes, "#C084FC"),
+                ("Acordado", night.AwakeMinutes, "#FBBF24"),
+            ];
+            double total = parts.Sum(p => p.Minutes ?? 0);
+            foreach ((string name, int? minutes, string color) in parts)
+            {
+                if (minutes is { } value && value > 0 && total > 0)
+                {
+                    stages.Add(new SleepStageItem(name, $"{PtBr.Hours(value)} · {PtBr.Percent(Math.Round(value * 100 / total))}", color, value));
+                }
+            }
+        }
+
+        SleepStages = stages;
+
+        // The debt: the last 7 nights against the goal.
+        int goal = Settings.Health.EffectiveSleepGoalMinutes;
+        SleepDebt debt = SleepRules.Debt(overview.SleepWeek.Select(p => p.Value), goal);
+        SleepGoalText = "meta de " + PtBr.Hours(goal) + " por noite";
+        if (debt.NightsWithData == 0)
+        {
+            SleepDebtText = PtBr.Missing;
+            SleepDebtCaption = "sem noites registradas nos últimos 7 dias";
+            SleepDebtTone = Tone.Neutral;
+        }
+        else
+        {
+            SleepDebtText = Display.Sensitive(debt.DebtMinutes == 0 ? "0 h" : PtBr.Hours(debt.DebtMinutes));
+            string nights = debt.NightsWithData == 1 ? "1 noite" : $"{debt.NightsWithData} noites";
+            SleepDebtCaption = hide
+                ? $"em {nights} registradas"
+                : $"{debt.NightsBelowGoal} de {nights} abaixo da meta";
+            SleepDebtTone = debt.DebtMinutes == 0 ? Tone.Good : debt.DebtMinutes > 300 ? Tone.Bad : Tone.Warning;
+        }
+
+        SleepAverage7Text = debt.AverageMinutes is { } average ? Display.Sensitive(PtBr.Hours(average)) : PtBr.Missing;
+        SleepAverage30Text = overview.Metrics.FirstOrDefault(m => m.Metric == HealthMetric.SleepMinutes)?.Average30Days is { } month
+            ? Display.Sensitive(PtBr.Hours(month))
+            : PtBr.Missing;
+
+        double scale = Math.Max(goal * 1.25, overview.SleepWeek.Select(p => p.Value ?? 0).DefaultIfEmpty(0).Max());
+        SleepGoalLineMargin = new Thickness(0, 0, 0, Math.Round(goal / scale * SleepChartHeight));
+        SleepWeekBars = hide
+            ? []
+            : overview.SleepWeek.Select(p =>
+            {
+                DateOnly date = DayKey.Parse(p.Day);
+                string label = PtBr.Culture.DateTimeFormat.GetAbbreviatedDayName(date.DayOfWeek)[..1].ToUpperInvariant();
+                string when = date.ToString("ddd dd/MM", PtBr.Culture);
+                if (p.Value is not { } minutes)
+                {
+                    return new SleepNightBar(label, 0, false, false, $"{when}: sem registro");
+                }
+
+                string missing = minutes < goal ? $" (faltaram {PtBr.Hours(goal - minutes)})" : " (meta cumprida)";
+                return new SleepNightBar(label, Math.Max(2, Math.Round(minutes / scale * SleepChartHeight)), minutes < goal, true, $"{when}: {PtBr.Hours(minutes)}{missing}");
+            }).ToList();
+
+        foreach (string name in new[]
+        {
+            nameof(SleepWindowText), nameof(SleepStages), nameof(HasSleepStages), nameof(SleepEfficiencyText), nameof(SleepFallAsleepText),
+            nameof(SleepDebtText), nameof(SleepDebtCaption), nameof(SleepDebtTone), nameof(SleepWeekBars), nameof(SleepGoalLineMargin),
+            nameof(SleepGoalText), nameof(SleepAverage7Text), nameof(SleepAverage30Text),
+        })
+        {
+            OnPropertyChanged(name);
+        }
+    }
 }

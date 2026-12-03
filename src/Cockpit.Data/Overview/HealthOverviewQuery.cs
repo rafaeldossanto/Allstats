@@ -71,9 +71,22 @@ public sealed class HealthOverviewQuery : IHealthOverviewQuery
 
         string sleepFrom = DayKey.AddDays(today, -(SleepLookbackDays - 1));
         HealthDailyDocument? night = documents.LastOrDefault(d => d.SleepMinutes.HasValue && string.CompareOrdinal(d.Day, sleepFrom) >= 0);
-        SleepSummary? sleep = night is null ? null : new SleepSummary(night.Day, night.SleepMinutes!.Value);
+        SleepSummary? sleep = night is null ? null : new SleepSummary(night.Day, night.SleepMinutes!.Value)
+        {
+            Start = night.SleepStart,
+            End = night.SleepEnd,
+            InBedMinutes = night.SleepInBedMinutes,
+            DeepMinutes = night.SleepDeepMinutes,
+            LightMinutes = night.SleepLightMinutes,
+            RemMinutes = night.SleepRemMinutes,
+            AwakeMinutes = night.SleepAwakeMinutes,
+            MinutesToFallAsleep = night.SleepToFallAsleepMinutes,
+        };
+        IReadOnlyList<DailyPoint<int?>> week = DayKey.Range(DayKey.AddDays(today, -(SleepRules.WeekNights - 1)), today)
+            .Select(d => new DailyPoint<int?>(d, byDay.TryGetValue(d, out HealthDailyDocument? doc) ? doc.SleepMinutes : null))
+            .ToList();
 
-        return new HealthOverview(lastSuccess, metrics, sleep);
+        return new HealthOverview(lastSuccess, metrics, sleep) { SleepWeek = week };
     }
 
     private static double? Average((string Day, double Value)[] values, string fromDay, string toDay)

@@ -108,7 +108,7 @@ public static class DemoDataGenerator
             AiStatus = AiStatus(aiDaily, today, now),
             SitesDaily = SitesDaily(days),
             SiteChecks = SiteChecks(now, today, time),
-            HealthDaily = Health(days),
+            HealthDaily = Health(days, time),
             SyncRuns = SourceIds.All.SelectMany(source => Enumerable.Range(0, 5).Select(i =>
             {
                 DateTimeOffset started = now.AddMinutes(-(i * 7 + 2));
@@ -449,13 +449,19 @@ public static class DemoDataGenerator
         return result;
     }
 
-    private static List<HealthDailyDocument> Health(IReadOnlyList<string> days)
+    private static List<HealthDailyDocument> Health(IReadOnlyList<string> days, TimeProvider time)
     {
         var result = new List<HealthDailyDocument>();
         foreach (string day in days)
         {
             double active = DayKey.Parse(day).DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? 1.15 : 1.0;
             int steps = (int)((4000 + (Unit($"steps|{day}") * 9000)) * active);
+            int asleep = 330 + (int)(Unit($"sleep|{day}") * 170);
+            int awake = 12 + (int)(Unit($"awake|{day}") * 35);
+            int deep = (int)(asleep * (0.13 + (Unit($"deep|{day}") * 0.09)));
+            int rem = (int)(asleep * (0.18 + (Unit($"rem|{day}") * 0.07)));
+            DateTime wakeLocal = DayKey.Parse(day).ToDateTime(new TimeOnly(6, 10)).AddMinutes((int)(Unit($"wake|{day}") * 80));
+            DateTimeOffset wake = new(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(wakeLocal, DateTimeKind.Unspecified), time.LocalTimeZone), TimeSpan.Zero);
             result.Add(new HealthDailyDocument
             {
                 Day = day,
@@ -464,7 +470,15 @@ public static class DemoDataGenerator
                 RestingHeartRate = 56 + (int)(Unit($"rhr|{day}") * 5),
                 HeartRateVariabilityMs = Math.Round(38 + (Unit($"hrv|{day}") * 24), 1),
                 Spo2Percent = Unit($"spo2gap|{day}") < 0.2 ? null : Math.Round(94 + (Unit($"spo2|{day}") * 4), 1),
-                SleepMinutes = 330 + (int)(Unit($"sleep|{day}") * 170),
+                SleepMinutes = asleep,
+                SleepEnd = wake,
+                SleepStart = wake.AddMinutes(-(asleep + awake)),
+                SleepInBedMinutes = asleep + awake,
+                SleepDeepMinutes = deep,
+                SleepRemMinutes = rem,
+                SleepLightMinutes = asleep - deep - rem,
+                SleepAwakeMinutes = awake,
+                SleepToFallAsleepMinutes = 4 + (int)(Unit($"fall|{day}") * 22),
                 WeightKg = Unit($"weightday|{day}") < 0.33 ? Math.Round(77 + (Unit($"weight|{day}") * 1.5), 1) : null,
                 DistanceKm = Math.Round(steps * 0.00075, 2),
             });

@@ -81,6 +81,8 @@ Um documento por **dia local** (`yyyy-MM-dd`), tirado das mesmas leituras acima 
 | SpO2 | `GET …/daily-oxygen-saturation/dataPoints:reconcile?filter=…` | `dailyOxygenSaturation.averagePercentage` | % |
 | sono | `GET …/sleep/dataPoints:reconcile?filter=…&pageSize=25` | `sleep.summary.minutesAsleep`, somado por dia | dia em que o sono **terminou** |
 
+Além dos minutos dormidos, o dia guarda os detalhes da **noite principal** (o registro com `metadata.mainSleep`, senão o de mais `minutesAsleep`): início e fim, tempo na cama (`minutesInSleepPeriod`), minutos em cada estágio (`summary.stagesSummary`, ou a soma dos intervalos de `stages`: `DEEP`, `LIGHT`, `REM`, `AWAKE`) e o tempo para adormecer (`minutesToFallAsleep`). A aba Saúde mostra a eficiência (dormido ÷ na cama) e o **débito de sono**: a soma do que faltou para a meta (`health.sleepGoalMinutes`, 8 h por padrão, ajustável em Configurações) em cada uma das últimas 7 noites com registro. Noite sem registro não conta e noite longa não compensa outra curta.
+
 O corpo do `dailyRollUp` é `{"range":{"start":{"date":{year,month,day},"time":{…0}},"end":{…}},"windowSizeDays":1}` (`end` exclusivo, janelas de 1 dia). Os filtros usam só `>=`, `<` e `AND` (por exemplo `daily_resting_heart_rate.date >= "2026-03-01" AND daily_resting_heart_rate.date < "2026-03-11"`; no sono, `sleep.interval.civil_end_time`). As listas seguem `nextPageToken`.
 
 - **Primeiro login: 90 dias.** Sem nenhuma coleta anterior bem-sucedida, lê 90 dias (hoje e os 89 anteriores; 90 é o limite de intervalo da API para esses tipos). As coletas seguintes leem do dia da última coleta bem-sucedida, no mínimo 7 dias e no máximo 90, para recolher sincronizações atrasadas do relógio.

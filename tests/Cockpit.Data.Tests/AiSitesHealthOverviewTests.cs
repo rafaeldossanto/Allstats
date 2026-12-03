@@ -301,4 +301,31 @@ public class HealthOverviewTests(MongoFixture mongo)
         await host.HealthDaily.UpsertAsync([new HealthDailyDocument { Day = "2026-03-18", Steps = 1 }], Ct);
         Assert.Null((await host.HealthQuery.GetAsync(Ct)).LastNightSleep);
     }
+
+    [Fact]
+    public async Task Last_night_carries_its_details_and_the_week_lists_seven_nights()
+    {
+        await using TestHost host = await new TestHost(mongo).InitializedAsync();
+        DateTimeOffset end = new(2026, 3, 20, 7, 0, 0, TimeSpan.Zero);
+        await host.HealthDaily.UpsertAsync(
+        [
+            new HealthDailyDocument
+            {
+                Day = "2026-03-20", SleepMinutes = 420, SleepStart = end.AddMinutes(-450), SleepEnd = end, SleepInBedMinutes = 450,
+                SleepDeepMinutes = 70, SleepLightMinutes = 260, SleepRemMinutes = 90, SleepAwakeMinutes = 30, SleepToFallAsleepMinutes = 9,
+            },
+            new HealthDailyDocument { Day = "2026-03-18", SleepMinutes = 360 },
+            new HealthDailyDocument { Day = "2026-03-13", SleepMinutes = 500 }, // 8 days back: outside the week
+        ], Ct);
+
+        HealthOverview overview = await host.HealthQuery.GetAsync(Ct);
+
+        SleepSummary night = overview.LastNightSleep!;
+        Assert.Equal((end.AddMinutes(-450), end), (night.Start!.Value, night.End!.Value));
+        Assert.Equal((450, 70, 260, 90, 30, 9), (night.InBedMinutes, night.DeepMinutes, night.LightMinutes, night.RemMinutes, night.AwakeMinutes, night.MinutesToFallAsleep));
+        Assert.Equal(420 * 100.0 / 450, night.Efficiency!.Value, 6);
+
+        Assert.Equal(DayKey.Range("2026-03-14", "2026-03-20"), overview.SleepWeek.Select(n => n.Day));
+        Assert.Equal(new int?[] { null, null, null, null, 360, null, 420 }, overview.SleepWeek.Select(n => n.Value));
+    }
 }

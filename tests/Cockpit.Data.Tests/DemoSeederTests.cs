@@ -123,6 +123,11 @@ public class DemoSeederTests(MongoFixture mongo)
         HealthOverview health = await host.HealthQuery.GetAsync(Ct);
         Assert.NotNull(health.LastSuccessAt);
         Assert.NotNull(health.LastNightSleep);
+        Assert.True(health.LastNightSleep.HasStages);
+        Assert.True(health.LastNightSleep.Start < health.LastNightSleep.End);
+        Assert.Equal(health.LastNightSleep.Minutes, health.LastNightSleep.DeepMinutes + health.LastNightSleep.LightMinutes + health.LastNightSleep.RemMinutes);
+        Assert.Equal(7, health.SleepWeek.Count);
+        Assert.All(health.SleepWeek, n => Assert.NotNull(n.Value));
         Assert.All(health.Metrics, m =>
         {
             Assert.NotNull(m.Value);

@@ -81,6 +81,87 @@ internal static class HealthMapper
         return result;
     }
 
+    /// <summary>The details of the main sleep of a day, as the screen shows them.</summary>
+    public sealed record SleepDetail(
+        DateTimeOffset? Start,
+        DateTimeOffset? End,
+        int? InBedMinutes,
+        int? DeepMinutes,
+        int? LightMinutes,
+        int? RemMinutes,
+        int? AwakeMinutes,
+        int? MinutesToFallAsleep);
+
+    /// <summary>
+    /// The main sleep of each day (the day it ended, as in <see cref="SleepMinutes"/>): the record marked <c>metadata.mainSleep</c>,
+    /// or the longest one. Stage minutes come from <c>summary.stagesSummary</c>; without it, from the <c>stages</c> intervals.
+    /// </summary>
+    public static Dictionary<string, SleepDetail> MainSleep(IEnumerable<JsonElement> points, TimeProvider time)
+    {
+        var best = new Dictionary<string, (bool Main, double Asleep, JsonElement Sleep)>(StringComparer.Ordinal);
+        foreach (JsonElement point in points)
+        {
+            if (!Child(point, "sleep", out JsonElement sleep)
+                || !Child(sleep, "interval", out JsonElement interval)
+                || !TryEndDay(interval, time, out string day))
+            {
+                continue;
+            }
+
+            bool main = Child(sleep, "metadata", out JsonElement metadata)
+                && metadata.TryGetProperty("mainSleep", out JsonElement flag) && flag.ValueKind == JsonValueKind.True;
+            double asleep = Child(sleep, "summary", out JsonElement summary) ? Number(summary, "minutesAsleep") ?? 0 : 0;
+            if (!best.TryGetValue(day, out var current) || (main && !current.Main) || (main == current.Main && asleep > current.Asleep))
+            {
+                best[day] = (main, asleep, sleep);
+            }
+        }
+
+        return best.ToDictionary(b => b.Key, b => Detail(b.Value.Sleep), StringComparer.Ordinal);
+    }
+
+    private static SleepDetail Detail(JsonElement sleep)
+    {
+        Child(sleep, "interval", out JsonElement interval);
+        Child(sleep, "summary", out JsonElement summary);
+        var stages = new Dictionary<string, double>(StringComparer.Ordinal);
+        if (summary.ValueKind == JsonValueKind.Object
+            && summary.TryGetProperty("stagesSummary", out JsonElement list) && list.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement stage in list.EnumerateArray())
+            {
+                if (stage.ValueKind == JsonValueKind.Object && stage.TryGetProperty("type", out JsonElement type)
+                    && type.ValueKind == JsonValueKind.String && Number(stage, "minutes") is { } minutes)
+                {
+                    stages[type.GetString()!] = stages.GetValueOrDefault(type.GetString()!) + minutes;
+                }
+            }
+        }
+        else if (sleep.TryGetProperty("stages", out JsonElement intervals) && intervals.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement stage in intervals.EnumerateArray())
+            {
+                if (stage.ValueKind == JsonValueKind.Object && stage.TryGetProperty("type", out JsonElement type) && type.ValueKind == JsonValueKind.String
+                    && TryInstant(stage, "startTime", out DateTimeOffset from) && TryInstant(stage, "endTime", out DateTimeOffset to) && to > from)
+                {
+                    stages[type.GetString()!] = stages.GetValueOrDefault(type.GetString()!) + (to - from).TotalMinutes;
+                }
+            }
+        }
+
+        int? Stage(string type) => stages.TryGetValue(type, out double minutes) ? (int)Math.Round(minutes) : null;
+        int? Whole(string name) => Number(summary, name) is { } value ? (int)Math.Round(value) : null;
+        return new SleepDetail(
+            TryInstant(interval, "startTime", out DateTimeOffset start) ? start.ToUniversalTime() : null,
+            TryInstant(interval, "endTime", out DateTimeOffset end) ? end.ToUniversalTime() : null,
+            Whole("minutesInSleepPeriod"),
+            Stage("DEEP"),
+            Stage("LIGHT"),
+            Stage("REM"),
+            Stage("AWAKE") ?? Whole("minutesAwake"),
+            Whole("minutesToFallAsleep"));
+    }
+
     /// <summary>The properties of a point or a roll-up that are not its value.</summary>
     private static readonly HashSet<string> NotValues = new(StringComparer.Ordinal)
     {

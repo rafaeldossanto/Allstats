@@ -65,7 +65,8 @@ public sealed class HealthCollectorTests
 
         if (Is(request, "sleep"))
         {
-            return Json($"{{\"dataPoints\":[{{\"sleep\":{{\"interval\":{{\"endTime\":\"{day}T07:00:00Z\",\"endUtcOffset\":\"0s\"}},\"summary\":{{\"minutesAsleep\":\"430\"}}}}}}]}}");
+            return Json($"{{\"dataPoints\":[{{\"sleep\":{{\"interval\":{{\"startTime\":\"{day}T00:00:00Z\",\"endTime\":\"{day}T07:00:00Z\",\"endUtcOffset\":\"0s\"}},"
+                + "\"summary\":{\"minutesAsleep\":\"430\",\"minutesInSleepPeriod\":\"420\",\"stagesSummary\":[{\"type\":\"DEEP\",\"minutes\":\"70\"},{\"type\":\"REM\",\"minutes\":\"95\"}]}}}]}");
         }
 
         return Json("{}");
@@ -108,6 +109,9 @@ public sealed class HealthCollectorTests
         Assert.Equal(44.2, day.HeartRateVariabilityMs);
         Assert.Equal(96.5, day.Spo2Percent);
         Assert.Equal(430, day.SleepMinutes);
+        Assert.Equal(new DateTimeOffset(2026, 3, 9, 7, 0, 0, TimeSpan.Zero), day.SleepEnd);
+        Assert.Equal(420, day.SleepInBedMinutes);
+        Assert.Equal((70, 95), (day.SleepDeepMinutes, day.SleepRemMinutes));
     }
 
     [Fact]

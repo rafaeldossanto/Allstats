@@ -145,6 +145,13 @@
             <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,0"
                        Text="Deixe vazia com um cliente do tipo App para computador. Só um cliente do tipo Servidor web precisa dela: cadastre http://127.0.0.1:PORTA/ nos redirecionamentos autorizados e salve a configuração antes de entrar." />
           </StackPanel>
+          <StackPanel Margin="0,12,0,0">
+            <TextBlock Text="Meta de sono (horas por noite)" Style="{StaticResource Caption}" />
+            <TextBox Text="{Binding SleepGoalHours, UpdateSourceTrigger=PropertyChanged}" MaxWidth="160" HorizontalAlignment="Left"
+                     AutomationProperties.Name="Meta de sono em horas" />
+            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,0"
+                       Text="Usada no débito de sono da aba Saúde: a soma do que faltou para a meta em cada uma das últimas 7 noites." />
+          </StackPanel>
         </StackPanel>
       </Border>
 
