@@ -24,8 +24,10 @@ src/Cockpit.App/      WPF: windows, cards, tray, Settings
 src/Cockpit.Core/     UI-free domain: config, scheduler, collectors, rules
 src/Cockpit.Data/     MongoDB: repositories, indexes, field encryption
 src/Cockpit.Sources.Ai/    AI usage collector over the MiniInfos code (linked sources, no UI)
+src/Cockpit.Sources.Sites/ Site collectors: uptime probe and Cloudflare analytics (GraphQL)
 tests/Cockpit.Tests/       xUnit v3, unit tests (Windows, no Docker)
 tests/Cockpit.Sources.Ai.Tests/  xUnit v3, AI collector tests (fake providers, temp folders, no Docker)
+tests/Cockpit.Sources.Sites.Tests/  xUnit v3, sites collector tests (fake HTTP handler and probe, loopback server, no Docker)
 tests/Cockpit.Data.Tests/  xUnit v3, tests against a real MongoDB via Testcontainers (needs Docker)
 external/MiniInfos/   git submodule, read-only, pinned to a commit
 compose.yaml          local MongoDB, 127.0.0.1 only
