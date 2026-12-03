@@ -83,7 +83,7 @@ public sealed class AreaStatusBrushConverter : IValueConverter
         AreaStatusKind.Running => "BlueBrush",
         AreaStatusKind.Error => "BadBrush",
         AreaStatusKind.NotConfigured => "WarnBrush",
-        AreaStatusKind.Demo => "LimeBrush",
+        AreaStatusKind.Demo => "AccentBrush",
         _ => "MutedBrush",
     });
 
@@ -104,4 +104,44 @@ public sealed class SiteStateBrushConverter : IValueConverter
 
     /// <inheritdoc />
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>
+/// The colour of a square of the activity calendar (<see cref="ActivityCell"/> or <see cref="ActivityLegendCell"/>):
+/// an empty square for level 0, then the app's blue getting stronger up to the last level.
+/// </summary>
+public sealed class ActivityBrushConverter : IValueConverter
+{
+    private static readonly byte[] Alphas = [0x48, 0x80, 0xB8, 0xFF];
+    private static readonly Brush Empty = Freeze(new SolidColorBrush(Color.FromRgb(0x1E, 0x2A, 0x3C)));
+    private static readonly Brush[] Blue = Scale(Color.FromRgb(0x3D, 0x5A, 0xFE));
+
+    /// <inheritdoc />
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        int level = value switch
+        {
+            ActivityCell cell => cell.Level,
+            ActivityLegendCell legend => legend.Level,
+            _ => 0,
+        };
+        if (level <= 0)
+        {
+            return Empty;
+        }
+
+        return Blue[Math.Min(level, Blue.Length) - 1];
+    }
+
+    /// <inheritdoc />
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+
+    private static Brush[] Scale(Color color) =>
+        Alphas.Select(a => Freeze(new SolidColorBrush(Color.FromArgb(a, color.R, color.G, color.B)))).ToArray();
+
+    private static Brush Freeze(Brush brush)
+    {
+        brush.Freeze();
+        return brush;
+    }
 }

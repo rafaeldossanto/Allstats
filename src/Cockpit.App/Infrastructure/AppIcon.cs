@@ -8,7 +8,7 @@ using Text = System.Drawing.Text;
 
 namespace Cockpit.App.Infrastructure;
 
-/// <summary>The app icon, drawn at startup (a rounded blue square with a lime "C"), so the repository holds no binary asset.</summary>
+/// <summary>The app icon, drawn at startup (a rounded blue square with a white "C"), so the repository holds no binary asset.</summary>
 public static class AppIcon
 {
     /// <summary>Creates the icon for the tray, with a red dot in the corner when <paramref name="alert"/> is set.</summary>
@@ -64,7 +64,7 @@ public static class AppIcon
         g.FillPath(fill, path);
 
         using var font = new Drawing.Font("Segoe UI", size * 0.5f, Drawing.FontStyle.Bold, Drawing.GraphicsUnit.Pixel);
-        using var ink = new Drawing.SolidBrush(Drawing.ColorTranslator.FromHtml("#D4F34A"));
+        using var ink = new Drawing.SolidBrush(Drawing.ColorTranslator.FromHtml("#FFFFFF"));
         using var format = new Drawing.StringFormat { Alignment = Drawing.StringAlignment.Center, LineAlignment = Drawing.StringAlignment.Center };
         g.DrawString("C", font, ink, new Drawing.RectangleF(0, 0, size, size), format);
         if (alert)

@@ -33,6 +33,24 @@ public static class CollectionNames
     /// <summary>Daily health metrics.</summary>
     public const string HealthDaily = "health_daily";
 
+    /// <summary>Daily roll-ups of every Google Health data type that has one.</summary>
+    public const string HealthRollupsDaily = "health_rollups_daily";
+
+    /// <summary>5-minute roll-ups (heart rate, steps, calories…), one document per type and day.</summary>
+    public const string HealthIntraday = "health_intraday";
+
+    /// <summary>Raw Google Health points (sleep, workouts, measurements…), one encrypted document per type and day.</summary>
+    public const string HealthPoints = "health_points";
+
+    /// <summary>Strava activities (name and raw JSON encrypted).</summary>
+    public const string StravaActivities = "strava_activities";
+
+    /// <summary>Strava streams of each activity (encrypted).</summary>
+    public const string StravaStreams = "strava_streams";
+
+    /// <summary>The Strava athlete: profile, gear, totals and zones (encrypted).</summary>
+    public const string StravaAthlete = "strava_athlete";
+
     /// <summary>Collector executions (TTL 90 days).</summary>
     public const string SyncRuns = "sync_runs";
 

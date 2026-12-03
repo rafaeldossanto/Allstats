@@ -91,7 +91,31 @@ public sealed class SitesViewModel : AreaViewModel<SitesOverview>
             lines.Add(new CardLine("Fora do ar", string.Join(", ", down), Tone.Bad));
         }
 
+        foreach (SiteBlock site in Sites)
+        {
+            Tone tone = site.State == SiteState.Down ? Tone.Bad : site.CertificateTone is Tone.Warning or Tone.Bad ? site.CertificateTone : Tone.Neutral;
+            string[] parts = [site.StateText, site.LatencyText, site.AvailabilityText.Length > 0 && site.AvailabilityText != PtBr.Missing ? site.AvailabilityText + " em 7 dias" : string.Empty];
+            lines.Add(new CardLine(site.Name, string.Join(" · ", parts.Where(p => p.Length > 0 && p != PtBr.Missing)), tone));
+        }
+
+        long? visits30 = overview.Sites.Any(s => s.Visits30Days.HasValue) ? overview.Sites.Sum(s => s.Visits30Days ?? 0) : null;
+        lines.Add(new CardLine("Visitas em 30 dias", visits30 is { } v30 ? PtBr.Integer(v30) : PtBr.Missing));
+        int? certificate = overview.Sites.Where(s => s.CertificateDaysLeft.HasValue).Select(s => s.CertificateDaysLeft).Min();
+        if (certificate is { } daysLeft)
+        {
+            lines.Add(new CardLine("Certificado mais próximo", daysLeft == 1 ? "1 dia" : $"{daysLeft} dias", daysLeft < 14 ? Tone.Warning : Tone.Neutral));
+        }
+
         CardLines = lines;
+
+        // The strip: visits per day over the last 30 days (all sites), and the last 7 days.
+        int length = overview.Sites.Select(s => s.Visits30DaySeries.Count).DefaultIfEmpty(0).Max();
+        CardSpark = Enumerable.Range(0, length)
+            .Select(i => (double)overview.Sites.Sum(s => i < s.Visits30DaySeries.Count ? s.Visits30DaySeries[i].Value ?? 0 : 0))
+            .ToList();
+        long? visits7 = overview.Sites.Any(s => s.Visits7Days.HasValue) ? overview.Sites.Sum(s => s.Visits7Days ?? 0) : null;
+        CardTrend = visits7 is { } v7 ? PtBr.Integer(v7) + " visitas (7 d)" : string.Empty;
+        CardTrendTone = Tone.Neutral;
     }
 
     private static SiteBlock Block(SiteOverview site)

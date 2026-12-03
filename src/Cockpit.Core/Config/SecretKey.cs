@@ -24,6 +24,15 @@ public enum SecretKey
     /// <summary>Google OAuth refresh token. Vault only, no environment alternative.</summary>
     GoogleRefreshToken,
 
+    /// <summary>Strava API application client id. Environment alternative: <c>COCKPIT_STRAVA_CLIENT_ID</c>.</summary>
+    StravaClientId,
+
+    /// <summary>Strava API application client secret. Environment alternative: <c>COCKPIT_STRAVA_CLIENT_SECRET</c>.</summary>
+    StravaClientSecret,
+
+    /// <summary>Strava OAuth refresh token (it rotates; the newest one is kept). Vault only, no environment alternative.</summary>
+    StravaRefreshToken,
+
     /// <summary>Base64 of the 32-byte field-encryption key. Vault only, no environment alternative.</summary>
     DataKey,
 }
@@ -47,6 +56,9 @@ public static class SecretCatalog
         SecretKey.GoogleClientId => "COCKPIT_GOOGLE_CLIENT_ID",
         SecretKey.GoogleClientSecret => "COCKPIT_GOOGLE_CLIENT_SECRET",
         SecretKey.GoogleRefreshToken => null,
+        SecretKey.StravaClientId => "COCKPIT_STRAVA_CLIENT_ID",
+        SecretKey.StravaClientSecret => "COCKPIT_STRAVA_CLIENT_SECRET",
+        SecretKey.StravaRefreshToken => null,
         SecretKey.DataKey => null,
         _ => throw new ArgumentOutOfRangeException(nameof(key), key, null),
     };

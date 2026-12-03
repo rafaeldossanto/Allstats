@@ -66,11 +66,14 @@ internal sealed class TestHost : IAsyncDisposable
         SiteChecks = new SitesCheckRepository(Database);
         HealthDaily = new HealthDailyRepository(Database);
         SyncRuns = new SyncRunRepository(Database);
-        Seeder = new DemoDataSeeder(Settings, Initializer, Time, Accounts, Transactions, Bills, Investments, FinanceDaily, AiDaily, AiStatus, SitesDaily, SiteChecks, HealthDaily, SyncRuns);
+        StravaActivities = new StravaActivityRepository(Database, DataKey);
+        StravaStreams = new StravaStreamsRepository(Database, DataKey);
+        StravaAthlete = new StravaAthleteRepository(Database, DataKey);
+        Seeder = new DemoDataSeeder(Settings, Initializer, Time, Accounts, Transactions, Bills, Investments, FinanceDaily, AiDaily, AiStatus, SitesDaily, SiteChecks, HealthDaily, SyncRuns, StravaActivities, StravaAthlete);
         FinanceQuery = new FinanceOverviewQuery(FinanceDaily, Transactions, Bills, Accounts, SyncRuns, Time);
         AiQuery = new AiOverviewQuery(AiDaily, AiStatus, SyncRuns, Time);
         SitesQuery = new SitesOverviewQuery(SitesDaily, SiteChecks, SyncRuns, Settings, Time);
-        HealthQuery = new HealthOverviewQuery(HealthDaily, SyncRuns, Time);
+        HealthQuery = new HealthOverviewQuery(HealthDaily, StravaActivities, StravaAthlete, SyncRuns, Time);
     }
 
     public FakeTimeProvider Time { get; }
@@ -110,6 +113,12 @@ internal sealed class TestHost : IAsyncDisposable
     public HealthDailyRepository HealthDaily { get; }
 
     public SyncRunRepository SyncRuns { get; }
+
+    public StravaActivityRepository StravaActivities { get; }
+
+    public StravaStreamsRepository StravaStreams { get; }
+
+    public StravaAthleteRepository StravaAthlete { get; }
 
     public DemoDataSeeder Seeder { get; }
 

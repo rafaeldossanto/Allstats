@@ -1,6 +1,7 @@
 using Cockpit.Core.Collection;
 using Cockpit.Sources.Health.Api;
 using Cockpit.Sources.Health.Auth;
+using Cockpit.Sources.Health.Strava;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -10,8 +11,9 @@ namespace Cockpit.Sources.Health;
 public static class HealthSourceServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers the <c>health</c> collector (every 2 hours) as <see cref="ICollector"/>, the Google login
-    /// (<see cref="IHealthAccount"/>) and their HTTP clients. Requires <c>AddCockpitCore</c> and <c>AddCockpitData</c>. The HTTP
+    /// Registers the <c>health</c> collector (every 2 hours) and the <c>health.strava</c> collector (every hour) as
+    /// <see cref="ICollector"/>, the Google login (<see cref="IHealthAccount"/>), the Strava login (<see cref="IStravaAccount"/>) and
+    /// their HTTP clients. Requires <c>AddCockpitCore</c> and <c>AddCockpitData</c>. The HTTP
     /// clients' built-in request logging is removed: it would write URLs to the log.
     /// </summary>
     public static IServiceCollection AddCockpitHealthSource(this IServiceCollection services)
@@ -31,7 +33,23 @@ public static class HealthSourceServiceCollectionExtensions
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
             .RemoveAllLoggers();
 
+        services
+            .AddHttpClient<StravaOAuthClient>(http => http.Timeout = StravaOAuthClient.RequestTimeout)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+            .RemoveAllLoggers();
+        services
+            .AddHttpClient<StravaClient>(http =>
+            {
+                http.BaseAddress = StravaClient.BaseAddress;
+                http.Timeout = StravaClient.RequestTimeout;
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+            .RemoveAllLoggers();
+
         services.TryAddSingleton<GoogleAccessTokenProvider>();
+        services.TryAddSingleton<StravaAccessTokenProvider>();
+        services.TryAddSingleton<IStravaAccount, StravaAccount>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ICollector, StravaCollector>());
         services.TryAddSingleton<IRequestPacer, RequestPacer>();
         services.TryAddSingleton<IBrowserLauncher, ShellBrowserLauncher>();
         services.TryAddSingleton<IHealthAccount, GoogleHealthAccount>();

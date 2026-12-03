@@ -35,7 +35,13 @@ public class InfrastructureTests(MongoFixture mongo)
             (CollectionNames.SitesDaily, "site_day", "site,day"),
             (CollectionNames.SitesChecks, "site_at", "site,at"),
             (CollectionNames.HealthDaily, "day", "day"),
+            (CollectionNames.HealthRollupsDaily, "dataType_day", "dataType,day"),
+            (CollectionNames.HealthIntraday, "dataType_day", "dataType,day"),
+            (CollectionNames.HealthPoints, "dataType_day", "dataType,day"),
             (CollectionNames.SyncRuns, "source_startedAt", "source,startedAt"),
+            (CollectionNames.StravaActivities, "activityId", "activityId"),
+            (CollectionNames.StravaStreams, "activityId", "activityId"),
+            (CollectionNames.StravaAthlete, "key", "key"),
         ];
         foreach ((string collection, string name, string keys) in unique)
         {

@@ -4,7 +4,7 @@ using Cockpit.Data.Repositories;
 namespace Cockpit.Data.Demo;
 
 /// <summary>
-/// Fills the demonstration database (<c>cockpit_demo</c>) with 90 days of synthetic data for every collection, with
+/// Fills the demonstration database (<c>cockpit_demo</c>) with 90 days of synthetic data for every collection (a year of Strava workouts), with
 /// the same field-encryption rules as real data. Deterministic and idempotent: running it again leaves the same data
 /// (transactions are encrypted again with a new nonce, which is the only difference). It refuses to run unless
 /// demonstration mode is on, so it can never touch the real database.
@@ -25,6 +25,8 @@ public sealed class DemoDataSeeder
     private readonly ISitesCheckRepository _siteChecks;
     private readonly IHealthDailyRepository _healthDaily;
     private readonly SyncRunRepository _syncRuns;
+    private readonly IStravaActivityRepository _stravaActivities;
+    private readonly IStravaAthleteRepository _stravaAthlete;
 
     /// <summary>Creates the seeder.</summary>
     public DemoDataSeeder(
@@ -41,7 +43,9 @@ public sealed class DemoDataSeeder
         ISitesDailyRepository sitesDaily,
         ISitesCheckRepository siteChecks,
         IHealthDailyRepository healthDaily,
-        SyncRunRepository syncRuns)
+        SyncRunRepository syncRuns,
+        IStravaActivityRepository stravaActivities,
+        IStravaAthleteRepository stravaAthlete)
     {
         _settings = settings;
         _initializer = initializer;
@@ -57,6 +61,8 @@ public sealed class DemoDataSeeder
         _siteChecks = siteChecks;
         _healthDaily = healthDaily;
         _syncRuns = syncRuns;
+        _stravaActivities = stravaActivities;
+        _stravaAthlete = stravaAthlete;
     }
 
     /// <summary>Writes the demonstration data.</summary>
@@ -81,6 +87,16 @@ public sealed class DemoDataSeeder
         await _sitesDaily.UpsertAsync(data.SitesDaily.ToList(), cancellationToken).ConfigureAwait(false);
         await _siteChecks.UpsertAsync(data.SiteChecks.ToList(), cancellationToken).ConfigureAwait(false);
         await _healthDaily.UpsertAsync(data.HealthDaily.ToList(), cancellationToken).ConfigureAwait(false);
+        await _stravaActivities.UpsertSummariesAsync(data.StravaActivities.ToList(), cancellationToken).ConfigureAwait(false);
+        foreach (StravaActivityDetailData detail in data.StravaDetails)
+        {
+            await _stravaActivities.SaveDetailAsync(detail, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (data.StravaAthlete is not null)
+        {
+            await _stravaAthlete.SaveAsync(data.StravaAthlete, cancellationToken).ConfigureAwait(false);
+        }
 
         // Runs carry "now" timestamps, so they are replaced rather than accumulated.
         await _syncRuns.DeleteAllAsync(cancellationToken).ConfigureAwait(false);

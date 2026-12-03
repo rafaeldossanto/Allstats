@@ -75,10 +75,10 @@ public sealed class LoopbackAuthListenerTests
         Task<AuthorizationResponse> waiting = listener.WaitAsync("state-1", TestContext.Current.CancellationToken);
 
         string answer = await GetAsync(listener.RedirectUri, "/?state=other&code=" + TestValues.Code);
-        GoogleAuthException failure = await Assert.ThrowsAsync<GoogleAuthException>(() => waiting);
+        OAuthException failure = await Assert.ThrowsAsync<OAuthException>(() => waiting);
 
         Assert.StartsWith("HTTP/1.1 400", answer, StringComparison.Ordinal);
-        Assert.Equal(GoogleAuthFailure.Provider, failure.Failure);
+        Assert.Equal(OAuthFailure.Provider, failure.Failure);
         Assert.DoesNotContain(TestValues.Code, failure.Message, StringComparison.Ordinal);
     }
 
@@ -90,7 +90,7 @@ public sealed class LoopbackAuthListenerTests
 
         await GetAsync(listener.RedirectUri, "/?code=" + TestValues.Code);
 
-        await Assert.ThrowsAsync<GoogleAuthException>(() => waiting);
+        await Assert.ThrowsAsync<OAuthException>(() => waiting);
     }
 
     [Fact]
@@ -130,9 +130,9 @@ public sealed class LoopbackAuthListenerTests
         Task<AuthorizationResponse> waiting = listener.WaitAsync("state-1", cancellation.Token);
 
         cancellation.Cancel();
-        GoogleAuthException failure = await Assert.ThrowsAsync<GoogleAuthException>(() => waiting);
+        OAuthException failure = await Assert.ThrowsAsync<OAuthException>(() => waiting);
 
-        Assert.Equal(GoogleAuthFailure.Cancelled, failure.Failure);
+        Assert.Equal(OAuthFailure.Cancelled, failure.Failure);
         using var late = new TcpClient();
         await Assert.ThrowsAnyAsync<SocketException>(async () => await late.ConnectAsync(IPAddress.Loopback, listener.Port, TestContext.Current.CancellationToken));
     }

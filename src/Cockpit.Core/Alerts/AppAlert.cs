@@ -18,6 +18,9 @@ public enum AlertKind
     /// <summary>The Google login is gone: sign in again.</summary>
     GoogleSignIn,
 
+    /// <summary>The Strava login is gone: sign in again.</summary>
+    StravaSignIn,
+
     /// <summary>A source has not collected successfully for too long.</summary>
     StaleCollection,
 }
@@ -67,4 +70,11 @@ public sealed record AppAlert(
     AlertSeverity Severity,
     string Title,
     string Detail,
-    string NotificationText);
+    string NotificationText)
+{
+    /// <summary>
+    /// The longer explanation the screen shows on demand: why the alert is on (the rule and its threshold), what it is about and
+    /// what makes it go away. Same rules as <see cref="Detail"/>: it may name an institution, a provider or a site, never an amount.
+    /// </summary>
+    public string Explanation { get; init; } = "";
+}

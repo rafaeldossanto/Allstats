@@ -27,6 +27,12 @@ public sealed record HealthSettings
     /// Only needed with a "Web Server" OAuth client, which accepts nothing but redirect URIs registered with their port.
     /// </summary>
     public int? LoopbackPort { get; init; }
+
+    /// <summary>The nightly sleep goal in minutes, used by the sleep debt. Defaults to 480 (8 hours).</summary>
+    public int SleepGoalMinutes { get; init; } = 480;
+
+    /// <summary>The goal to use: <see cref="SleepGoalMinutes"/>, or 8 hours when it is out of range (3 to 14 hours).</summary>
+    public int EffectiveSleepGoalMinutes => SleepGoalMinutes is >= 180 and <= 840 ? SleepGoalMinutes : 480;
 }
 
 /// <summary>When alerts fire and whether they pop a notification.</summary>

@@ -234,6 +234,38 @@ public class AlertEvaluatorTests
         Assert.Equal(AlertKind.GoogleSignIn, alert.Kind);
     }
 
+    // ---- Strava sign-in ----
+
+    [Fact]
+    public void A_strava_login_that_expired_alerts_on_health_without_naming_a_value()
+    {
+        var statuses = new Dictionary<string, SourceStatus>
+        {
+            [SourceIds.Strava] = Status(SourceIds.Strava, SourceState.Error, Noon.AddDays(-30), CollectorErrorKind.Unauthorized),
+        };
+        var intervals = new Dictionary<string, TimeSpan> { [SourceIds.Strava] = TimeSpan.FromHours(1) };
+
+        AppAlert alert = Assert.Single(Evaluate(Input(statuses: statuses, intervals: intervals)));
+
+        Assert.Equal(AlertKind.StravaSignIn, alert.Kind);
+        Assert.Equal(AlertArea.Health, alert.Area);
+        Assert.Equal("strava-signin", alert.Key);
+        Assert.StartsWith("Por que o aviso:", alert.Explanation, StringComparison.Ordinal);
+        Assert.Equal("É preciso entrar de novo no Strava.", alert.NotificationText);
+    }
+
+    [Fact]
+    public void A_strava_login_problem_says_nothing_when_strava_is_off()
+    {
+        var statuses = new Dictionary<string, SourceStatus>
+        {
+            [SourceIds.Strava] = Status(SourceIds.Strava, SourceState.Error, kind: CollectorErrorKind.Unauthorized),
+        };
+        var settings = new CockpitSettings().WithSource(SourceIds.Strava, new SourceSettings { Enabled = false });
+
+        Assert.Empty(Evaluate(Input(statuses: statuses), settings));
+    }
+
     // ---- stale collection ----
 
     [Theory]
@@ -452,5 +484,43 @@ public class AlertEvaluatorTests
 
         Assert.Equal(TimeSpan.FromMinutes(10), settings.EffectiveInterval(SourceIds.Ai, TimeSpan.FromHours(1)));
         Assert.Equal(TimeSpan.FromHours(1), settings.EffectiveInterval(SourceIds.Finance, TimeSpan.FromHours(1)));
+    }
+
+    // ---- explanations ----
+
+    [Fact]
+    public void Every_alert_explains_why_it_is_on_and_what_to_do_without_an_amount()
+    {
+        Dictionary<string, SourceStatus> statuses = Active(SourceIds.Finance, SourceIds.SitesUptime, SourceIds.SitesAnalytics);
+        statuses[SourceIds.Health] = Status(SourceIds.Health, SourceState.Error, kind: CollectorErrorKind.Unauthorized);
+        statuses[SourceIds.Ai] = Status(SourceIds.Ai, last: Noon.AddHours(-7));
+        var intervals = new Dictionary<string, TimeSpan> { [SourceIds.Ai] = TimeSpan.FromHours(2) };
+
+        IReadOnlyList<AppAlert> result = Evaluate(Input(
+            finance: FinanceWith("2026-12-03"),
+            ai: AiWith(95, null),
+            sites: new SitesOverview(Noon, Noon,
+            [
+                new SiteOverview("fora", "Fora", "https://fora.example.com", new SiteCheckSummary(Noon, false, null, null), null, null, null, null, null, []),
+                new SiteOverview("cert", "Cert", "https://cert.example.com", new SiteCheckSummary(Noon, true, 200, null), 5, null, null, null, null, []),
+            ]),
+            statuses: statuses,
+            intervals: intervals));
+
+        Assert.Equal(
+            [AlertKind.BillDue, AlertKind.AiLimit, AlertKind.SiteDown, AlertKind.CertificateExpiring, AlertKind.GoogleSignIn, AlertKind.StaleCollection],
+            result.Select(a => a.Kind).Distinct().Order().ToArray());
+        foreach (AppAlert alert in result)
+        {
+            Assert.StartsWith("Por que o aviso:", alert.Explanation, StringComparison.Ordinal);
+            Assert.Contains("O que fazer:", alert.Explanation, StringComparison.Ordinal);
+            Assert.DoesNotContain("R$", alert.Explanation, StringComparison.Ordinal);
+        }
+
+        AppAlert bill = result.Single(a => a.Kind == AlertKind.BillDue);
+        Assert.Contains("03/12", bill.Explanation, StringComparison.Ordinal);
+        Assert.Contains("3 dias", bill.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("100", bill.Explanation, StringComparison.Ordinal);
+        Assert.Contains("2 horas", result.Single(a => a.Kind == AlertKind.StaleCollection).Explanation, StringComparison.Ordinal);
     }
 }
