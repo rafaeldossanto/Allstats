@@ -1,0 +1,73 @@
+name: Screenshots
+
+# Builds the app on a throwaway Windows runner, opens it in demonstration mode (fictitious data only)
+# and uploads one screenshot per page as an artifact. No secret is used.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'src/Cockpit.App/**'
+      - '.github/workflows/screenshots.yml'
+      - '.github/scripts/screenshots.ps1'
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: true
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build src/Cockpit.App/Cockpit.App.csproj -c Release -o out/app
+
+      # Throwaway MongoDB on 127.0.0.1 only, for this runner's lifetime.
+      - name: Start MongoDB
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\mongodb.zip"
+          Invoke-WebRequest https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-8.0.4.zip -OutFile $zip
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\mongodb"
+          $mongod = Get-ChildItem "$env:RUNNER_TEMP\mongodb" -Recurse -Filter mongod.exe | Select-Object -First 1
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\mongo-data" | Out-Null
+          Start-Process $mongod.FullName -ArgumentList '--dbpath', "$env:RUNNER_TEMP\mongo-data", '--bind_ip', '127.0.0.1', '--port', '27017'
+          $ok = $false
+          for ($i = 0; $i -lt 30 -and -not $ok; $i++) {
+            Start-Sleep -Seconds 1
+            $ok = (Test-NetConnection 127.0.0.1 -Port 27017 -WarningAction SilentlyContinue).TcpTestSucceeded
+          }
+          if (-not $ok) { throw 'MongoDB did not start.' }
+
+      - name: Larger screen
+        shell: pwsh
+        continue-on-error: true
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
+      - name: Take screenshots
+        shell: pwsh
+        run: |
+          $settings = "$env:RUNNER_TEMP\cockpit-settings"
+          New-Item -ItemType Directory -Force $settings, "$env:RUNNER_TEMP\cockpit-data", "$env:RUNNER_TEMP\no-miniinfos" | Out-Null
+          '{ "demoMode": true, "updates": { "checkEnabled": false } }' | Set-Content "$settings\settings.json" -Encoding utf8
+          $env:COCKPIT_SETTINGS_DIR = $settings
+          $env:COCKPIT_DATA_DIR = "$env:RUNNER_TEMP\cockpit-data"
+          $env:COCKPIT_MINIINFOS_SOURCE_DIR = "$env:RUNNER_TEMP\no-miniinfos"
+          $env:COCKPIT_VAULT_PREFIX = "Cockpit-Smoke-$([guid]::NewGuid()):"
+          $env:COCKPIT_MONGO_URI = 'mongodb://127.0.0.1:27017/'
+          ./.github/scripts/screenshots.ps1 -Exe "$PWD\out\app\Cockpit.App.exe" -OutDir "$PWD\screenshots"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots/
+          if-no-files-found: warn
