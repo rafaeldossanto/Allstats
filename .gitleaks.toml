@@ -1,0 +1,19 @@
+title = "Cockpit gitleaks config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "mongodb-connection-string-with-password"
+description = "MongoDB connection string with embedded credentials"
+regex = '''(?i)mongodb(?:\+srv)?://[^\s:/@'"]+:[^\s@'"]+@[^\s'"]+'''
+keywords = ["mongodb://", "mongodb+srv://"]
+tags = ["mongodb", "credentials"]
+
+  # Documentation placeholders are fine: <password>, ${VAR}, {0}, xxx, ***.
+  [[rules.allowlists]]
+  description = "Placeholder passwords"
+  regexTarget = "match"
+  regexes = [
+    '''(?i)://[^\s:/@]+:(<[^>\s]*>|\$\{[^}\s]*\}|\{[^}\s]*\}|x{3,}|\*{3,})@''',
+  ]
