@@ -4,6 +4,7 @@ using Cockpit.Core;
 using Cockpit.Data;
 using Cockpit.Sources.Ai;
 using Cockpit.Sources.Finance;
+using Cockpit.Sources.Sites;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -33,6 +34,7 @@ public static class CockpitHost
         // Demonstration mode switches every collector off in the scheduler, so registering them is always safe.
         services.AddCockpitAiSource();
         services.AddCockpitFinanceSource();
+        services.AddCockpitSitesSource();
 
         services.AddSingleton(dispatcher);
         services.AddSingleton<ICollectionControl, SchedulerCollectionControl>();
