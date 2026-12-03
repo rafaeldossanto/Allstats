@@ -1,0 +1,469 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Cockpit.App.Formatting;
+using Cockpit.App.Infrastructure;
+using Cockpit.Core.Collection;
+using Cockpit.Core.Config;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace Cockpit.App.ViewModels;
+
+/// <summary>One source's switches in the Settings form.</summary>
+public sealed partial class SourceSettingRow : ObservableObject
+{
+    /// <summary>Creates the row.</summary>
+    public SourceSettingRow(string id, string label)
+    {
+        Id = id;
+        Label = label;
+    }
+
+    /// <summary>One of <see cref="SourceIds"/>.</summary>
+    public string Id { get; }
+
+    /// <summary>The display name.</summary>
+    public string Label { get; }
+
+    /// <summary>Whether the source runs.</summary>
+    [ObservableProperty]
+    private bool _enabled = true;
+
+    /// <summary>The interval in minutes as typed; empty means the default.</summary>
+    [ObservableProperty]
+    private string _intervalMinutes = string.Empty;
+}
+
+/// <summary>One site in the Settings form.</summary>
+public sealed partial class SiteRow : ObservableObject
+{
+    /// <summary>Stable id used in the database.</summary>
+    [ObservableProperty]
+    private string _id = string.Empty;
+
+    /// <summary>Display name.</summary>
+    [ObservableProperty]
+    private string _name = string.Empty;
+
+    /// <summary>Public URL.</summary>
+    [ObservableProperty]
+    private string _url = string.Empty;
+
+    /// <summary>Cloudflare zone id (optional).</summary>
+    [ObservableProperty]
+    private string _zoneId = string.Empty;
+
+    /// <summary>Cloudflare Web Analytics site tag (optional).</summary>
+    [ObservableProperty]
+    private string _webAnalyticsTag = string.Empty;
+}
+
+/// <summary>
+/// A secret in the Settings form. It shows only whether the secret is configured and where from; the value never
+/// comes back from the store, and what the user types is cleared as soon as it is saved.
+/// </summary>
+public sealed partial class SecretFieldViewModel : ObservableObject
+{
+    private readonly ISecretStore _secrets;
+    private readonly Action<SecretKey> _changed;
+
+    /// <summary>Creates the field.</summary>
+    public SecretFieldViewModel(SecretKey key, string label, ISecretStore secrets, Action<SecretKey> changed)
+    {
+        Key = key;
+        Label = label;
+        _secrets = secrets;
+        _changed = changed;
+        EnvironmentVariable = SecretCatalog.EnvironmentVariable(key);
+        Refresh();
+    }
+
+    /// <summary>Which secret.</summary>
+    public SecretKey Key { get; }
+
+    /// <summary>The display name.</summary>
+    public string Label { get; }
+
+    /// <summary>The environment variable that can supply the secret, if any.</summary>
+    public string? EnvironmentVariable { get; }
+
+    /// <summary>"configurado (cofre)", "configurado (variável de ambiente)" or "não configurado".</summary>
+    [ObservableProperty]
+    private string _statusText = string.Empty;
+
+    /// <summary>Whether the secret is stored in the vault (so "Remover" applies).</summary>
+    [ObservableProperty]
+    private bool _canRemove;
+
+    /// <summary>What the user typed. Cleared on save; never filled from the store.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    private string _newValue = string.Empty;
+
+    /// <summary>The result of the last save or removal.</summary>
+    [ObservableProperty]
+    private string _message = string.Empty;
+
+    /// <summary>Re-reads where the secret comes from.</summary>
+    public void Refresh()
+    {
+        SecretSource? source = _secrets.GetSource(Key);
+        StatusText = source switch
+        {
+            SecretSource.Vault => "configurado (cofre)",
+            SecretSource.Environment => "configurado (variável de ambiente)",
+            _ => "não configurado",
+        };
+        CanRemove = source == SecretSource.Vault;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanSave))]
+    private void Save()
+    {
+        string value = NewValue.Trim();
+        NewValue = string.Empty;
+        if (value.Length == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _secrets.Set(Key, value);
+        }
+        catch (Exception ex) when (ex is CockpitConfigurationException or PlatformNotSupportedException)
+        {
+            Message = "Não foi possível gravar no cofre do Windows.";
+            Refresh();
+            return;
+        }
+
+        Message = "Salvo no cofre.";
+        Refresh();
+        _changed(Key);
+    }
+
+    private bool CanSave() => !string.IsNullOrWhiteSpace(NewValue);
+
+    [RelayCommand(CanExecute = nameof(CanRemove))]
+    private void Remove()
+    {
+        NewValue = string.Empty;
+        try
+        {
+            _secrets.Delete(Key);
+        }
+        catch (CockpitConfigurationException)
+        {
+            Message = "Não foi possível remover do cofre do Windows.";
+            Refresh();
+            return;
+        }
+
+        Message = "Removido do cofre.";
+        Refresh();
+        _changed(Key);
+    }
+
+    partial void OnCanRemoveChanged(bool value) => RemoveCommand.NotifyCanExecuteChanged();
+}
+
+/// <summary>The Settings page.</summary>
+public sealed partial class SettingsViewModel : ObservableObject
+{
+    private static readonly Regex SiteIdPattern = new("^[a-z0-9][a-z0-9_-]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly SecretKey[] HiddenSecrets = [SecretKey.DataKey, SecretKey.GoogleRefreshToken];
+
+    private readonly ISettingsStore _settings;
+    private readonly IStartupShortcut _startup;
+    private bool _loading;
+
+    /// <summary>Creates the page from the current settings.</summary>
+    public SettingsViewModel(ISettingsStore settings, ISecretStore secrets, IStartupShortcut startup, DisplayState display)
+    {
+        _settings = settings;
+        _startup = startup;
+        Display = display;
+        Secrets = SecretCatalog.All
+            .Where(k => !HiddenSecrets.Contains(k))
+            .Select(k => new SecretFieldViewModel(k, SecretLabel(k), secrets, OnSecretChanged))
+            .ToList();
+        Load();
+        display.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(DisplayState.HideValues))
+            {
+                OnPropertyChanged(nameof(HideValues));
+            }
+        };
+    }
+
+    /// <summary>Raised after a secret was saved or removed.</summary>
+    public event EventHandler<SecretKey>? SecretChanged;
+
+    /// <summary>Hide-values state.</summary>
+    public DisplayState Display { get; }
+
+    /// <summary>One field per secret the user manages.</summary>
+    public IReadOnlyList<SecretFieldViewModel> Secrets { get; }
+
+    /// <summary>The switches of every source.</summary>
+    public ObservableCollection<SourceSettingRow> Sources { get; } = [];
+
+    /// <summary>The configured sites.</summary>
+    public ObservableCollection<SiteRow> Sites { get; } = [];
+
+    /// <summary>Demonstration mode (applied by Save).</summary>
+    [ObservableProperty]
+    private bool _demoMode;
+
+    /// <summary>Pluggy Item IDs, one per line.</summary>
+    [ObservableProperty]
+    private string _pluggyItemIds = string.Empty;
+
+    /// <summary>Whether closing the window hides the app in the tray (applied at once).</summary>
+    [ObservableProperty]
+    private bool _closeToTray = true;
+
+    /// <summary>Whether the app opens with Windows (applied at once).</summary>
+    [ObservableProperty]
+    private bool _startWithWindows;
+
+    /// <summary>The result of the last save, or the first thing wrong with the form.</summary>
+    [ObservableProperty]
+    private string _message = string.Empty;
+
+    /// <summary>Whether <see cref="Message"/> is an error.</summary>
+    [ObservableProperty]
+    private bool _messageIsError;
+
+    /// <summary>Whether values are hidden (applied at once; the eye button of the top bar does the same).</summary>
+    public bool HideValues
+    {
+        get => Display.HideValues;
+        set
+        {
+            if (value != Display.HideValues)
+            {
+                _ = Display.SetAsync(value);
+            }
+        }
+    }
+
+    /// <summary>The display name of a source.</summary>
+    public static string SourceLabel(string sourceId) => sourceId switch
+    {
+        SourceIds.Ai => "Uso de IA",
+        SourceIds.Finance => "Finanças (Pluggy)",
+        SourceIds.SitesAnalytics => "Sites: acessos (Cloudflare)",
+        SourceIds.SitesUptime => "Sites: disponibilidade",
+        SourceIds.Health => "Saúde (Google)",
+        _ => sourceId,
+    };
+
+    /// <summary>The display name of a secret.</summary>
+    public static string SecretLabel(SecretKey key) => key switch
+    {
+        SecretKey.MongoConnectionString => "Connection string do MongoDB",
+        SecretKey.PluggyClientId => "Pluggy: Client ID",
+        SecretKey.PluggyClientSecret => "Pluggy: Client Secret",
+        SecretKey.CloudflareApiToken => "Cloudflare: token de leitura",
+        SecretKey.GoogleClientId => "Google: Client ID",
+        SecretKey.GoogleClientSecret => "Google: Client Secret",
+        _ => key.ToString(),
+    };
+
+    /// <summary>Fills the form from the saved settings (discarding unsaved edits).</summary>
+    [RelayCommand]
+    private void Load()
+    {
+        _loading = true;
+        try
+        {
+            CockpitSettings current = _settings.Current;
+            DemoMode = current.DemoMode;
+            CloseToTray = current.CloseToTray;
+            StartWithWindows = _startup.IsOn;
+            PluggyItemIds = string.Join(Environment.NewLine, current.Finance.PluggyItemIds);
+
+            Sources.Clear();
+            foreach (string id in SourceIds.All)
+            {
+                SourceSettings source = current.GetSource(id);
+                Sources.Add(new SourceSettingRow(id, SourceLabel(id))
+                {
+                    Enabled = source.Enabled,
+                    IntervalMinutes = source.Interval is { } interval ? interval.TotalMinutes.ToString("0.##", PtBr.Culture) : string.Empty,
+                });
+            }
+
+            Sites.Clear();
+            foreach (SiteSettings site in current.Sites)
+            {
+                Sites.Add(new SiteRow
+                {
+                    Id = site.Id,
+                    Name = site.Name,
+                    Url = site.Url,
+                    ZoneId = site.CloudflareZoneId ?? string.Empty,
+                    WebAnalyticsTag = site.WebAnalyticsSiteTag ?? string.Empty,
+                });
+            }
+
+            foreach (SecretFieldViewModel secret in Secrets)
+            {
+                secret.Refresh();
+            }
+
+            Message = string.Empty;
+            MessageIsError = false;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    /// <summary>Adds an empty site to the list.</summary>
+    [RelayCommand]
+    private void AddSite() => Sites.Add(new SiteRow());
+
+    /// <summary>Removes a site from the list.</summary>
+    [RelayCommand]
+    private void RemoveSite(SiteRow? site)
+    {
+        if (site is not null)
+        {
+            Sites.Remove(site);
+        }
+    }
+
+    /// <summary>Validates the form and saves it to <c>settings.json</c>.</summary>
+    [RelayCommand]
+    private async Task SaveAsync()
+    {
+        if (!TryBuild(out CockpitSettings? built, out string error))
+        {
+            Message = error;
+            MessageIsError = true;
+            return;
+        }
+
+        try
+        {
+            await _settings.SaveAsync(built!);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Message = "Não foi possível gravar o settings.json.";
+            MessageIsError = true;
+            return;
+        }
+
+        Message = "Configurações salvas.";
+        MessageIsError = false;
+    }
+
+    partial void OnCloseToTrayChanged(bool value)
+    {
+        if (_loading || _settings.Current.CloseToTray == value)
+        {
+            return;
+        }
+
+        _ = _settings.SaveAsync(_settings.Current with { CloseToTray = value });
+    }
+
+    partial void OnStartWithWindowsChanged(bool value)
+    {
+        if (!_loading)
+        {
+            _startup.IsOn = value;
+        }
+    }
+
+    private void OnSecretChanged(SecretKey key) => SecretChanged?.Invoke(this, key);
+
+    private bool TryBuild(out CockpitSettings? settings, out string error)
+    {
+        settings = null;
+        var sources = new Dictionary<string, SourceSettings>(StringComparer.Ordinal);
+        foreach (SourceSettingRow row in Sources)
+        {
+            TimeSpan? interval = null;
+            string text = row.IntervalMinutes.Trim();
+            if (text.Length > 0)
+            {
+                if (!double.TryParse(text, NumberStyles.Float, PtBr.Culture, out double minutes)
+                    && !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out minutes))
+                {
+                    error = $"O intervalo de \"{row.Label}\" precisa ser um número de minutos.";
+                    return false;
+                }
+
+                if (minutes < 1 || minutes > 7 * 24 * 60)
+                {
+                    error = $"O intervalo de \"{row.Label}\" precisa ficar entre 1 minuto e 7 dias.";
+                    return false;
+                }
+
+                interval = TimeSpan.FromMinutes(minutes);
+            }
+
+            sources[row.Id] = new SourceSettings { Enabled = row.Enabled, Interval = interval };
+        }
+
+        var sites = new List<SiteSettings>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (SiteRow row in Sites)
+        {
+            string id = row.Id.Trim();
+            if (!SiteIdPattern.IsMatch(id))
+            {
+                error = "O id de cada site usa só letras minúsculas, números, hífen e sublinhado (por exemplo \"meu-site\").";
+                return false;
+            }
+
+            if (!seen.Add(id))
+            {
+                error = $"Dois sites têm o mesmo id (\"{id}\").";
+                return false;
+            }
+
+            string url = row.Url.Trim();
+            if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https"))
+            {
+                error = $"A URL do site \"{id}\" precisa começar com http:// ou https://.";
+                return false;
+            }
+
+            string name = row.Name.Trim();
+            string zone = row.ZoneId.Trim();
+            string tag = row.WebAnalyticsTag.Trim();
+            sites.Add(new SiteSettings
+            {
+                Id = id,
+                Name = name.Length > 0 ? name : id,
+                Url = url,
+                CloudflareZoneId = zone.Length > 0 ? zone : null,
+                WebAnalyticsSiteTag = tag.Length > 0 ? tag : null,
+            });
+        }
+
+        string[] itemIds = PluggyItemIds
+            .Split(['\r', '\n', ',', ';', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        settings = _settings.Current with
+        {
+            DemoMode = DemoMode,
+            Sources = sources,
+            Sites = sites,
+            Finance = new FinanceSettings { PluggyItemIds = itemIds },
+        };
+        error = string.Empty;
+        return true;
+    }
+}

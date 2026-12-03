@@ -53,6 +53,12 @@ public sealed record CockpitSettings
     /// </summary>
     public bool DemoMode { get; init; }
 
+    /// <summary>Whether closing the window hides the app in the tray instead of exiting. Defaults to <c>true</c>.</summary>
+    public bool CloseToTray { get; init; } = true;
+
+    /// <summary>Whether money and health numbers are masked on screen (to share the screen). Defaults to <c>false</c>.</summary>
+    public bool HideValues { get; init; }
+
     /// <summary>Name of the real MongoDB database. Defaults to <c>cockpit</c>.</summary>
     public string DatabaseName { get; init; } = "cockpit";
 

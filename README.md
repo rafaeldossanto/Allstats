@@ -9,7 +9,7 @@ Painel para Windows, open source, que junta numa tela só o que você acompanha 
 
 Nada é fixo para uma pessoa: contas, domínios e fontes são configuração, e haverá um modo demonstração com dados sintéticos.
 
-> **Estado: em construção.** Já existem a base (configuração, cofre de segredos, criptografia de campo, agendador de coletores, modelo de dados, consultas de leitura e modo demonstração), os testes e o CI. Ainda não há telas nem coletores.
+> **Estado: em construção.** Já existem a base (configuração, cofre, criptografia de campo, agendador, modelo de dados, consultas e modo demonstração), as telas (visão geral, finanças, IA, sites, saúde e configurações), o coletor da Pluggy, os testes e o CI.
 
 ## Requisitos
 
@@ -61,6 +61,12 @@ Tudo que não é segredo fica em `settings.json` (`%APPDATA%\Cockpit`): modo dem
 A `DataKey` (32 bytes aleatórios) cifra a descrição e o estabelecimento das transações. Ela é gerada uma única vez, quando o banco ainda não tem marca de chave. **Guarde uma cópia:** se o banco tiver dados cifrados e a chave sumir do cofre (ou for outra), o Cockpit para com um erro claro e não gera chave nova, porque isso deixaria os dados ilegíveis.
 
 Instantes são gravados em UTC; o "dia" é a data local do PC (`yyyy-MM-dd`). Valores em dinheiro são `decimal` (gravados como `Decimal128`).
+
+### Telas
+
+Abra o `Cockpit.App` (`dotnet run --project src/Cockpit.App`). Sem connection string do MongoDB, o app mostra o painel "Primeiros passos": suba o banco (veja abaixo), cole a connection string (ela vai para o cofre e nunca mais aparece) e, se quiser, comece no modo demonstração. Se o banco cair, uma faixa no topo oferece "Tentar de novo". Cada área mostra o estado da sua fonte ("atualizado há 5 min", "atualizando…", "não configurado", erro ou "desligado") e um botão "Atualizar agora"; as telas releem o banco a cada 60 s e quando uma fonte termina com sucesso. O botão de olho no topo troca dinheiro e números de saúde por `••••` para compartilhar a tela. A instância é única por usuário e o app pode fechar para a bandeja.
+
+Para verificar o app sem tocar nos seus dados, rode-o com `COCKPIT_SETTINGS_DIR` e `COCKPIT_DATA_DIR` numa pasta temporária, `COCKPIT_MONGO_URI` apontando para um Mongo descartável e `COCKPIT_VAULT_PREFIX` (**só para testes**) trocando o prefixo `Cockpit:` do cofre, por exemplo `Cockpit-Smoke-<guid>:`. Depois apague as entradas desse prefixo no Gerenciador de Credenciais.
 
 ### Modo demonstração
 
