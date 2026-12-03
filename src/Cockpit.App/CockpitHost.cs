@@ -2,6 +2,7 @@ using Cockpit.App.Infrastructure;
 using Cockpit.App.ViewModels;
 using Cockpit.Core;
 using Cockpit.Data;
+using Cockpit.Sources.Ai;
 using Cockpit.Sources.Finance;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -26,11 +27,12 @@ public static class CockpitHost
     {
         services.AddCockpitCore();
         services.AddCockpitData();
-        services.AddCockpitFinanceSource();
 
-        // Data sources are registered here, one line each, as their projects land (the AI source, T04, is next:
-        // services.AddCockpitAiSource();). They add ICollector implementations; the scheduler (started by the shell) picks them up and the screens
-        // read the results through the overview queries, so nothing else changes.
+        // Data sources: one line each. They add ICollector implementations; the scheduler (started by the shell) picks
+        // them up and the screens read the results through the overview queries, so nothing else changes.
+        // Demonstration mode switches every collector off in the scheduler, so registering them is always safe.
+        services.AddCockpitAiSource();
+        services.AddCockpitFinanceSource();
 
         services.AddSingleton(dispatcher);
         services.AddSingleton<ICollectionControl, SchedulerCollectionControl>();
