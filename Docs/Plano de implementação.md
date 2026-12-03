@@ -81,52 +81,62 @@ Legenda: **S** = sessão de execução (Sonnet, esforço alto, em worktree), **D
 
 ### Onda 1 — base (S, em sequência: tocam os mesmos arquivos)
 
-**T01 — Esqueleto.** Solução .NET 10 com os 3 projetos e os testes. Submódulo do MiniInfos em `external/`. `compose.yaml` com Mongo 8 (`127.0.0.1:27017`, usuário e senha vindos do `.env`, volume nomeado). `.gitignore`, `.env.example`, `.gitleaks.toml`, hook de pre-commit, CI (build, testes, gitleaks), README, AGENTS.md com as regras da seção 4, licença igual à do MiniInfos.
+**T01 — Esqueleto.** ✅ PR #1, integrada na `dev` em 2026-12-02. Solução .NET 10 com os 3 projetos e os testes. Submódulo do MiniInfos em `external/`. `compose.yaml` com Mongo 8 (`127.0.0.1:27017`, usuário e senha vindos do `.env`, volume nomeado). `.gitignore`, `.env.example`, `.gitleaks.toml`, hook de pre-commit, CI (build, testes, gitleaks), README, AGENTS.md com as regras da seção 4, licença igual à do MiniInfos.
 *Pronto quando:* `dotnet build` e `dotnet test` passam; `docker compose up -d` sobe o Mongo só em loopback; o CI passa; o gitleaks não acha nada.
 
-**T02 — Config, cofre e dados.** O módulo de config, com leitura de ambiente e do Gerenciador de Credenciais. Chave de dados com DPAPI e criptografia de campo. `Cockpit.Data` com repositórios, índices (inclusive o TTL) e `sync_runs`. `IClock`. A interface `ICollector` e o agendador (intervalo por fonte, "atualizar agora", nunca duas coletas da mesma fonte ao mesmo tempo, backoff em erro). O modo demonstração, com gerador de dados sintéticos para as 4 áreas.
-*Pronto quando:* os testes cobrem cofre (com fake), criptografia (ida e volta, chave errada falha), agendador e repositórios (Mongo de teste via Testcontainers).
+**T02 — Config, cofre, dados, modelo e consultas.** ✅ PR #2, integrada na `dev` em 2026-12-02. A base que todas as outras tarefas usam:
+- módulo de config, com leitura de ambiente e do Gerenciador de Credenciais, e o catálogo de segredos;
+- chave de dados no cofre e criptografia de campo AES-GCM;
+- `TimeProvider` no lugar de relógio próprio;
+- a interface `ICollector` e o agendador: intervalo por fonte, "atualizar agora", nunca duas coletas da mesma fonte ao mesmo tempo, backoff em erro e registro em `sync_runs`;
+- `Cockpit.Data` com **todos os documentos da seção 3**, repositórios e índices (inclusive o TTL);
+- as **consultas de leitura de cada área** (`FinanceOverview`, `AiOverview`, `SitesOverview`, `HealthOverview`), que as telas usam;
+- o modo demonstração: um banco separado preenchido com dados sintéticos das 4 áreas.
 
-**T03 — Casca do app.** Janela principal com tema escuro (azul e limão, como o Wallet), cartões por área e uma aba por área. Estados de cada cartão: carregando, não configurado, erro, "atualizado há X min". Bandeja, abrir com o Windows, tela de Configurações (liga e desliga fontes; campos de segredo gravam no cofre e nunca mostram o valor). Se o Mongo não responder, a tela avisa e oferece subir o container.
+Com isso, as telas (T03) e os coletores (T04, T05, T08, T10) trabalham em paralelo sobre o mesmo contrato.
+*Pronto quando:* os testes cobrem o cofre (com fake), a criptografia (ida e volta; chave ou campo errado falha), o agendador, os repositórios e as consultas (Mongo de teste via Testcontainers).
+
+**T03 — Casca do app.** ✅ PR #5, integrada na `dev` em 2026-12-03. Janela principal com tema escuro (azul e limão, como o Wallet), cartões por área e uma aba por área. **As telas leem só as consultas da T02.** Por isso funcionam no modo demonstração e passam a mostrar dados reais assim que cada coletor grava no banco, sem mudar a tela. Estados de cada cartão: carregando, não configurado, erro, "atualizado há X min". Bandeja, abrir com o Windows, tela de Configurações (liga e desliga fontes; campos de segredo gravam no cofre e nunca mostram o valor). Se o Mongo não responder, a tela avisa e oferece subir o container.
 *Pronto quando:* o app abre no modo demonstração com as 4 áreas preenchidas.
 
 ### Onda 2 — fontes (S, até 3 em paralelo; cada uma na sua pasta)
 
-**T04 — Uso de IA.** Compilar os provedores do MiniInfos pelo submódulo, com a mesma lista de fontes do `desktop/MiniInfos.Desktop.csproj` (o mínimo que compila). Pasta de dados própria: definir `MINIINFOS_DATA_DIR` para `%LOCALAPPDATA%\Cockpit\ai` antes do primeiro uso. Assim os livros-caixa nunca brigam com os do MiniInfos instalado. Importação única dos livros-caixa do MiniInfos, copiando os arquivos sem nunca escrever na pasta dele. Coletor a cada 1 min gravando `ai_daily`. Cartão: tokens de hoje, 5h, semana e ciclo por IA, % dos limites, assinaturas e custo por milhão (via `SubscriptionDashboard`).
+**T04 — Uso de IA.** ✅ PR #3, integrada na `dev` em 2026-12-03. Compilar os provedores do MiniInfos pelo submódulo, com a mesma lista de fontes do `desktop/MiniInfos.Desktop.csproj` (o mínimo que compila). Pasta de dados própria: definir `MINIINFOS_DATA_DIR` para `%LOCALAPPDATA%\Cockpit\ai` antes do primeiro uso. Assim os livros-caixa nunca brigam com os do MiniInfos instalado. Importação única dos livros-caixa do MiniInfos, copiando os arquivos sem nunca escrever na pasta dele. Coletor a cada 1 min gravando `ai_daily` no formato da T02: tokens de hoje, 5h, semana e ciclo por IA, % dos limites, assinaturas e custo por milhão (via `SubscriptionDashboard`). Sem tela: o cartão da T03 já lê esse formato.
 *Pronto quando:* os testes rodam com `MINIINFOS_DATA_DIR` temporário e registros fictícios.
 
-**T05 — Finanças: leitura da Pluggy.** Portar de `Wallet/core/.../provider/` (`FinancialDataProvider`, `PluggyClient`, `PluggyDtos`, `PluggyMapper`, `PluggyDate`): `/auth` (apiKey de 2 h em cache), `/items/{id}`, `/accounts`, `/v2/transactions`, `/bills`, `/investments`, com paginação. Item IDs na configuração. Coletor 1 vez por dia (o Meu Pluggy atualiza a cada 24 h) e no "atualizar agora". Upsert por id do provedor e snapshot em `finance_daily`. Dinheiro em `decimal`, nunca `double`.
+**T05 — Finanças: leitura da Pluggy.** ✅ PR #4, integrada na `dev` em 2026-12-03. Portar de `Wallet/core/.../provider/` (`FinancialDataProvider`, `PluggyClient`, `PluggyDtos`, `PluggyMapper`, `PluggyDate`): `/auth` (apiKey de 2 h em cache), `/items/{id}`, `/accounts`, `/v2/transactions`, `/bills`, `/investments`, com paginação. Item IDs na configuração. Coletor 1 vez por dia (o Meu Pluggy atualiza a cada 24 h) e no "atualizar agora". Upsert por id do provedor e snapshot em `finance_daily`. Dinheiro em `decimal`, nunca `double`.
 *Pronto quando:* os testes usam respostas HTTP fictícias, sem chamar a Pluggy.
 
-**T06 — Finanças: regras e cartão** (depois da T05). Portar as regras do Wallet (o pedido da sessão traz o texto delas): saldo total, patrimônio e evolução, gastos do mês por categoria contra o mês anterior, próximas faturas pelos ciclos do cartão e maiores gastos.
+**T06 — Finanças: regras e cartão** (depois da T05). ✅ PR #7, integrada na `dev` em 2026-12-03. Portar as regras do Wallet (o pedido da sessão traz o texto delas): saldo total, patrimônio e evolução, gastos do mês por categoria contra o mês anterior, próximas faturas pelos ciclos do cartão e maiores gastos.
 *Pronto quando:* cada regra tem teste com datas de borda (virada de mês, fatura fechada e aberta).
 
 **T07 — Sites: preparação na Cloudflare (D, uns 15 min).** Para cada domínio, ver se o registro do site está **com proxy** (nuvem laranja) ou **só DNS**. Criar um API token **só leitura**: *Zone → Analytics → Read* nas zonas e, se for usar o Web Analytics, *Account → Account Analytics → Read*. Onde não houver proxy, ligar o Web Analytics e colar o script no site; no MiniInfos, isso pede também uma linha na política de privacidade.
 
-**T08 — Sites: coletor e cartão** (depois da T07). Cliente GraphQL (`api.cloudflare.com/client/v4/graphql`): por zona, requisições e visitantes únicos por dia; por site do Web Analytics, visitas e páginas vistas. Checagem própria a cada 5 min (status, latência, dias até o certificado vencer). Opcional: downloads das releases de repositórios configurados, pela API do GitHub. Snapshot diário, para não depender da retenção da Cloudflare.
+**T08 — Sites: coletor e cartão** (depois da T07). ✅ PR #6, integrada na `dev` em 2026-12-03, testada só com respostas fictícias; o teste com a conta real espera a T07. Cliente GraphQL (`api.cloudflare.com/client/v4/graphql`): por zona, requisições e visitantes únicos por dia; por site do Web Analytics, visitas e páginas vistas. Checagem própria a cada 5 min (status, latência, dias até o certificado vencer). Opcional: downloads das releases de repositórios configurados, pela API do GitHub. Snapshot diário, para não depender da retenção da Cloudflare.
 *Pronto quando:* os testes usam respostas GraphQL fictícias.
 
 **T09 — Saúde: preparação no Google Cloud (D, uns 20 min).** Criar um projeto, ativar a Google Health API, montar a tela de consentimento (*External*, o próprio dono como usuário) e marcar os escopos `…/auth/googlehealth.activity_and_fitness.readonly`, `.health_metrics_and_measurements.readonly` e `.sleep.readonly`. Criar o cliente OAuth. **Publicar como "Em produção" sem verificação** (só o dono usa; o limite é 100 usuários). Em "Teste", o refresh token vence a cada 7 dias. Quem baixar o Cockpit faz o próprio projeto.
 
-**T10 — Saúde: login, coletor e cartão** (depois da T09). OAuth 2.0 com PKCE pelo navegador do sistema e redirect em loopback (`127.0.0.1`, porta efêmera). A documentação só descreve o cliente "Web Server"; testar primeiro o tipo "App para computador" e cair para o outro se for recusado. Refresh token no cofre. `dataPoints:dailyRollUp` para passos, minutos em zona ativa, FC de repouso, VFC, SpO2, sono, peso e distância. No primeiro login, preenche 90 dias de histórico. Coleta a cada 2 h, com backoff no 429 (limite de 5 req/s por usuário). Cartão: hoje contra a média de 7 e de 30 dias.
+**T10 — Saúde: login, coletor e cartão** (depois da T09). ✅ PR #8, integrada na `dev` em 2026-12-03, testada só com respostas fictícias; o login real espera a T09 (o que foi confirmado e o que é suposição está em `Docs/Saúde - coletor.md`). OAuth 2.0 com PKCE pelo navegador do sistema e redirect em loopback (`127.0.0.1`, porta efêmera). A documentação só descreve o cliente "Web Server"; testar primeiro o tipo "App para computador" e cair para o outro se for recusado. Refresh token no cofre. `dataPoints:dailyRollUp` para passos, minutos em zona ativa, FC de repouso, VFC, SpO2, sono, peso e distância. No primeiro login, preenche 90 dias de histórico. Coleta a cada 2 h, com backoff no 429 (limite de 5 req/s por usuário). Cartão: hoje contra a média de 7 e de 30 dias.
 *Pronto quando:* os testes usam respostas fictícias, e o token expirado leva para "entrar de novo", sem quebrar o painel.
 
 ### Onda 3 — fechamento (S)
 
-**T11 — Visão geral e alertas.** Faixa no topo com o principal de cada área. Alertas: fatura vencendo, limite de IA acima de 90%, site fora do ar, certificado vencendo em menos de 14 dias, login do Google expirado, coleta atrasada.
+**T11 — Visão geral e alertas.** ✅ PR #9, integrada na `dev` em 2026-12-03. Faixa no topo com o principal de cada área. Alertas: fatura vencendo, limite de IA acima de 90%, site fora do ar, certificado vencendo em menos de 14 dias, login do Google expirado, coleta atrasada. Implementado em `Cockpit.Core/Alerts` (regras puras, limites em `CockpitSettings.Alerts`), `AlertsViewModel`, lista na visão geral, ponto vermelho na bandeja e notificação só para alerta novo, com texto genérico (sem valor nem nome) e opção para desligar nas Configurações.
 
-**T12 — Instalador e atualização.** Instalador Inno Setup como o do MiniInfos, release no GitHub nascendo como draft, atualização automática. Prints só do modo demonstração.
+**T12 — Instalador e atualização.** ✅ PR #10, integrada na `dev` em 2026-12-03; o `.iss` ainda não foi compilado fora do CI de release. Instalador Inno Setup como o do MiniInfos, release no GitHub nascendo como draft, atualização automática. Prints só do modo demonstração. Implementado em `installer/` (Inno Setup, por usuário, sem admin, o desinstalador não apaga dados), `.github/workflows/release.yml` (tag `v*`, release como rascunho com instalador e `.sha256`), `Cockpit.Core/Updates` (leitura da última release publicada, download e conferência do SHA-256, a cada 24 h, com chave para desligar) e `Docs/Release.md`. Sem prints.
 
 ## 6. Ordem
 
 ```
-T00 (D) ─► T01 ─► T02 ─► T03 ─┬─► T04 ──────────────┐
-                              ├─► T05 ─► T06 ───────┤
-T07 (D) ──────────────────────┼─► T08 ──────────────┼─► T11 ─► T12
-T09 (D) ──────────────────────┴─► T10 ──────────────┘
+T00 (D) ─► T01 ─► T02 ─┬─► T03 (telas) ─────────────┐
+                       ├─► T04 (IA) ────────────────┤
+                       ├─► T05 ─► T06 (finanças) ───┤
+T07 (D) ───────────────┼─► T08 (sites) ─────────────┼─► T11 ─► T12
+T09 (D) ───────────────┴─► T10 (saúde) ─────────────┘
 ```
 
-T07 e T09 podem ser feitas a qualquer momento antes da T08 e da T10. Começar pela IA (T04): os dados já estão no PC e não dependem de conta nenhuma.
+Depois da T02, telas e coletores andam em paralelo (no máximo 3 sessões ao mesmo tempo), porque todos usam o contrato dela. T08 e T10 podem ser codadas e testadas com dados fictícios antes da T07 e da T09; só o teste com a conta real espera por elas.
 
 ## 7. Banco na nuvem (decisão adiada para depois da T12)
 

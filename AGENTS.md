@@ -1,0 +1,100 @@
+# AGENTS.md
+
+Instructions for AI agents and contributors working in this repository. The plan is in `Docs/Plano de implementação.md`.
+
+## What this is
+
+Cockpit is an open source Windows dashboard (.NET 10 + WPF) that gathers finance (Pluggy), AI usage (MiniInfos code), site analytics (Cloudflare) and health (Google Health API). Data is stored in a local MongoDB. **The repository is public and the owner runs the app with real data**, so rule number one is: no secret and no personal data ever enters the repository.
+
+## Privacy and secrets (non-negotiable)
+
+- **Public repository.** Nothing personal in commits, PRs, docs, fixtures or screenshots. Use fictitious names (`Ana`), invented values, `example.com` domains and fake IDs.
+- **Configuration in one place.** Environment variables and the credential vault are read only in `Cockpit.Core/Config`. Everything else receives injected config.
+- **Secrets live in the Windows Credential Manager**, with environment variables as an alternative: Pluggy credentials, Cloudflare token, Google client and refresh token, MongoDB connection string. Never in a repository file or in `settings.json`.
+- **No secret has a default value** in code, tests, fixtures or `compose.yaml`. `.env.example` has names only. `.env*` stays out of git.
+- **Never log or display** a secret, token, connection string, transaction description or health value. The Settings screen writes to the vault and only shows "configured".
+- **Execution sessions do not read real data**: not the local Mongo, not `%LOCALAPPDATA%\Cockpit`, `%LOCALAPPDATA%\MiniInfos`, `~/.claude`, nor the `PLUGGY_*`, `CLOUDFLARE_*`, `GOOGLE_*`, `COCKPIT_*` or `WALLET_*` variables. Tests use fictitious data and a temp folder.
+- **No port open to the outside.** MongoDB publishes only on `127.0.0.1` and requires a user and password. The Google login opens an ephemeral loopback listener only during login.
+- **Secret scanning:** gitleaks runs in CI and in the pre-commit hook (`git config core.hooksPath .githooks`). GitHub secret scanning and push protection are on.
+
+## Layout
+
+```
+src/Cockpit.App/      WPF: windows, cards, tray, Settings
+src/Cockpit.Core/     UI-free domain: config, scheduler, collectors, rules
+src/Cockpit.Data/     MongoDB: repositories, indexes, field encryption
+src/Cockpit.Sources.Ai/    AI usage collector over the MiniInfos code (linked sources, no UI)
+src/Cockpit.Sources.Sites/ Site collectors: uptime probe and Cloudflare analytics (GraphQL)
+src/Cockpit.Sources.Health/ Health collector (Google Health API) and the Google login (OAuth 2.0 + PKCE, loopback redirect)
+tests/Cockpit.Tests/       xUnit v3, unit tests (Windows, no Docker)
+tests/Cockpit.Sources.Ai.Tests/  xUnit v3, AI collector tests (fake providers, temp folders, no Docker)
+tests/Cockpit.Sources.Sites.Tests/  xUnit v3, sites collector tests (fake HTTP handler and probe, loopback server, no Docker)
+tests/Cockpit.Sources.Health.Tests/  xUnit v3, health collector and login tests (fake HTTP handler, fake browser, loopback on an ephemeral port, fake clock, no Docker)
+tests/Cockpit.Data.Tests/  xUnit v3, tests against a real MongoDB via Testcontainers (needs Docker)
+external/MiniInfos/   git submodule, read-only, pinned to a commit
+installer/            Inno Setup script (`Cockpit.iss`) and `build.ps1`
+compose.yaml          local MongoDB, 127.0.0.1 only
+Docs/                 plan and documentation
+```
+
+Project dependencies: `App` → `Core`, `Data`, `Sources.*`; `Sources.*` → `Core`, `Data`; `Data` → `Core`; `Core` references nothing. Screens read only from MongoDB, never directly from a source; collectors write to MongoDB.
+
+## Conventions
+
+- Code, identifiers, commit messages and PRs in **English**; on-screen text in **Portuguese**.
+- Small commits in conventional style (`feat:`, `fix:`, `chore:`, `ci:`, `docs:`, `test:`, `refactor:`).
+- Branches: work on a branch, open the PR against `dev`. `main` receives only reviewed merges from `dev`.
+- `Nullable` and `ImplicitUsings` are on, and `TreatWarningsAsErrors` is on: the build must have zero warnings.
+- Package versions live only in `Directory.Packages.props` (central package management). New dependencies need approval.
+- The submodule `external/MiniInfos` is never edited here; updating it means moving the pointer.
+- Third-party GitHub Actions are pinned by commit SHA with the version in a comment. CI permissions stay at `contents: read`.
+
+## Build and test
+
+```powershell
+dotnet build -c Release
+dotnet test -c Release
+```
+
+`dotnet test` uses the Microsoft Testing Platform runner (set in `global.json`), as required by xUnit v3 on the .NET 10 SDK.
+
+`Cockpit.Data.Tests` needs Docker running (Testcontainers starts a throwaway `mongo:8` with disposable credentials). In CI it runs in its own `data-tests` job on `ubuntu-latest`; the Windows job runs only `Cockpit.Tests`, because the Windows runner cannot run Linux containers. Tests never touch the owner's real vault entries (`Cockpit:*`): the Credential Manager test uses a random `Cockpit-Test-<guid>:` prefix and removes what it creates.
+
+## Core contracts (T02)
+
+- Config, vault and environment: only in `Cockpit.Core/Config` (`ISettingsStore`, `ISecretStore`, `SecretKey`). Everything else gets them injected.
+- Time: always `TimeProvider`. Instants are UTC; the *day* is the local date as `yyyy-MM-dd` (`DayKey`).
+- Money: `decimal`, stored as `Decimal128`. Transactions store a positive amount plus a direction.
+- Sensitive text goes through `IFieldProtector` with the context `collection.field`; repositories do it for you.
+- A collector implements `ICollector`, throws `CollectorException` with a safe message (no data, no URL) and is run by `CollectorScheduler`. Screens read only the `I*OverviewQuery` interfaces.
+- Call `DatabaseInitializer.InitializeAsync` once at startup, and again after the database changes (demonstration mode).
+
+## AI source (T04)
+
+- `Cockpit.Sources.Ai` compiles the MiniInfos provider, subscription and storage sources by linked `Compile Include` (as `external/MiniInfos/desktop/MiniInfos.Desktop.csproj` does), without any UI. Only `MiniInfosUsageSource` touches MiniInfos types; the collector depends on `IAiUsageSource`, so tests use fakes.
+- **No test creates the real MiniInfos providers**: they read the owner's chat logs from the user profile, which cannot be redirected. Tests use fake `IUsageProvider`s or fake `IAiUsageSource`s, and temp folders.
+- MiniInfos reads `MINIINFOS_DATA_DIR` once into a static. `AddCockpitAiSource()` (and the adapter, before it creates the providers) sets it to `CockpitPaths.AiDataDir` (`%LOCALAPPDATA%\Cockpit\ai`), so Cockpit keeps its own ledgers and never writes into an installed MiniInfos' folder.
+- On the first collection, if `AiDataDir` has no ledger and `CockpitPaths.MiniInfosSourceDirectory` (`%LOCALAPPDATA%\MiniInfos`, `COCKPIT_MINIINFOS_SOURCE_DIR` in tests) exists, `AiDataImporter` **copies** the ledgers and `subscriptions.json` (bytes only, source read-only) and writes `import.done`.
+- Register with `services.AddCockpitAiSource()` after `AddCockpitCore()` and `AddCockpitData()`.
+
+## Health source (T10)
+
+- `Cockpit.Sources.Health` has the `health` collector (every 2 hours) and the Google login. Details, the confirmed-vs-assumed split of the API and the OAuth client setup are in `Docs/Saúde - coletor.md`.
+- Login: OAuth 2.0 + PKCE (`S256`) through the system browser, redirect `http://127.0.0.1:<ephemeral port>/` (`Health.LoopbackPort` in `settings.json` fixes the port for a "Web Server" client). The `TcpListener` exists only while a login runs, takes one return, checks `state` and closes. The refresh token goes to the vault (`GoogleRefreshToken`); the access token lives in memory only. Read-only scopes only.
+- An `invalid_grant` answer deletes the refresh token and the source reports `Unauthorized` ("sign in again"); the screens keep showing the stored data.
+- **No test calls Google or opens a browser**: tests use a fake HTTP handler, `IBrowserLauncher` fakes, a fake clock (`TimeProvider`, never `Task.Delay`) and a loopback port picked by the OS. Never log or show a code, a token, the client secret, a URL with `code=` or a health value.
+- Register with `services.AddCockpitHealthSource()` after `AddCockpitCore()` and `AddCockpitData()`.
+
+## Overview and alerts (T11)
+
+- The rules are pure and live in `Cockpit.Core/Alerts`: `AlertEvaluator.Evaluate(AlertInput, CockpitSettings, TimeProvider)` takes the overview records, the source statuses (their `LastSuccessAt` comes from `sync_runs`) and the effective intervals, and returns `AppAlert`s. The local day comes from the `TimeProvider`. `AlertTracker` tells a new alert from one already known (by `AppAlert.Key`).
+- Thresholds are `CockpitSettings.Alerts` (`AlertSettings`): bills within 3 days, AI limit above 90%, certificate under 14 days, stale after 3 intervals, notifications on. A source that is off, not configured or that never reported raises nothing; in demonstration mode the data rules still read the synthetic data and the collector rules (sign in, stale) stay quiet.
+- `AlertsViewModel` (App) reads the last overview of each area view model (`AreaViewModel<T>.Snapshot`, `Refreshed` event) and the hub statuses, shows the list on the overview and drives `IAlertSink` (the tray icon: red dot, count, balloon notification, no new package). It notifies only for keys not seen in the previous evaluation and never in demonstration mode.
+- **The text of a notification names nothing**: no amount, no health value, no merchant, no institution, no site. `AppAlert.NotificationText` is one generic sentence per kind; several new alerts become "N alertas novos". The on-screen list may name an institution, provider or site, but never an amount.
+
+## Installer and updates (T12)
+
+- `installer/Cockpit.iss` installs per user (no admin) in `%LOCALAPPDATA%\Programs\Cockpit`. The version is never in the file: `installer/build.ps1 -Version x.y.z` passes `/DAppVersion=`, and the same number is stamped on the app with `-p:Version=`. The uninstaller never deletes `%LOCALAPPDATA%\Cockpit`, the vault or the database by itself: an interactive uninstall asks (default No), a silent one keeps everything.
+- `.github/workflows/release.yml` runs only on a `v*` tag pushed by the owner, builds the installer and creates the release **as a draft** with the installer and its `.sha256`. Only the `draft-release` job has `contents: write`; the only secret is `GITHUB_TOKEN`; actions are pinned by SHA. **No session creates tags or releases.** How to release: `Docs/Release.md`.
+- Updates live in `Cockpit.Core/Updates`: `GitHubReleases` reads the latest *published* release through the public API (no token, no telemetry; the repository is the public constant `GitHubReleases.DefaultRepository`), `Updater` checks at startup and every 24 h (unless `settings.updates.checkEnabled` is off, and then it never touches the network), downloads only after the user clicks "Atualizar", checks the SHA-256 and only then runs the installer silently. A wrong hash deletes the file and runs nothing.
+- **Tests use a fake `HttpMessageHandler`**: no test calls GitHub, downloads a real installer or runs one.

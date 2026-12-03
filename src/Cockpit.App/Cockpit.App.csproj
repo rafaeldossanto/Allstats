@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- Only for the tray icon (NotifyIcon), as MiniInfos does. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- WPF and Windows Forms both define Application, Color, Button...: keep Forms out of the implicit usings. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="LiveChartsCore.SkiaSharpView.WPF" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Cockpit.Core\Cockpit.Core.csproj" />
+    <ProjectReference Include="..\Cockpit.Data\Cockpit.Data.csproj" />
+    <ProjectReference Include="..\Cockpit.Sources.Ai\Cockpit.Sources.Ai.csproj" />
+    <ProjectReference Include="..\Cockpit.Sources.Finance\Cockpit.Sources.Finance.csproj" />
+    <ProjectReference Include="..\Cockpit.Sources.Health\Cockpit.Sources.Health.csproj" />
+    <ProjectReference Include="..\Cockpit.Sources.Sites\Cockpit.Sources.Sites.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cockpit.Tests" />
+  </ItemGroup>
+
+</Project>

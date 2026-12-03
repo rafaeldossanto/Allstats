@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Cockpit.App/Cockpit.App.csproj" />
+    <Project Path="src/Cockpit.Core/Cockpit.Core.csproj" />
+    <Project Path="src/Cockpit.Data/Cockpit.Data.csproj" />
+    <Project Path="src/Cockpit.Sources.Ai/Cockpit.Sources.Ai.csproj" />
+    <Project Path="src/Cockpit.Sources.Finance/Cockpit.Sources.Finance.csproj" />
+    <Project Path="src/Cockpit.Sources.Health/Cockpit.Sources.Health.csproj" />
+    <Project Path="src/Cockpit.Sources.Sites/Cockpit.Sources.Sites.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Cockpit.Data.Tests/Cockpit.Data.Tests.csproj" />
+    <Project Path="tests/Cockpit.Sources.Ai.Tests/Cockpit.Sources.Ai.Tests.csproj" />
+    <Project Path="tests/Cockpit.Sources.Finance.Tests/Cockpit.Sources.Finance.Tests.csproj" />
+    <Project Path="tests/Cockpit.Sources.Health.Tests/Cockpit.Sources.Health.Tests.csproj" />
+    <Project Path="tests/Cockpit.Sources.Sites.Tests/Cockpit.Sources.Sites.Tests.csproj" />
+    <Project Path="tests/Cockpit.Tests/Cockpit.Tests.csproj" />
+  </Folder>
+</Solution>

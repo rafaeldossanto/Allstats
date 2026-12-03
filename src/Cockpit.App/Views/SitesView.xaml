@@ -1,0 +1,52 @@
+<UserControl x:Class="Cockpit.App.Views.SitesView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:Cockpit.App.Controls">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="32,0,32,32">
+      <c:AreaHeader Margin="0,0,0,20" />
+      <c:EmptyState Visibility="{Binding ShowEmpty, Converter={StaticResource BoolVisible}}" />
+      <TextBlock Text="{Binding LoadError}" Foreground="{StaticResource BadBrush}" Margin="0,0,0,12"
+                 Visibility="{Binding LoadError, Converter={StaticResource TextVisible}}" />
+      <ItemsControl ItemsSource="{Binding Sites}" Visibility="{Binding HasData, Converter={StaticResource BoolVisible}}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+              <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                  <Ellipse Width="12" Height="12" Margin="0,2,10,0" Fill="{Binding State, Converter={StaticResource SiteBrush}}" />
+                  <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding StateText}" Style="{StaticResource Caption}" Margin="10,3,0,0" />
+                </StackPanel>
+                <TextBlock Text="{Binding Url}" Style="{StaticResource Caption}" Margin="22,2,0,14" />
+                <UniformGrid Columns="4" Margin="0,0,0,12">
+                  <StackPanel Margin="0,0,12,0">
+                    <TextBlock Text="Tempo de resposta" Style="{StaticResource Caption}" />
+                    <TextBlock Text="{Binding LatencyText}" Style="{StaticResource MidNumber}" />
+                  </StackPanel>
+                  <StackPanel Margin="0,0,12,0">
+                    <TextBlock Text="Certificado" Style="{StaticResource Caption}" />
+                    <TextBlock Text="{Binding CertificateText}" FontSize="16" FontWeight="SemiBold" Margin="0,3,0,0"
+                               Foreground="{Binding CertificateTone, Converter={StaticResource ToneBrush}}" />
+                  </StackPanel>
+                  <StackPanel Margin="0,0,12,0">
+                    <TextBlock Text="Disponibilidade (7 dias)" Style="{StaticResource Caption}" />
+                    <TextBlock Text="{Binding AvailabilityText}" Style="{StaticResource MidNumber}" />
+                  </StackPanel>
+                  <StackPanel>
+                    <TextBlock Text="Visitas hoje" Style="{StaticResource Caption}" />
+                    <TextBlock Text="{Binding VisitsTodayText}" Style="{StaticResource MidNumber}" />
+                  </StackPanel>
+                </UniformGrid>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                  <TextBlock Text="7 dias:" Style="{StaticResource Caption}" />
+                  <TextBlock Text="{Binding Visits7DaysText}" Margin="6,0,24,0" />
+                  <TextBlock Text="30 dias:" Style="{StaticResource Caption}" />
+                  <TextBlock Text="{Binding Visits30DaysText}" Margin="6,0,0,0" />
+                </StackPanel>
+                <c:ChartView Model="{Binding Visits30Days}" Height="150" />
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
