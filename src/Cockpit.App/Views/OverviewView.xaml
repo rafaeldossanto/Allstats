@@ -265,10 +265,10 @@
               </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <Border Background="{StaticResource Surface3Brush}" CornerRadius="14" Padding="14,9,12,9" Margin="0,0,8,8">
+                  <Border Background="{StaticResource Surface3Brush}" CornerRadius="14" Padding="12,7,10,7" Margin="0,0,8,8">
                     <StackPanel>
                       <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Text="{Binding Value}" FontSize="17" FontWeight="Bold" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Value}" FontSize="16" FontWeight="Bold" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" />
                       <TextBlock Text="{Binding Note}" Style="{StaticResource Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis"
                                  Visibility="{Binding Note, Converter={StaticResource TextVisible}}" />
                     </StackPanel>

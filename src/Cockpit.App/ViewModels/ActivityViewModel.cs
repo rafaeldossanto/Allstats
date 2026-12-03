@@ -236,34 +236,39 @@ public sealed partial class ActivityViewModel : ObservableObject
             ];
         }
 
-        string Amount(decimal value) => tokens ? $"{PtBr.Tokens((long)value)} tokens" : _display.Money(value);
+        string Amount(decimal value) => tokens ? PtBr.Tokens((long)value) : _display.Money(value);
         static string Days(int count) => count == 1 ? "1 dia" : $"{count} dias";
 
-        string best = h.BestDay is null ? string.Empty : DayKey.Parse(h.BestDay).ToString("ddd, dd/MM/yyyy", Culture);
+        string best = string.Empty;
+        if (h.BestDay is not null)
+        {
+            DateOnly date = DayKey.Parse(h.BestDay);
+            best = $"{Culture.DateTimeFormat.GetAbbreviatedDayName(date.DayOfWeek).TrimEnd('.')} {date.ToString("dd/MM/yyyy", Culture)}";
+        }
         string weekday = h.StrongestWeekday is { } day ? Culture.DateTimeFormat.GetDayName(day) : PtBr.Missing;
         weekday = weekday.Length > 0 ? char.ToUpper(weekday[0], Culture) + weekday[1..] : weekday;
 
         return
         [
-            new ActivityFact("Dias com atividade", h.ActiveDays.ToString(Culture), $"de {h.Days} dias no período"),
-            new ActivityFact("Sequência atual", Days(h.CurrentStreak), $"recorde: {Days(h.LongestStreak)}"),
+            new ActivityFact("Dias ativos", h.ActiveDays.ToString(Culture), $"de {h.Days} dias"),
+            new ActivityFact("Sequência", Days(h.CurrentStreak), $"recorde {Days(h.LongestStreak)}"),
             new ActivityFact("Melhor dia", Amount(h.BestValue), best),
             new ActivityFact("Últimos 30 dias", Amount(h.Last30), Change(h.Last30, h.Previous30)),
-            new ActivityFact("Média por dia ativo", Amount(h.AveragePerActiveDay), tokens ? "nos dias com uso" : "nos dias com gasto"),
-            new ActivityFact("Dia mais forte", weekday, tokens ? "mais tokens somados" : "mais gastos somados"),
+            new ActivityFact("Média diária", Amount(h.AveragePerActiveDay), tokens ? "nos dias com uso" : "nos dias com gasto"),
+            new ActivityFact("Dia mais forte", weekday, tokens ? "mais tokens" : "mais gastos"),
         ];
     }
 
-    /// <summary><c>+12% vs. 30 dias antes</c>, or a note when there is nothing to compare with.</summary>
+    /// <summary><c>+12% vs. anterior</c>, or a note when there is nothing to compare with.</summary>
     internal static string Change(decimal last, decimal previous)
     {
         if (previous <= 0)
         {
-            return last > 0 ? "nada nos 30 dias antes" : "igual aos 30 dias antes";
+            return last > 0 ? "nada antes disso" : "igual ao anterior";
         }
 
         decimal percent = Math.Round((last - previous) / previous * 100, MidpointRounding.AwayFromZero);
         string sign = percent > 0 ? "+" : percent < 0 ? "−" : string.Empty;
-        return $"{sign}{Math.Abs(percent).ToString("0", Culture)}% vs. 30 dias antes";
+        return $"{sign}{Math.Abs(percent).ToString("0", Culture)}% vs. anterior";
     }
 }

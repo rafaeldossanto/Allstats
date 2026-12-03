@@ -86,8 +86,8 @@ public class ActivityViewModelTests
         await ai.RefreshAsync();
 
         Assert.Equal(6, activity.Highlights.Count);
-        Assert.Equal("Dias com atividade", activity.Highlights[0].Label);
-        Assert.All(activity.Highlights.Skip(2).Take(3), f => Assert.Contains("tokens", f.Value, StringComparison.Ordinal));
+        Assert.Equal("Dias ativos", activity.Highlights[0].Label);
+        Assert.All(activity.Highlights.Skip(2).Take(3), f => Assert.Contains(" mi", f.Value, StringComparison.Ordinal));
 
         activity.IsSpending = true;
 
@@ -118,11 +118,11 @@ public class ActivityViewModelTests
     }
 
     [Theory]
-    [InlineData(120, 100, "+20% vs. 30 dias antes")]
-    [InlineData(80, 100, "−20% vs. 30 dias antes")]
-    [InlineData(100, 100, "0% vs. 30 dias antes")]
-    [InlineData(50, 0, "nada nos 30 dias antes")]
-    [InlineData(0, 0, "igual aos 30 dias antes")]
+    [InlineData(120, 100, "+20% vs. anterior")]
+    [InlineData(80, 100, "−20% vs. anterior")]
+    [InlineData(100, 100, "0% vs. anterior")]
+    [InlineData(50, 0, "nada antes disso")]
+    [InlineData(0, 0, "igual ao anterior")]
     public void The_30_day_change_reads_as_a_percentage(int last, int previous, string expected)
     {
         Assert.Equal(expected, ActivityViewModel.Change(last, previous));
