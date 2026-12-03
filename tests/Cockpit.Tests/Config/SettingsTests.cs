@@ -96,7 +96,7 @@ public sealed class SettingsTests : IDisposable
             DemoMode = true,
             DatabaseName = "other",
             Finance = new FinanceSettings { PluggyItemIds = ["item-1", "item-2"] },
-            Sites = [new SiteSettings { Id = "s1", Name = "Site", Url = "https://example.com", CloudflareZoneId = "zone", WebAnalyticsSiteTag = "tag" }],
+            Sites = [new SiteSettings { Id = "s1", Name = "Site", Url = "https://example.com", CloudflareZoneId = "zone", WebAnalyticsSiteTag = "tag", CloudflareAccountId = "account" }],
         }.WithSource(SourceIds.Finance, new SourceSettings { Enabled = false, Interval = TimeSpan.FromHours(6) });
 
         await store.SaveAsync(settings, TestContext.Current.CancellationToken);
@@ -108,6 +108,7 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal(["item-1", "item-2"], reloaded.Finance.PluggyItemIds);
         Assert.Equal("zone", reloaded.Sites[0].CloudflareZoneId);
         Assert.Equal("tag", reloaded.Sites[0].WebAnalyticsSiteTag);
+        Assert.Equal("account", reloaded.Sites[0].CloudflareAccountId);
         Assert.False(reloaded.GetSource(SourceIds.Finance).Enabled);
         Assert.Equal(TimeSpan.FromHours(6), reloaded.GetSource(SourceIds.Finance).Interval);
         Assert.True(reloaded.GetSource(SourceIds.Ai).Enabled);

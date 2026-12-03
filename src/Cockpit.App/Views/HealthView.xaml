@@ -1,0 +1,60 @@
+<UserControl x:Class="Cockpit.App.Views.HealthView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:Cockpit.App.Controls">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="32,0,32,32">
+      <c:AreaHeader Margin="0,0,0,20" />
+      <c:EmptyState Visibility="{Binding ShowEmpty, Converter={StaticResource BoolVisible}}" />
+      <TextBlock Text="{Binding LoadError}" Foreground="{StaticResource BadBrush}" Margin="0,0,0,12"
+                 Visibility="{Binding LoadError, Converter={StaticResource TextVisible}}" />
+      <Border Style="{StaticResource Notice}" Margin="0,0,0,16" HorizontalAlignment="Stretch"
+              Visibility="{Binding ShowSignInNotice, Converter={StaticResource BoolVisible}}">
+        <TextBlock Text="{Binding SignInNotice}" TextWrapping="Wrap" />
+      </Border>
+      <StackPanel Visibility="{Binding HasData, Converter={StaticResource BoolVisible}}">
+        <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+          <StackPanel Orientation="Horizontal">
+            <StackPanel>
+              <TextBlock Text="Sono da última noite" Style="{StaticResource Caption}" />
+              <TextBlock Text="{Binding LastNightText}" Style="{StaticResource BigNumber}" Margin="0,6,0,0" />
+              <TextBlock Text="{Binding LastNightCaption}" Style="{StaticResource Caption}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+        <ItemsControl ItemsSource="{Binding Metrics}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <UniformGrid Columns="2" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Style="{StaticResource Card}" Margin="0,0,16,16">
+                <StackPanel>
+                  <TextBlock Text="{Binding Name}" Style="{StaticResource SectionTitle}" Margin="0" />
+                  <StackPanel Orientation="Horizontal" Margin="0,8,0,10">
+                    <TextBlock Text="{Binding TodayText}" Style="{StaticResource BigNumber}" />
+                    <TextBlock Text="{Binding TodayCaption}" Style="{StaticResource Caption}" Margin="8,0,0,6" VerticalAlignment="Bottom" />
+                  </StackPanel>
+                  <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                      <TextBlock Text="Média de 7 dias" Style="{StaticResource Caption}" />
+                      <TextBlock Text="{Binding Average7Text}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                      <TextBlock Text="Média de 30 dias" Style="{StaticResource Caption}" />
+                      <TextBlock Text="{Binding Average30Text}" />
+                    </StackPanel>
+                  </Grid>
+                  <c:ChartView Model="{Binding Series30Days}" IsMasked="{Binding DataContext.Privacy.HideValues, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Height="130" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

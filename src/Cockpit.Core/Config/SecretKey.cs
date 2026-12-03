@@ -51,6 +51,19 @@ public static class SecretCatalog
         _ => throw new ArgumentOutOfRangeException(nameof(key), key, null),
     };
 
+    /// <summary>
+    /// <b>Test-only</b> environment variable that replaces <see cref="VaultTargetPrefix"/>, so a verification run of the
+    /// app uses throwaway credential entries (for example <c>Cockpit-Smoke-&lt;guid&gt;:</c>) and never touches the real ones.
+    /// </summary>
+    public const string VaultPrefixVariable = "COCKPIT_VAULT_PREFIX";
+
+    /// <summary>The credential target prefix to use: <see cref="VaultPrefixVariable"/> when set, otherwise <see cref="VaultTargetPrefix"/>.</summary>
+    public static string ResolveVaultPrefix(IEnvironmentVariables environment)
+    {
+        ArgumentNullException.ThrowIfNull(environment);
+        return environment.Get(VaultPrefixVariable) ?? VaultTargetPrefix;
+    }
+
     /// <summary>The name under which the vault stores the secret (the vault adds its own prefix).</summary>
     public static string VaultName(SecretKey key) => key.ToString();
 }

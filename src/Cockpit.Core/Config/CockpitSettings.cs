@@ -19,6 +19,35 @@ public sealed record FinanceSettings
     public IReadOnlyList<string> PluggyItemIds { get; init; } = [];
 }
 
+/// <summary>Health (Google login) settings.</summary>
+public sealed record HealthSettings
+{
+    /// <summary>
+    /// A fixed port for the login's loopback redirect (<c>http://127.0.0.1:port/</c>), or <c>null</c> for an ephemeral one.
+    /// Only needed with a "Web Server" OAuth client, which accepts nothing but redirect URIs registered with their port.
+    /// </summary>
+    public int? LoopbackPort { get; init; }
+}
+
+/// <summary>When alerts fire and whether they pop a notification.</summary>
+public sealed record AlertSettings
+{
+    /// <summary>An unpaid bill alerts when it is due within this many days (today included). Defaults to 3.</summary>
+    public int BillDueDays { get; init; } = 3;
+
+    /// <summary>An AI limit alerts when its use is above this percent. Defaults to 90.</summary>
+    public double AiLimitPercent { get; init; } = 90;
+
+    /// <summary>A certificate alerts when it expires in fewer than this many days. Defaults to 14.</summary>
+    public int CertificateDays { get; init; } = 14;
+
+    /// <summary>A source alerts when its last success is older than this many times its interval. Defaults to 3.</summary>
+    public double StaleIntervalMultiplier { get; init; } = 3;
+
+    /// <summary>Whether a new alert pops a Windows notification from the tray icon. Defaults to <c>true</c>.</summary>
+    public bool NotificationsEnabled { get; init; } = true;
+}
+
 /// <summary>A site shown in the Sites area.</summary>
 public sealed record SiteSettings
 {
@@ -36,6 +65,12 @@ public sealed record SiteSettings
 
     /// <summary>Cloudflare Web Analytics site tag (sites without proxy), when it applies.</summary>
     public string? WebAnalyticsSiteTag { get; init; }
+
+    /// <summary>
+    /// Cloudflare account id (an identifier, not a credential). The Web Analytics query is scoped to the account, so a
+    /// site with a <see cref="WebAnalyticsSiteTag"/> needs it too.
+    /// </summary>
+    public string? CloudflareAccountId { get; init; }
 }
 
 /// <summary>
@@ -53,6 +88,12 @@ public sealed record CockpitSettings
     /// </summary>
     public bool DemoMode { get; init; }
 
+    /// <summary>Whether closing the window hides the app in the tray instead of exiting. Defaults to <c>true</c>.</summary>
+    public bool CloseToTray { get; init; } = true;
+
+    /// <summary>Whether money and health numbers are masked on screen (to share the screen). Defaults to <c>false</c>.</summary>
+    public bool HideValues { get; init; }
+
     /// <summary>Name of the real MongoDB database. Defaults to <c>cockpit</c>.</summary>
     public string DatabaseName { get; init; } = "cockpit";
 
@@ -61,6 +102,12 @@ public sealed record CockpitSettings
 
     /// <summary>Finance settings.</summary>
     public FinanceSettings Finance { get; init; } = new();
+
+    /// <summary>Health settings.</summary>
+    public HealthSettings Health { get; init; } = new();
+
+    /// <summary>Alert thresholds and the notification switch.</summary>
+    public AlertSettings Alerts { get; init; } = new();
 
     /// <summary>Sites to monitor.</summary>
     public IReadOnlyList<SiteSettings> Sites { get; init; } = [];
@@ -74,6 +121,10 @@ public sealed record CockpitSettings
     /// <summary>The switches of one source (defaults when absent).</summary>
     public SourceSettings GetSource(string sourceId) =>
         Sources.TryGetValue(sourceId, out SourceSettings? source) ? source : new SourceSettings();
+
+    /// <summary>The time between runs of a source: the configured interval, or the collector's default.</summary>
+    public TimeSpan EffectiveInterval(string sourceId, TimeSpan defaultInterval) =>
+        GetSource(sourceId).Interval is { } value && value > TimeSpan.Zero ? value : defaultInterval;
 
     /// <summary>
     /// Whether the scheduler should run the source. Always <c>false</c> in demonstration mode, so real

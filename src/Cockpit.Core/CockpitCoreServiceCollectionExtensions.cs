@@ -31,5 +31,7 @@ public static class CockpitCoreServiceCollectionExtensions
     }
 
     private static ISecretVault CreateVault(IServiceProvider services) =>
-        OperatingSystem.IsWindows() ? new WindowsCredentialVault() : new UnsupportedSecretVault();
+        OperatingSystem.IsWindows()
+            ? new WindowsCredentialVault(SecretCatalog.ResolveVaultPrefix(services.GetRequiredService<IEnvironmentVariables>()))
+            : new UnsupportedSecretVault();
 }

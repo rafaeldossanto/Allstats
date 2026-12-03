@@ -24,8 +24,12 @@ src/Cockpit.App/      WPF: windows, cards, tray, Settings
 src/Cockpit.Core/     UI-free domain: config, scheduler, collectors, rules
 src/Cockpit.Data/     MongoDB: repositories, indexes, field encryption
 src/Cockpit.Sources.Ai/    AI usage collector over the MiniInfos code (linked sources, no UI)
+src/Cockpit.Sources.Sites/ Site collectors: uptime probe and Cloudflare analytics (GraphQL)
+src/Cockpit.Sources.Health/ Health collector (Google Health API) and the Google login (OAuth 2.0 + PKCE, loopback redirect)
 tests/Cockpit.Tests/       xUnit v3, unit tests (Windows, no Docker)
 tests/Cockpit.Sources.Ai.Tests/  xUnit v3, AI collector tests (fake providers, temp folders, no Docker)
+tests/Cockpit.Sources.Sites.Tests/  xUnit v3, sites collector tests (fake HTTP handler and probe, loopback server, no Docker)
+tests/Cockpit.Sources.Health.Tests/  xUnit v3, health collector and login tests (fake HTTP handler, fake browser, loopback on an ephemeral port, fake clock, no Docker)
 tests/Cockpit.Data.Tests/  xUnit v3, tests against a real MongoDB via Testcontainers (needs Docker)
 external/MiniInfos/   git submodule, read-only, pinned to a commit
 compose.yaml          local MongoDB, 127.0.0.1 only
@@ -71,3 +75,18 @@ dotnet test -c Release
 - MiniInfos reads `MINIINFOS_DATA_DIR` once into a static. `AddCockpitAiSource()` (and the adapter, before it creates the providers) sets it to `CockpitPaths.AiDataDir` (`%LOCALAPPDATA%\Cockpit\ai`), so Cockpit keeps its own ledgers and never writes into an installed MiniInfos' folder.
 - On the first collection, if `AiDataDir` has no ledger and `CockpitPaths.MiniInfosSourceDirectory` (`%LOCALAPPDATA%\MiniInfos`, `COCKPIT_MINIINFOS_SOURCE_DIR` in tests) exists, `AiDataImporter` **copies** the ledgers and `subscriptions.json` (bytes only, source read-only) and writes `import.done`.
 - Register with `services.AddCockpitAiSource()` after `AddCockpitCore()` and `AddCockpitData()`.
+
+## Health source (T10)
+
+- `Cockpit.Sources.Health` has the `health` collector (every 2 hours) and the Google login. Details, the confirmed-vs-assumed split of the API and the OAuth client setup are in `Docs/Saúde - coletor.md`.
+- Login: OAuth 2.0 + PKCE (`S256`) through the system browser, redirect `http://127.0.0.1:<ephemeral port>/` (`Health.LoopbackPort` in `settings.json` fixes the port for a "Web Server" client). The `TcpListener` exists only while a login runs, takes one return, checks `state` and closes. The refresh token goes to the vault (`GoogleRefreshToken`); the access token lives in memory only. Read-only scopes only.
+- An `invalid_grant` answer deletes the refresh token and the source reports `Unauthorized` ("sign in again"); the screens keep showing the stored data.
+- **No test calls Google or opens a browser**: tests use a fake HTTP handler, `IBrowserLauncher` fakes, a fake clock (`TimeProvider`, never `Task.Delay`) and a loopback port picked by the OS. Never log or show a code, a token, the client secret, a URL with `code=` or a health value.
+- Register with `services.AddCockpitHealthSource()` after `AddCockpitCore()` and `AddCockpitData()`.
+
+## Overview and alerts (T11)
+
+- The rules are pure and live in `Cockpit.Core/Alerts`: `AlertEvaluator.Evaluate(AlertInput, CockpitSettings, TimeProvider)` takes the overview records, the source statuses (their `LastSuccessAt` comes from `sync_runs`) and the effective intervals, and returns `AppAlert`s. The local day comes from the `TimeProvider`. `AlertTracker` tells a new alert from one already known (by `AppAlert.Key`).
+- Thresholds are `CockpitSettings.Alerts` (`AlertSettings`): bills within 3 days, AI limit above 90%, certificate under 14 days, stale after 3 intervals, notifications on. A source that is off, not configured or that never reported raises nothing; in demonstration mode the data rules still read the synthetic data and the collector rules (sign in, stale) stay quiet.
+- `AlertsViewModel` (App) reads the last overview of each area view model (`AreaViewModel<T>.Snapshot`, `Refreshed` event) and the hub statuses, shows the list on the overview and drives `IAlertSink` (the tray icon: red dot, count, balloon notification, no new package). It notifies only for keys not seen in the previous evaluation and never in demonstration mode.
+- **The text of a notification names nothing**: no amount, no health value, no merchant, no institution, no site. `AppAlert.NotificationText` is one generic sentence per kind; several new alerts become "N alertas novos". The on-screen list may name an institution, provider or site, but never an amount.
