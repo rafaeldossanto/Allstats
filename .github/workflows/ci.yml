@@ -41,6 +41,10 @@ jobs:
       - name: Test (finance source)
         run: dotnet test --project tests/Cockpit.Sources.Finance.Tests/Cockpit.Sources.Finance.Tests.csproj -c Release --no-build
 
+      # Fake HTTP handlers and a loopback server only: no test calls Cloudflare or a real site.
+      - name: Test sites source
+        run: dotnet test --project tests/Cockpit.Sources.Sites.Tests/Cockpit.Sources.Sites.Tests.csproj -c Release --no-build
+
   data-tests:
     name: Data tests (MongoDB via Testcontainers)
     runs-on: ubuntu-latest

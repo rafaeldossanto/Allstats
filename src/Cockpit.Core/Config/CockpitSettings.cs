@@ -36,6 +36,12 @@ public sealed record SiteSettings
 
     /// <summary>Cloudflare Web Analytics site tag (sites without proxy), when it applies.</summary>
     public string? WebAnalyticsSiteTag { get; init; }
+
+    /// <summary>
+    /// Cloudflare account id (an identifier, not a credential). The Web Analytics query is scoped to the account, so a
+    /// site with a <see cref="WebAnalyticsSiteTag"/> needs it too.
+    /// </summary>
+    public string? CloudflareAccountId { get; init; }
 }
 
 /// <summary>
