@@ -1,0 +1,51 @@
+# AGENTS.md
+
+Instructions for AI agents and contributors working in this repository. The plan is in `Docs/Plano de implementação.md`.
+
+## What this is
+
+Cockpit is an open source Windows dashboard (.NET 10 + WPF) that gathers finance (Pluggy), AI usage (MiniInfos code), site analytics (Cloudflare) and health (Google Health API). Data is stored in a local MongoDB. **The repository is public and the owner runs the app with real data**, so rule number one is: no secret and no personal data ever enters the repository.
+
+## Privacy and secrets (non-negotiable)
+
+- **Public repository.** Nothing personal in commits, PRs, docs, fixtures or screenshots. Use fictitious names (`Ana`), invented values, `example.com` domains and fake IDs.
+- **Configuration in one place.** Environment variables and the credential vault are read only in `Cockpit.Core/Config`. Everything else receives injected config.
+- **Secrets live in the Windows Credential Manager**, with environment variables as an alternative: Pluggy credentials, Cloudflare token, Google client and refresh token, MongoDB connection string. Never in a repository file or in `settings.json`.
+- **No secret has a default value** in code, tests, fixtures or `compose.yaml`. `.env.example` has names only. `.env*` stays out of git.
+- **Never log or display** a secret, token, connection string, transaction description or health value. The Settings screen writes to the vault and only shows "configured".
+- **Execution sessions do not read real data**: not the local Mongo, not `%LOCALAPPDATA%\Cockpit`, `%LOCALAPPDATA%\MiniInfos`, `~/.claude`, nor the `PLUGGY_*`, `CLOUDFLARE_*`, `GOOGLE_*`, `COCKPIT_*` or `WALLET_*` variables. Tests use fictitious data and a temp folder.
+- **No port open to the outside.** MongoDB publishes only on `127.0.0.1` and requires a user and password. The Google login opens an ephemeral loopback listener only during login.
+- **Secret scanning:** gitleaks runs in CI and in the pre-commit hook (`git config core.hooksPath .githooks`). GitHub secret scanning and push protection are on.
+
+## Layout
+
+```
+src/Cockpit.App/      WPF: windows, cards, tray, Settings
+src/Cockpit.Core/     UI-free domain: config, scheduler, collectors, rules
+src/Cockpit.Data/     MongoDB: repositories, indexes, field encryption
+tests/Cockpit.Tests/  xUnit v3
+external/MiniInfos/   git submodule, read-only, pinned to a commit
+compose.yaml          local MongoDB, 127.0.0.1 only
+Docs/                 plan and documentation
+```
+
+Project dependencies: `App` → `Core`, `Data`; `Data` → `Core`; `Core` references nothing. Screens read only from MongoDB, never directly from a source; collectors write to MongoDB.
+
+## Conventions
+
+- Code, identifiers, commit messages and PRs in **English**; on-screen text in **Portuguese**.
+- Small commits in conventional style (`feat:`, `fix:`, `chore:`, `ci:`, `docs:`, `test:`, `refactor:`).
+- Branches: work on a branch, open the PR against `dev`. `main` receives only reviewed merges from `dev`.
+- `Nullable` and `ImplicitUsings` are on, and `TreatWarningsAsErrors` is on: the build must have zero warnings.
+- Package versions live only in `Directory.Packages.props` (central package management). New dependencies need approval.
+- The submodule `external/MiniInfos` is never edited here; updating it means moving the pointer.
+- Third-party GitHub Actions are pinned by commit SHA with the version in a comment. CI permissions stay at `contents: read`.
+
+## Build and test
+
+```powershell
+dotnet build -c Release
+dotnet test -c Release
+```
+
+`dotnet test` uses the Microsoft Testing Platform runner (set in `global.json`), as required by xUnit v3 on the .NET 10 SDK.

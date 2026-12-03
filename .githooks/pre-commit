@@ -1,0 +1,13 @@
+#!/bin/sh
+# Scans staged changes for secrets with gitleaks.
+# If gitleaks is not installed this only warns: CI is the real gate.
+# Enable with: git config core.hooksPath .githooks
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks not found, skipping secret scan (CI will still scan)." >&2
+  echo "            Install it from https://github.com/gitleaks/gitleaks to scan locally." >&2
+  exit 0
+fi
+
+root=$(git rev-parse --show-toplevel) || exit 1
+exec gitleaks git --staged --redact --no-banner --config "$root/.gitleaks.toml" "$root"
