@@ -12,7 +12,7 @@
   <Color x:Key="MutedColor">#A1A1AA</Color>
   <Color x:Key="BorderColor">#3F3F46</Color>
   <Color x:Key="BlueColor">#3D5AFE</Color>
-  <Color x:Key="LimeColor">#D4F34A</Color>
+  <Color x:Key="AccentColor">#8C9EFF</Color>
   <Color x:Key="GoodColor">#34D399</Color>
   <Color x:Key="WarnColor">#FBBF24</Color>
   <Color x:Key="BadColor">#F87171</Color>
@@ -26,7 +26,7 @@
   <SolidColorBrush x:Key="MutedBrush" Color="{StaticResource MutedColor}" />
   <SolidColorBrush x:Key="BorderBrush" Color="{StaticResource BorderColor}" />
   <SolidColorBrush x:Key="BlueBrush" Color="{StaticResource BlueColor}" />
-  <SolidColorBrush x:Key="LimeBrush" Color="{StaticResource LimeColor}" />
+  <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
   <SolidColorBrush x:Key="GoodBrush" Color="{StaticResource GoodColor}" />
   <SolidColorBrush x:Key="WarnBrush" Color="{StaticResource WarnColor}" />
   <SolidColorBrush x:Key="BadBrush" Color="{StaticResource BadColor}" />
@@ -126,7 +126,7 @@
     <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
   </Style>
   <Style x:Key="LinkButton" TargetType="Button">
-    <Setter Property="Foreground" Value="{StaticResource LimeBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
@@ -158,7 +158,7 @@
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsChecked" Value="True">
-              <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource LimeBrush}" />
+              <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
               <Setter TargetName="Root" Property="Background" Value="{StaticResource Surface4Brush}" />
             </Trigger>
             <Trigger Property="IsMouseOver" Value="True">
@@ -193,7 +193,7 @@
             </Trigger>
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="Root" Property="Background" Value="{StaticResource Surface4Brush}" />
-              <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource LimeBrush}" />
+              <Setter TargetName="Root" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
               <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
             </Trigger>
           </ControlTemplate.Triggers>
@@ -231,7 +231,7 @@
         <ControlTemplate TargetType="ListBoxItem">
           <Grid>
             <Border x:Name="Root" CornerRadius="10" Background="Transparent" />
-            <Border x:Name="Bar" Width="3" Height="18" HorizontalAlignment="Left" CornerRadius="2" Background="{StaticResource LimeBrush}" Visibility="Collapsed" Margin="0" />
+            <Border x:Name="Bar" Width="3" Height="18" HorizontalAlignment="Left" CornerRadius="2" Background="{StaticResource AccentBrush}" Visibility="Collapsed" Margin="0" />
             <ContentPresenter Margin="{TemplateBinding Padding}" TextElement.Foreground="{TemplateBinding Foreground}" />
           </Grid>
           <ControlTemplate.Triggers>
@@ -304,7 +304,7 @@
     <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
     <Setter Property="IsReadOnly" Value="True" />
     <Setter Property="Background" Value="{StaticResource Surface1Brush}" />
-    <Setter Property="Foreground" Value="{StaticResource LimeBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
   </Style>
 
   <Style TargetType="CheckBox">
