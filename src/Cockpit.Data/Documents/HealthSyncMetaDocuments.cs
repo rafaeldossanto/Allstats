@@ -30,6 +30,30 @@ public sealed record HealthDailyDocument
     /// <summary>Sleep duration, minutes.</summary>
     public int? SleepMinutes { get; init; }
 
+    /// <summary>Start of the main sleep (UTC).</summary>
+    public DateTimeOffset? SleepStart { get; init; }
+
+    /// <summary>End of the main sleep (UTC).</summary>
+    public DateTimeOffset? SleepEnd { get; init; }
+
+    /// <summary>Main sleep: minutes from bedtime to wake time.</summary>
+    public int? SleepInBedMinutes { get; init; }
+
+    /// <summary>Main sleep: minutes in deep sleep.</summary>
+    public int? SleepDeepMinutes { get; init; }
+
+    /// <summary>Main sleep: minutes in light sleep.</summary>
+    public int? SleepLightMinutes { get; init; }
+
+    /// <summary>Main sleep: minutes in REM sleep.</summary>
+    public int? SleepRemMinutes { get; init; }
+
+    /// <summary>Main sleep: minutes awake.</summary>
+    public int? SleepAwakeMinutes { get; init; }
+
+    /// <summary>Main sleep: minutes to fall asleep.</summary>
+    public int? SleepToFallAsleepMinutes { get; init; }
+
     /// <summary>Weight, kg.</summary>
     public double? WeightKg { get; init; }
 

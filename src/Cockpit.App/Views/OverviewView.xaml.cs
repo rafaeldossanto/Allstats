@@ -13,9 +13,9 @@ public partial class OverviewView : UserControl
 
     private void OnCardClicked(object sender, MouseButtonEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: AreaViewModel area } && DataContext is OverviewViewModel overview)
+        if (sender is FrameworkElement { DataContext: AreaViewModel or StripTile } element && DataContext is OverviewViewModel overview)
         {
-            overview.OpenCommand.Execute(area);
+            overview.OpenCommand.Execute(element.DataContext);
         }
     }
 }

@@ -24,11 +24,12 @@ public enum AppPhase
     ConfigError,
 }
 
-/// <summary>An entry of the side navigation.</summary>
+/// <summary>An entry of the navigation bar.</summary>
 /// <param name="Page">The page.</param>
 /// <param name="Title">The label.</param>
 /// <param name="Content">The view model the page shows.</param>
-public sealed record NavItem(AppPage Page, string Title, object Content);
+/// <param name="Subtitle">The line under the page title.</param>
+public sealed record NavItem(AppPage Page, string Title, object Content, string Subtitle = "");
 
 /// <summary>
 /// The window's brain: the startup sequence (connection string, database, data key, demonstration seed), the
@@ -97,12 +98,12 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
 
         NavItems =
         [
-            new NavItem(AppPage.Overview, "Visão geral", overview),
-            new NavItem(AppPage.Finance, "Finanças", finance),
-            new NavItem(AppPage.Ai, "IA", ai),
-            new NavItem(AppPage.Sites, "Sites", sites),
-            new NavItem(AppPage.Health, "Saúde", health),
-            new NavItem(AppPage.Settings, "Configurações", settingsPage),
+            new NavItem(AppPage.Overview, "Visão geral", overview, "Tudo o que importa hoje, num lugar só."),
+            new NavItem(AppPage.Finance, "Finanças", finance, "Saldo, gastos do mês e as próximas contas."),
+            new NavItem(AppPage.Ai, "IA", ai, "Quanto você usou de cada assistente e quanto falta para o limite."),
+            new NavItem(AppPage.Sites, "Sites", sites, "Seus sites no ar, certificados e visitas."),
+            new NavItem(AppPage.Health, "Saúde", health, "Sono, atividade e treinos, do Google e do Strava."),
+            new NavItem(AppPage.Settings, "Configurações", settingsPage, "Fontes, segredos e preferências do Cockpit."),
         ];
         _selectedNav = NavItems[0];
 
@@ -176,7 +177,21 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
     /// <summary>The selected navigation entry.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CurrentContent))]
+    [NotifyPropertyChangedFor(nameof(PageSubtitle))]
     private NavItem _selectedNav;
+
+    /// <summary>The line under the page title; on the overview it starts with a greeting for the time of day.</summary>
+    public string PageSubtitle => SelectedNav.Page == AppPage.Overview
+        ? $"{Greeting(_time.GetLocalNow().Hour)} {SelectedNav.Subtitle}"
+        : SelectedNav.Subtitle;
+
+    /// <summary>"Bom dia", "Boa tarde" or "Boa noite", with a full stop.</summary>
+    internal static string Greeting(int hour) => hour switch
+    {
+        >= 5 and < 12 => "Bom dia.",
+        >= 12 and < 18 => "Boa tarde.",
+        _ => "Boa noite.",
+    };
 
     /// <summary>The view model of the page being shown.</summary>
     public object CurrentContent => SelectedNav.Content;
@@ -295,6 +310,8 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
         {
             return;
         }
+
+        OnPropertyChanged(nameof(PageSubtitle)); // the greeting follows the clock
 
         if (IsMongoDown)
         {

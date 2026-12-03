@@ -25,7 +25,7 @@ src/Cockpit.Core/     UI-free domain: config, scheduler, collectors, rules
 src/Cockpit.Data/     MongoDB: repositories, indexes, field encryption
 src/Cockpit.Sources.Ai/    AI usage collector over the MiniInfos code (linked sources, no UI)
 src/Cockpit.Sources.Sites/ Site collectors: uptime probe and Cloudflare analytics (GraphQL)
-src/Cockpit.Sources.Health/ Health collector (Google Health API) and the Google login (OAuth 2.0 + PKCE, loopback redirect)
+src/Cockpit.Sources.Health/ Health collectors: Google Health API and Strava, with their logins (OAuth 2.0, loopback redirect)
 tests/Cockpit.Tests/       xUnit v3, unit tests (Windows, no Docker)
 tests/Cockpit.Sources.Ai.Tests/  xUnit v3, AI collector tests (fake providers, temp folders, no Docker)
 tests/Cockpit.Sources.Sites.Tests/  xUnit v3, sites collector tests (fake HTTP handler and probe, loopback server, no Docker)
@@ -42,6 +42,7 @@ Project dependencies: `App` → `Core`, `Data`, `Sources.*`; `Sources.*` → `Co
 ## Conventions
 
 - Code, identifiers, commit messages and PRs in **English**; on-screen text in **Portuguese**.
+- Look: night-blue backdrop, frosted cards with large corners (`Card`, `SolidCard` in `Themes/Theme.xaml`), big bold figures, a pill navigation bar. Colour stays in small marks: each area has one accent and an icon (`Controls/AreaLook.cs`) used in round badges, sparklines and bars.
 - Small commits in conventional style (`feat:`, `fix:`, `chore:`, `ci:`, `docs:`, `test:`, `refactor:`).
 - Branches: work on a branch, open the PR against `dev`. `main` receives only reviewed merges from `dev`.
 - `Nullable` and `ImplicitUsings` are on, and `TreatWarningsAsErrors` is on: the build must have zero warnings.
@@ -81,16 +82,33 @@ dotnet test -c Release
 
 - `Cockpit.Sources.Health` has the `health` collector (every 2 hours) and the Google login. Details, the confirmed-vs-assumed split of the API and the OAuth client setup are in `Docs/Saúde - coletor.md`.
 - Login: OAuth 2.0 + PKCE (`S256`) through the system browser, redirect `http://127.0.0.1:<ephemeral port>/` (`Health.LoopbackPort` in `settings.json` fixes the port for a "Web Server" client). The `TcpListener` exists only while a login runs, takes one return, checks `state` and closes. The refresh token goes to the vault (`GoogleRefreshToken`); the access token lives in memory only. Read-only scopes only.
+- It reads every type the three scopes allow (`HealthCatalog`; not nutrition, ECG, IRN or the write-only women's-health types): daily roll-ups into `health_rollups_daily`, 5-minute `rollUp` windows of the minute/second streams (heart rate min/avg/max, steps, calories…) into `health_intraday` (one document per type and day), and the raw `reconcile` points into `health_points`, encrypted (`health_points.points`). `health_daily` (the screen) is derived from the same reads. Each read covers whole local days and replaces them; rollups are chunked to the API's 14/90-day range limits.
+- Sleep: besides `SleepMinutes`, `health_daily` keeps the main night's window, time in bed, stage minutes (deep, light, REM, awake) and time to fall asleep (`HealthMapper.MainSleep`: `metadata.mainSleep`, else the longest; stages from `stagesSummary`, else summed `stages`). The sleep debt (`SleepRules.Debt`, Core) is the sum of `max(0, goal - slept)` over the last 7 days with a record: a night without a record is unknown, a long night does not pay back a short one. The goal is `settings.health.sleepGoalMinutes` (default 480, 180 to 840).
 - An `invalid_grant` answer deletes the refresh token and the source reports `Unauthorized` ("sign in again"); the screens keep showing the stored data.
 - **No test calls Google or opens a browser**: tests use a fake HTTP handler, `IBrowserLauncher` fakes, a fake clock (`TimeProvider`, never `Task.Delay`) and a loopback port picked by the OS. Never log or show a code, a token, the client secret, a URL with `code=` or a health value.
 - Register with `services.AddCockpitHealthSource()` after `AddCockpitCore()` and `AddCockpitData()`.
+
+## Strava source
+
+- `Cockpit.Sources.Health/Strava` has the `health.strava` collector (every hour) and the Strava login. It is a **companion** of the health area: `HealthViewModel` shows its data in the "Treinos · Strava" section and its status there, but it does not drive the Saúde status pill. Details: `Docs/Strava - coletor.md`.
+- Login: OAuth 2.0 through the system browser, redirect `http://127.0.0.1:<ephemeral port>/` (the Strava app's callback domain is `localhost`), scopes `read,profile:read_all,activity:read_all`; a return without `activity:read_all` stores nothing. Secrets `StravaClientId`, `StravaClientSecret`, and `StravaRefreshToken` (vault only). Strava rotates the refresh token: always store the newest one.
+- It reads the athlete, stats and zones into `strava_athlete`, every activity into `strava_activities` (the whole history on the first run, then the last 30 days again to catch edits and deletions), and the detail and streams of up to 30 pending activities per run, stopping when the read budget (`X-ReadRateLimit-*`) is near the limit. Names, summary and detail JSON, streams (GPS) and the athlete JSON are encrypted (`strava_activities.name|summary|detail`, `strava_streams.streams`, `strava_athlete.athlete|stats|zones`).
+- **No test calls Strava or opens a browser**: tests use `StravaRig` (fake HTTP handler, fake clock, in-memory stores) and `FakeBrowser`. Never log or show a code, a token, the client secret, an activity name or a coordinate.
 
 ## Overview and alerts (T11)
 
 - The rules are pure and live in `Cockpit.Core/Alerts`: `AlertEvaluator.Evaluate(AlertInput, CockpitSettings, TimeProvider)` takes the overview records, the source statuses (their `LastSuccessAt` comes from `sync_runs`) and the effective intervals, and returns `AppAlert`s. The local day comes from the `TimeProvider`. `AlertTracker` tells a new alert from one already known (by `AppAlert.Key`).
 - Thresholds are `CockpitSettings.Alerts` (`AlertSettings`): bills within 3 days, AI limit above 90%, certificate under 14 days, stale after 3 intervals, notifications on. A source that is off, not configured or that never reported raises nothing; in demonstration mode the data rules still read the synthetic data and the collector rules (sign in, stale) stay quiet.
 - `AlertsViewModel` (App) reads the last overview of each area view model (`AreaViewModel<T>.Snapshot`, `Refreshed` event) and the hub statuses, shows the list on the overview and drives `IAlertSink` (the tray icon: red dot, count, balloon notification, no new package). It notifies only for keys not seen in the previous evaluation and never in demonstration mode.
+- Every `AppAlert` carries an `Explanation` ("Por que o aviso: … O que fazer: …"): why it is on, with the threshold that fired it, and how it goes away. The overview shows it only after "Ver detalhes" is clicked (`AlertsViewModel.ToggleDetails`, kept per alert key across evaluations). Like the rest of the list it may name an institution, provider or site, never an amount.
 - **The text of a notification names nothing**: no amount, no health value, no merchant, no institution, no site. `AppAlert.NotificationText` is one generic sentence per kind; several new alerts become "N alertas novos". The on-screen list may name an institution, provider or site, but never an amount.
+
+## Activity calendar
+
+- The overview has a GitHub-style calendar: one rounded square per day of the last 53 weeks, coloured in the app blue by AI tokens or by money spent, picked by two icons. Contract and pure rules (range, quartile intensity) in `Cockpit.Core/Overview/Activity.cs`; `ActivityQuery` (Data) sums `ai_daily` and the transactions that count as spending (`SpendingRules`), reading dates and amounts only, never descriptions.
+- `ActivityViewModel` reloads after every read of the AI and finance areas. While values are hidden, the spending calendar is replaced by a notice and its tooltips are masked.
+- Beside the calendar, "Destaques" (`ActivityHighlights`, Core) fills the line: active days, current and longest streak, best day, last 30 days against the 30 before, average per active day, strongest weekday. A year with nothing shows one notice instead. Money goes through `DisplayState.Money`.
+- Beside the alerts, "Próximos dias" (`AgendaRules`, Core; `AgendaViewModel`, App) lists the next 30 days from the overviews already read: bills (amount masked while values are hidden), AI weekly resets and plan renewals, certificate expiries, at most 6. With nothing coming the card collapses and the alerts take the whole line.
 
 ## Installer and updates (T12)
 

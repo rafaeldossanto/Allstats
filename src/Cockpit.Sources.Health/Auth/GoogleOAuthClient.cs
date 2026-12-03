@@ -13,7 +13,7 @@ internal sealed record TokenResponse(string AccessToken, TimeSpan ExpiresIn, str
 
 /// <summary>
 /// The Google token endpoint over plain <see cref="HttpClient"/>: code exchange (with the PKCE verifier), refresh and
-/// revocation. Every secret travels in the form body, never in a URL. Failures become a <see cref="GoogleAuthException"/>
+/// revocation. Every secret travels in the form body, never in a URL. Failures become a <see cref="OAuthException"/>
 /// with a fixed Portuguese message; nothing from the response is quoted, and this class does not log.
 /// </summary>
 internal sealed class GoogleOAuthClient
@@ -102,7 +102,7 @@ internal sealed class GoogleOAuthClient
         catch (Exception ex) when (ex is HttpRequestException or IOException
             || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            throw new GoogleAuthException(GoogleAuthFailure.Network, "Não foi possível falar com o Google.");
+            throw new OAuthException(OAuthFailure.Network, "Não foi possível falar com o Google.");
         }
     }
 
@@ -135,7 +135,7 @@ internal sealed class GoogleOAuthClient
         return new TokenResponse(access.GetString()!, TimeSpan.FromSeconds(Math.Max(0, seconds)), string.IsNullOrEmpty(refreshToken) ? null : refreshToken, scopes);
     }
 
-    private GoogleAuthException Failure(HttpResponseMessage response, string body, bool refresh)
+    private OAuthException Failure(HttpResponseMessage response, string body, bool refresh)
     {
         string? error = null;
         try
@@ -156,8 +156,8 @@ internal sealed class GoogleOAuthClient
         {
             System.Net.Http.Headers.RetryConditionHeaderValue? header = response.Headers.RetryAfter;
             TimeSpan? wait = header?.Delta ?? (header?.Date is { } date ? date - _time.GetUtcNow() : null);
-            return new GoogleAuthException(
-                GoogleAuthFailure.RateLimited,
+            return new OAuthException(
+                OAuthFailure.RateLimited,
                 "O Google pediu para esperar antes de uma nova consulta.",
                 wait is { } value && value < TimeSpan.Zero ? TimeSpan.Zero : wait);
         }
@@ -165,25 +165,25 @@ internal sealed class GoogleOAuthClient
         if (error == "invalid_grant")
         {
             return refresh
-                ? new GoogleAuthException(GoogleAuthFailure.NeedsSignIn, SignInAgainMessage)
-                : new GoogleAuthException(GoogleAuthFailure.Provider, "O Google recusou o código do login. Tente entrar de novo.");
+                ? new OAuthException(OAuthFailure.NeedsSignIn, SignInAgainMessage)
+                : new OAuthException(OAuthFailure.Provider, "O Google recusou o código do login. Tente entrar de novo.");
         }
 
         if (error is "invalid_client" or "unauthorized_client" or "invalid_request" or "redirect_uri_mismatch")
         {
-            return new GoogleAuthException(
-                GoogleAuthFailure.Provider,
+            return new OAuthException(
+                OAuthFailure.Provider,
                 "O Google recusou o cliente OAuth. Confira o Client ID, o Client Secret e o tipo do cliente (veja Docs/Saúde - coletor.md).");
         }
 
         return (int)response.StatusCode >= 500
-            ? new GoogleAuthException(GoogleAuthFailure.Provider, "O Google está com problemas no momento.")
-            : new GoogleAuthException(GoogleAuthFailure.Provider, "O Google recusou o pedido de acesso.");
+            ? new OAuthException(OAuthFailure.Provider, "O Google está com problemas no momento.")
+            : new OAuthException(OAuthFailure.Provider, "O Google recusou o pedido de acesso.");
     }
 
     /// <summary>What the screen says when the saved login is gone.</summary>
     public const string SignInAgainMessage = "O login com o Google expirou ou foi revogado. Entre de novo.";
 
-    private static GoogleAuthException Unexpected() =>
-        new(GoogleAuthFailure.Provider, "O Google devolveu uma resposta inesperada.");
+    private static OAuthException Unexpected() =>
+        new(OAuthFailure.Provider, "O Google devolveu uma resposta inesperada.");
 }

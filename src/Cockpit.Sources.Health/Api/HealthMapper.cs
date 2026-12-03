@@ -81,6 +81,192 @@ internal static class HealthMapper
         return result;
     }
 
+    /// <summary>The details of the main sleep of a day, as the screen shows them.</summary>
+    public sealed record SleepDetail(
+        DateTimeOffset? Start,
+        DateTimeOffset? End,
+        int? InBedMinutes,
+        int? DeepMinutes,
+        int? LightMinutes,
+        int? RemMinutes,
+        int? AwakeMinutes,
+        int? MinutesToFallAsleep);
+
+    /// <summary>
+    /// The main sleep of each day (the day it ended, as in <see cref="SleepMinutes"/>): the record marked <c>metadata.mainSleep</c>,
+    /// or the longest one. Stage minutes come from <c>summary.stagesSummary</c>; without it, from the <c>stages</c> intervals.
+    /// </summary>
+    public static Dictionary<string, SleepDetail> MainSleep(IEnumerable<JsonElement> points, TimeProvider time)
+    {
+        var best = new Dictionary<string, (bool Main, double Asleep, JsonElement Sleep)>(StringComparer.Ordinal);
+        foreach (JsonElement point in points)
+        {
+            if (!Child(point, "sleep", out JsonElement sleep)
+                || !Child(sleep, "interval", out JsonElement interval)
+                || !TryEndDay(interval, time, out string day))
+            {
+                continue;
+            }
+
+            bool main = Child(sleep, "metadata", out JsonElement metadata)
+                && metadata.TryGetProperty("mainSleep", out JsonElement flag) && flag.ValueKind == JsonValueKind.True;
+            double asleep = Child(sleep, "summary", out JsonElement summary) ? Number(summary, "minutesAsleep") ?? 0 : 0;
+            if (!best.TryGetValue(day, out var current) || (main && !current.Main) || (main == current.Main && asleep > current.Asleep))
+            {
+                best[day] = (main, asleep, sleep);
+            }
+        }
+
+        return best.ToDictionary(b => b.Key, b => Detail(b.Value.Sleep), StringComparer.Ordinal);
+    }
+
+    private static SleepDetail Detail(JsonElement sleep)
+    {
+        Child(sleep, "interval", out JsonElement interval);
+        Child(sleep, "summary", out JsonElement summary);
+        var stages = new Dictionary<string, double>(StringComparer.Ordinal);
+        if (summary.ValueKind == JsonValueKind.Object
+            && summary.TryGetProperty("stagesSummary", out JsonElement list) && list.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement stage in list.EnumerateArray())
+            {
+                if (stage.ValueKind == JsonValueKind.Object && stage.TryGetProperty("type", out JsonElement type)
+                    && type.ValueKind == JsonValueKind.String && Number(stage, "minutes") is { } minutes)
+                {
+                    stages[type.GetString()!] = stages.GetValueOrDefault(type.GetString()!) + minutes;
+                }
+            }
+        }
+        else if (sleep.TryGetProperty("stages", out JsonElement intervals) && intervals.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement stage in intervals.EnumerateArray())
+            {
+                if (stage.ValueKind == JsonValueKind.Object && stage.TryGetProperty("type", out JsonElement type) && type.ValueKind == JsonValueKind.String
+                    && TryInstant(stage, "startTime", out DateTimeOffset from) && TryInstant(stage, "endTime", out DateTimeOffset to) && to > from)
+                {
+                    stages[type.GetString()!] = stages.GetValueOrDefault(type.GetString()!) + (to - from).TotalMinutes;
+                }
+            }
+        }
+
+        int? Stage(string type) => stages.TryGetValue(type, out double minutes) ? (int)Math.Round(minutes) : null;
+        int? Whole(string name) => Number(summary, name) is { } value ? (int)Math.Round(value) : null;
+        return new SleepDetail(
+            TryInstant(interval, "startTime", out DateTimeOffset start) ? start.ToUniversalTime() : null,
+            TryInstant(interval, "endTime", out DateTimeOffset end) ? end.ToUniversalTime() : null,
+            Whole("minutesInSleepPeriod"),
+            Stage("DEEP"),
+            Stage("LIGHT"),
+            Stage("REM"),
+            Stage("AWAKE") ?? Whole("minutesAwake"),
+            Whole("minutesToFallAsleep"));
+    }
+
+    /// <summary>The properties of a point or a roll-up that are not its value.</summary>
+    private static readonly HashSet<string> NotValues = new(StringComparer.Ordinal)
+    {
+        "name", "dataPointName", "dataSource", "civilStartTime", "civilEndTime", "startTime", "endTime",
+    };
+
+    /// <summary>The value object of a point or a roll-up: its one object property that is not time or identity (for example <c>heartRate</c>).</summary>
+    public static bool TryValue(JsonElement point, out JsonElement value)
+    {
+        value = default;
+        if (point.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        foreach (JsonProperty property in point.EnumerateObject())
+        {
+            if (property.Value.ValueKind == JsonValueKind.Object && !NotValues.Contains(property.Name))
+            {
+                value = property.Value;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The local civil day of a daily roll-up (<c>civilStartTime.date</c>).</summary>
+    public static bool TryRollupDay(JsonElement rollup, out string day)
+    {
+        day = "";
+        return Child(rollup, "civilStartTime", out JsonElement start) && Child(start, "date", out JsonElement date) && TryDate(date, out day);
+    }
+
+    /// <summary>The physical start and end of a windowed roll-up (<c>startTime</c>, <c>endTime</c>).</summary>
+    public static bool TryWindow(JsonElement rollup, out DateTimeOffset start, out DateTimeOffset end)
+    {
+        start = default;
+        end = default;
+        return TryInstant(rollup, "startTime", out start) && TryInstant(rollup, "endTime", out end);
+    }
+
+    /// <summary>
+    /// The local civil day of a point: the same civil field the type's filter uses (the start of an interval, the time of a sample,
+    /// the date of a daily summary, the end of a sleep session), or, without it, the physical time with the point's own UTC offset.
+    /// </summary>
+    public static bool TryPointDay(JsonElement point, HealthRecordKind kind, TimeProvider time, out string day)
+    {
+        day = "";
+        if (!TryValue(point, out JsonElement value))
+        {
+            return false;
+        }
+
+        switch (kind)
+        {
+            case HealthRecordKind.Daily:
+                return Child(value, "date", out JsonElement date) && TryDate(date, out day);
+            case HealthRecordKind.Sample:
+                return Child(value, "sampleTime", out JsonElement sample)
+                    && (CivilDay(sample, "civilTime", out day) || TryLocalDay(sample, "physicalTime", "utcOffset", time, out day));
+            case HealthRecordKind.Sleep:
+                return Child(value, "interval", out JsonElement sleep)
+                    && (CivilDay(sleep, "civilEndTime", out day) || TryLocalDay(sleep, "endTime", "endUtcOffset", time, out day));
+            default:
+                return Child(value, "interval", out JsonElement interval)
+                    && (CivilDay(interval, "civilStartTime", out day) || TryLocalDay(interval, "startTime", "startUtcOffset", time, out day));
+        }
+    }
+
+    private static bool CivilDay(JsonElement parent, string name, out string day)
+    {
+        day = "";
+        return Child(parent, name, out JsonElement civil) && Child(civil, "date", out JsonElement date) && TryDate(date, out day);
+    }
+
+    private static bool TryInstant(JsonElement parent, string name, out DateTimeOffset instant)
+    {
+        instant = default;
+        return parent.ValueKind == JsonValueKind.Object
+            && parent.TryGetProperty(name, out JsonElement text) && text.ValueKind == JsonValueKind.String
+            && DateTimeOffset.TryParse(text.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out instant);
+    }
+
+    /// <summary>The local day of <paramref name="instantName"/> shifted by <paramref name="offsetName"/> (<c>"-10800s"</c>), or by the PC's zone without it.</summary>
+    private static bool TryLocalDay(JsonElement parent, string instantName, string offsetName, TimeProvider time, out string day)
+    {
+        day = "";
+        if (!TryInstant(parent, instantName, out DateTimeOffset instant))
+        {
+            return false;
+        }
+
+        if (parent.TryGetProperty(offsetName, out JsonElement offset) && offset.ValueKind == JsonValueKind.String
+            && offset.GetString() is { } text && text.EndsWith('s')
+            && double.TryParse(text.AsSpan(0, text.Length - 1), NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds))
+        {
+            day = DayKey.ToText(DateOnly.FromDateTime(instant.UtcDateTime.AddSeconds(seconds)));
+            return true;
+        }
+
+        day = DayKey.Of(instant, time);
+        return true;
+    }
+
     private static Dictionary<string, double> Rollup(IEnumerable<JsonElement> rollups, string property, Func<JsonElement, double?> read)
     {
         var result = new Dictionary<string, double>(StringComparer.Ordinal);
@@ -159,25 +345,6 @@ internal static class HealthMapper
         return false;
     }
 
-    private static bool TryEndDay(JsonElement interval, TimeProvider time, out string day)
-    {
-        day = "";
-        if (!interval.TryGetProperty("endTime", out JsonElement end) || end.ValueKind != JsonValueKind.String
-            || !DateTimeOffset.TryParse(end.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset instant))
-        {
-            return false;
-        }
-
-        // The record carries the UTC offset of where it was recorded ("-14400s"); without it, use the PC's zone.
-        if (interval.TryGetProperty("endUtcOffset", out JsonElement offset) && offset.ValueKind == JsonValueKind.String
-            && offset.GetString() is { } text && text.EndsWith('s')
-            && double.TryParse(text.AsSpan(0, text.Length - 1), NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds))
-        {
-            day = DayKey.ToText(DateOnly.FromDateTime(instant.UtcDateTime.AddSeconds(seconds)));
-            return true;
-        }
-
-        day = DayKey.Of(instant, time);
-        return true;
-    }
+    private static bool TryEndDay(JsonElement interval, TimeProvider time, out string day) =>
+        TryLocalDay(interval, "endTime", "endUtcOffset", time, out day);
 }

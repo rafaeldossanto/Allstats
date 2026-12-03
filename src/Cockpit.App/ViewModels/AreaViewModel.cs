@@ -29,15 +29,20 @@ public abstract partial class AreaViewModel : ObservableObject, IDisposable
 {
     private readonly AreaContext _context;
     private readonly IReadOnlyList<string> _sourceIds;
+    private readonly IReadOnlyList<string> _companionIds;
     private bool _refreshing;
     private bool _again;
 
-    /// <summary>Creates the area and starts listening to its sources.</summary>
-    protected AreaViewModel(AppPage page, string title, IReadOnlyList<string> sourceIds, AreaContext context)
+    /// <summary>
+    /// Creates the area and starts listening to its sources. <paramref name="companionIds"/> are sources whose data shows on the
+    /// page too (a success reloads it, "refresh now" runs them) but which have their own status, so they do not change the pill.
+    /// </summary>
+    protected AreaViewModel(AppPage page, string title, IReadOnlyList<string> sourceIds, AreaContext context, IReadOnlyList<string>? companionIds = null)
     {
         Page = page;
         Title = title;
         _sourceIds = sourceIds;
+        _companionIds = companionIds ?? [];
         _context = context;
         _status = AreaStatus.Evaluate(sourceIds, context.Hub.Statuses, context.Settings.Current, context.Time.GetUtcNow());
         context.Hub.StatusChanged += OnStatusChanged;
@@ -88,6 +93,18 @@ public abstract partial class AreaViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private IReadOnlyList<CardLine> _cardLines = [];
 
+    /// <summary>A short trend under the strip figure (for example "+21% vs. média de 7 dias"), or empty.</summary>
+    [ObservableProperty]
+    private string _cardTrend = string.Empty;
+
+    /// <summary>How <see cref="CardTrend"/> is colored.</summary>
+    [ObservableProperty]
+    private Tone _cardTrendTone;
+
+    /// <summary>The recent series drawn as a sparkline next to the strip figure; empty to draw nothing (or while values are hidden).</summary>
+    [ObservableProperty]
+    private IReadOnlyList<double> _cardSpark = [];
+
     partial void OnHasDataChanged(bool value) => OnPropertyChanged(nameof(ShowEmpty));
 
     partial void OnIsLoadedChanged(bool value) => OnPropertyChanged(nameof(ShowEmpty));
@@ -118,7 +135,7 @@ public abstract partial class AreaViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task RefreshNowAsync()
     {
-        foreach (string source in _sourceIds)
+        foreach (string source in _sourceIds.Concat(_companionIds))
         {
             await _context.Control.RefreshNowAsync(source);
         }
@@ -129,6 +146,16 @@ public abstract partial class AreaViewModel : ObservableObject, IDisposable
     {
         Status = AreaStatus.Evaluate(_sourceIds, _context.Hub.Statuses, Settings, Time.GetUtcNow());
         OnPropertyChanged(nameof(CanRefreshNow));
+        OnCompanionStatusChanged();
+    }
+
+    /// <summary>The status of a companion source, evaluated like the pill.</summary>
+    protected AreaStatus CompanionStatus(string sourceId) =>
+        AreaStatus.Evaluate([sourceId], _context.Hub.Statuses, Settings, Time.GetUtcNow());
+
+    /// <summary>Called when a companion source reports, and whenever the pill is recomputed.</summary>
+    protected virtual void OnCompanionStatusChanged()
+    {
     }
 
     /// <summary>Re-reads the query and updates the status. Overlapping calls are merged into one more read.</summary>
@@ -195,6 +222,17 @@ public abstract partial class AreaViewModel : ObservableObject, IDisposable
 
     private void OnStatusChanged(object? sender, StatusUpdate update)
     {
+        if (_companionIds.Contains(update.Status.SourceId))
+        {
+            OnCompanionStatusChanged();
+            if (update.CompletedSuccessfully)
+            {
+                _ = RefreshAsync();
+            }
+
+            return;
+        }
+
         if (!_sourceIds.Contains(update.Status.SourceId))
         {
             return;
@@ -226,8 +264,8 @@ public abstract class AreaViewModel<TOverview> : AreaViewModel
     private TOverview? _last;
 
     /// <summary>Creates the area.</summary>
-    protected AreaViewModel(AppPage page, string title, IReadOnlyList<string> sourceIds, AreaContext context)
-        : base(page, title, sourceIds, context)
+    protected AreaViewModel(AppPage page, string title, IReadOnlyList<string> sourceIds, AreaContext context, IReadOnlyList<string>? companionIds = null)
+        : base(page, title, sourceIds, context, companionIds)
     {
     }
 

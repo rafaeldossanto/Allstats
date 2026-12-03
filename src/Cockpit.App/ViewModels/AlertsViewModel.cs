@@ -7,21 +7,56 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace Cockpit.App.ViewModels;
 
-/// <summary>One alert in the list of the overview.</summary>
-/// <param name="Alert">The alert from the rules.</param>
-/// <param name="Page">The tab of the area it is about.</param>
-/// <param name="AreaName">The name of that area.</param>
-/// <param name="Tone">The color of the dot: warning or bad.</param>
-public sealed record AlertItem(AppAlert Alert, AppPage Page, string AreaName, Tone Tone)
+/// <summary>One alert in the list of the overview. The explanation starts hidden and opens with a click.</summary>
+public sealed partial class AlertItem : ObservableObject
 {
+    /// <summary>Creates the item.</summary>
+    /// <param name="alert">The alert from the rules.</param>
+    /// <param name="page">The tab of the area it is about.</param>
+    /// <param name="areaName">The name of that area.</param>
+    /// <param name="tone">The color of the dot: warning or bad.</param>
+    public AlertItem(AppAlert alert, AppPage page, string areaName, Tone tone)
+    {
+        Alert = alert;
+        Page = page;
+        AreaName = areaName;
+        Tone = tone;
+    }
+
+    /// <summary>The alert from the rules.</summary>
+    public AppAlert Alert { get; }
+
+    /// <summary>The tab of the area it is about.</summary>
+    public AppPage Page { get; }
+
+    /// <summary>The name of that area.</summary>
+    public string AreaName { get; }
+
+    /// <summary>The color of the dot.</summary>
+    public Tone Tone { get; }
+
     /// <summary>The headline.</summary>
     public string Title => Alert.Title;
 
     /// <summary>The second line.</summary>
     public string Detail => Alert.Detail;
 
+    /// <summary>Why the alert is on and what it is about (shown only while <see cref="IsExpanded"/>).</summary>
+    public string Explanation => Alert.Explanation;
+
+    /// <summary>Whether there is an explanation to open.</summary>
+    public bool HasExplanation => Alert.Explanation.Length > 0;
+
     /// <summary>The label of the button that opens the area.</summary>
     public string OpenText => "Abrir " + AreaName;
+
+    /// <summary>Whether the explanation is open.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ToggleText))]
+    private bool _isExpanded;
+
+    /// <summary>The label of the link that opens or closes the explanation.</summary>
+    public string ToggleText => IsExpanded ? "Ocultar detalhes" : "Ver detalhes";
 }
 
 /// <summary>
@@ -44,6 +79,7 @@ public sealed partial class AlertsViewModel : ObservableObject, IDisposable
     private readonly IAlertSink _sink;
     private readonly NavigationState _navigation;
     private readonly AlertTracker _tracker = new();
+    private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
     private bool _lastDemo;
     private bool _bound;
 
@@ -120,7 +156,14 @@ public sealed partial class AlertsViewModel : ObservableObject, IDisposable
         IReadOnlyList<AppAlert> alerts = AlertEvaluator.Evaluate(input, settings, _time);
         IReadOnlyList<AppAlert> added = _tracker.Update(alerts);
 
-        Items = alerts.Select(ToItem).ToList();
+        // The list is rebuilt on every read: an explanation the user opened stays open while its alert lasts.
+        _expanded.IntersectWith(alerts.Select(a => a.Key));
+        Items = alerts.Select(a =>
+        {
+            AlertItem item = ToItem(a);
+            item.IsExpanded = _expanded.Contains(a.Key);
+            return item;
+        }).ToList();
         _sink.SetAlertCount(alerts.Count);
 
         // The tracker always advances, so switching notifications on later does not dump the alerts that were already there.
@@ -151,6 +194,21 @@ public sealed partial class AlertsViewModel : ObservableObject, IDisposable
 
         _hub.StatusChanged -= OnStatusChanged;
         _hub.SettingsChanged -= OnSettingsChanged;
+    }
+
+    /// <summary>Opens or closes the explanation of an alert.</summary>
+    [RelayCommand]
+    private void ToggleDetails(AlertItem item)
+    {
+        item.IsExpanded = !item.IsExpanded;
+        if (item.IsExpanded)
+        {
+            _expanded.Add(item.Alert.Key);
+        }
+        else
+        {
+            _expanded.Remove(item.Alert.Key);
+        }
     }
 
     /// <summary>Opens the tab of the area an alert is about.</summary>

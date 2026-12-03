@@ -21,6 +21,7 @@ public class DemoSeederTests(MongoFixture mongo)
             CollectionNames.FinanceAccounts, CollectionNames.FinanceTransactions, CollectionNames.FinanceBills,
             CollectionNames.FinanceInvestments, CollectionNames.FinanceDaily, CollectionNames.AiDaily, CollectionNames.AiStatus,
             CollectionNames.SitesDaily, CollectionNames.SitesChecks, CollectionNames.HealthDaily, CollectionNames.SyncRuns,
+            CollectionNames.StravaActivities, CollectionNames.StravaAthlete,
         })
         {
             counts[name] = await host.Database.Database.GetCollection<BsonDocument>(name)
@@ -123,12 +124,27 @@ public class DemoSeederTests(MongoFixture mongo)
         HealthOverview health = await host.HealthQuery.GetAsync(Ct);
         Assert.NotNull(health.LastSuccessAt);
         Assert.NotNull(health.LastNightSleep);
+        Assert.True(health.LastNightSleep.HasStages);
+        Assert.True(health.LastNightSleep.Start < health.LastNightSleep.End);
+        Assert.Equal(health.LastNightSleep.Minutes, health.LastNightSleep.DeepMinutes + health.LastNightSleep.LightMinutes + health.LastNightSleep.RemMinutes);
+        Assert.Equal(7, health.SleepWeek.Count);
+        Assert.All(health.SleepWeek, n => Assert.NotNull(n.Value));
         Assert.All(health.Metrics, m =>
         {
             Assert.NotNull(m.Value);
             Assert.NotNull(m.Average7Days);
             Assert.NotNull(m.Average30Days);
         });
+
+        TrainingOverview training = Assert.IsType<TrainingOverview>(health.Training);
+        Assert.NotNull(training.LastSuccessAt);
+        Assert.Equal(TrainingRules.RecentShown, training.Recent.Count);
+        Assert.Equal(TrainingRules.WeeksShown, training.Weeks.Count);
+        Assert.All(training.Weeks.SkipLast(1), w => Assert.True(w.Count > 0));
+        Assert.Contains(training.YearTotals, t => t.Group == "run");
+        Assert.Contains(training.Records, r => r.Name == "5k");
+        Assert.Contains(training.Gear, g => g.Retired);
+        Assert.All(training.Recent, a => Assert.False(string.IsNullOrEmpty(a.Name)));
     }
 
     [Fact]

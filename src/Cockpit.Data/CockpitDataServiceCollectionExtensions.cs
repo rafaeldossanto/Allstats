@@ -34,6 +34,12 @@ public static class CockpitDataServiceCollectionExtensions
         services.TryAddSingleton<ISitesDailyRepository, SitesDailyRepository>();
         services.TryAddSingleton<ISitesCheckRepository, SitesCheckRepository>();
         services.TryAddSingleton<IHealthDailyRepository, HealthDailyRepository>();
+        services.TryAddSingleton<IHealthRollupRepository, HealthRollupRepository>();
+        services.TryAddSingleton<IHealthIntradayRepository, HealthIntradayRepository>();
+        services.TryAddSingleton<IHealthPointRepository, HealthPointRepository>();
+        services.TryAddSingleton<IStravaActivityRepository, StravaActivityRepository>();
+        services.TryAddSingleton<IStravaStreamsRepository, StravaStreamsRepository>();
+        services.TryAddSingleton<IStravaAthleteRepository, StravaAthleteRepository>();
         services.TryAddSingleton<SyncRunRepository>();
         services.TryAddSingleton<ISyncRunStore>(sp => sp.GetRequiredService<SyncRunRepository>());
         services.TryAddSingleton<MetaRepository>();
@@ -43,6 +49,7 @@ public static class CockpitDataServiceCollectionExtensions
         services.TryAddSingleton<IAiOverviewQuery, AiOverviewQuery>();
         services.TryAddSingleton<ISitesOverviewQuery, SitesOverviewQuery>();
         services.TryAddSingleton<IHealthOverviewQuery, HealthOverviewQuery>();
+        services.TryAddSingleton<IActivityQuery, ActivityQuery>();
 
         services.TryAddSingleton<DemoDataSeeder>();
         return services;

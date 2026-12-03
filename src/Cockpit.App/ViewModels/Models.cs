@@ -4,7 +4,7 @@ namespace Cockpit.App.ViewModels;
 public static class Palette
 {
     /// <summary>The series colors.</summary>
-    public static IReadOnlyList<string> Series { get; } = ["#3D5AFE", "#D4F34A", "#F472B6", "#22D3EE", "#FB923C", "#A78BFA", "#94A3B8"];
+    public static IReadOnlyList<string> Series { get; } = ["#3D5AFE", "#8C9EFF", "#F472B6", "#22D3EE", "#FB923C", "#A78BFA", "#94A3B8"];
 
     /// <summary>The color of the series at <paramref name="index"/>, cycling.</summary>
     public static string At(int index) => Series[index % Series.Count];

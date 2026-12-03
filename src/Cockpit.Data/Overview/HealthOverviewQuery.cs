@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Cockpit.Core.Collection;
 using Cockpit.Core.Overview;
 using Cockpit.Data.Documents;
@@ -28,13 +29,18 @@ public sealed class HealthOverviewQuery : IHealthOverviewQuery
     ];
 
     private readonly IHealthDailyRepository _daily;
+    private readonly IStravaActivityRepository _activities;
+    private readonly IStravaAthleteRepository _athlete;
     private readonly ISyncRunStore _runs;
     private readonly TimeProvider _time;
 
     /// <summary>Creates the query.</summary>
-    public HealthOverviewQuery(IHealthDailyRepository daily, ISyncRunStore runs, TimeProvider time)
+    public HealthOverviewQuery(
+        IHealthDailyRepository daily, IStravaActivityRepository activities, IStravaAthleteRepository athlete, ISyncRunStore runs, TimeProvider time)
     {
         _daily = daily;
+        _activities = activities;
+        _athlete = athlete;
         _runs = runs;
         _time = time;
     }
@@ -71,9 +77,103 @@ public sealed class HealthOverviewQuery : IHealthOverviewQuery
 
         string sleepFrom = DayKey.AddDays(today, -(SleepLookbackDays - 1));
         HealthDailyDocument? night = documents.LastOrDefault(d => d.SleepMinutes.HasValue && string.CompareOrdinal(d.Day, sleepFrom) >= 0);
-        SleepSummary? sleep = night is null ? null : new SleepSummary(night.Day, night.SleepMinutes!.Value);
+        SleepSummary? sleep = night is null ? null : new SleepSummary(night.Day, night.SleepMinutes!.Value)
+        {
+            Start = night.SleepStart,
+            End = night.SleepEnd,
+            InBedMinutes = night.SleepInBedMinutes,
+            DeepMinutes = night.SleepDeepMinutes,
+            LightMinutes = night.SleepLightMinutes,
+            RemMinutes = night.SleepRemMinutes,
+            AwakeMinutes = night.SleepAwakeMinutes,
+            MinutesToFallAsleep = night.SleepToFallAsleepMinutes,
+        };
+        IReadOnlyList<DailyPoint<int?>> week = DayKey.Range(DayKey.AddDays(today, -(SleepRules.WeekNights - 1)), today)
+            .Select(d => new DailyPoint<int?>(d, byDay.TryGetValue(d, out HealthDailyDocument? doc) ? doc.SleepMinutes : null))
+            .ToList();
 
-        return new HealthOverview(lastSuccess, metrics, sleep);
+        TrainingOverview? training = await GetTrainingAsync(today, cancellationToken).ConfigureAwait(false);
+        return new HealthOverview(lastSuccess, metrics, sleep) { SleepWeek = week, Training = training };
+    }
+
+    /// <summary>The workouts block, or <c>null</c> when Strava never gave anything.</summary>
+    private async Task<TrainingOverview?> GetTrainingAsync(string today, CancellationToken cancellationToken)
+    {
+        int count = await _activities.CountAsync(cancellationToken).ConfigureAwait(false);
+        StravaAthleteData? athlete = await _athlete.GetAsync(cancellationToken).ConfigureAwait(false);
+        if (count == 0 && athlete is null)
+        {
+            return null;
+        }
+
+        DateTimeOffset? lastSuccess = await _runs.GetLastSuccessAsync(SourceIds.Strava, cancellationToken).ConfigureAwait(false);
+        string yearStart = today[..4] + "-01-01";
+        string weeksStart = DayKey.AddDays(TrainingRules.WeekStart(today), -7 * (TrainingRules.WeeksShown - 1));
+        string from = string.CompareOrdinal(yearStart, weeksStart) < 0 ? yearStart : weeksStart;
+
+        IReadOnlyList<TrainingActivity> recentRange = await _activities.GetFromDayAsync(from, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<TrainingActivity> recent = recentRange.Count >= TrainingRules.RecentShown
+            ? recentRange.Take(TrainingRules.RecentShown).ToList()
+            : await _activities.GetLatestAsync(TrainingRules.RecentShown, cancellationToken).ConfigureAwait(false);
+
+        List<TrainingTotal> year = recentRange
+            .Where(a => string.CompareOrdinal(a.Day, yearStart) >= 0)
+            .GroupBy(a => TrainingRules.Group(a.SportType), StringComparer.Ordinal)
+            .Select(g => new TrainingTotal(
+                g.Key,
+                g.Count(),
+                g.Sum(a => a.DistanceMeters ?? 0),
+                g.Sum(a => a.MovingSeconds ?? 0),
+                g.Sum(a => a.ElevationGainMeters ?? 0)))
+            .OrderByDescending(t => t.MovingSeconds)
+            .ToList();
+
+        IReadOnlyList<TrainingRecord> records = TrainingRules.Records(await _activities.GetRunBestEffortsAsync(cancellationToken).ConfigureAwait(false));
+
+        return new TrainingOverview(
+            lastSuccess,
+            recent,
+            TrainingRules.Weeks(recentRange, today),
+            year,
+            records,
+            athlete is null ? [] : ReadGear(athlete.AthleteJson))
+        {
+            ActivityCount = count,
+        };
+    }
+
+    /// <summary>The shoes and bikes of the athlete's profile, active ones first, then by distance.</summary>
+    internal static IReadOnlyList<TrainingGear> ReadGear(string athleteJson)
+    {
+        var gear = new List<TrainingGear>();
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(athleteJson);
+            foreach ((string property, bool isShoe) in new[] { ("shoes", true), ("bikes", false) })
+            {
+                if (!document.RootElement.TryGetProperty(property, out JsonElement list) || list.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
+
+                foreach (JsonElement item in list.EnumerateArray())
+                {
+                    string? name = item.TryGetProperty("name", out JsonElement n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
+                    double distance = item.TryGetProperty("distance", out JsonElement d) && d.ValueKind == JsonValueKind.Number ? d.GetDouble() : 0;
+                    bool retired = item.TryGetProperty("retired", out JsonElement r) && r.ValueKind == JsonValueKind.True;
+                    if (!string.IsNullOrWhiteSpace(name))
+                    {
+                        gear.Add(new TrainingGear(name, distance, isShoe, retired));
+                    }
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+
+        return gear.OrderBy(g => g.Retired).ThenByDescending(g => g.DistanceMeters).ToList();
     }
 
     private static double? Average((string Day, double Value)[] values, string fromDay, string toDay)

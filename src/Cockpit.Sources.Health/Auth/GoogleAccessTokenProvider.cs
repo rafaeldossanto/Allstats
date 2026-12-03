@@ -29,11 +29,11 @@ internal sealed class GoogleAccessTokenProvider : IDisposable
     /// <summary>Whether a refresh token is stored (a login was made and not revoked here).</summary>
     public bool HasRefreshToken => _secrets.IsConfigured(SecretKey.GoogleRefreshToken);
 
-    /// <summary>Throws <see cref="GoogleAuthFailure.NotConfigured"/> when there is no client id.</summary>
+    /// <summary>Throws <see cref="OAuthFailure.NotConfigured"/> when there is no client id.</summary>
     public (string ClientId, string? ClientSecret) ReadClient()
     {
         SecretValue clientId = _secrets.Get(SecretKey.GoogleClientId)
-            ?? throw new GoogleAuthException(GoogleAuthFailure.NotConfigured, "O Client ID do Google não está configurado.");
+            ?? throw new OAuthException(OAuthFailure.NotConfigured, "O Client ID do Google não está configurado.");
         return (clientId.Reveal(), _secrets.Get(SecretKey.GoogleClientSecret)?.Reveal());
     }
 
@@ -50,7 +50,7 @@ internal sealed class GoogleAccessTokenProvider : IDisposable
 
             (string clientId, string? clientSecret) = ReadClient();
             SecretValue refreshToken = _secrets.Get(SecretKey.GoogleRefreshToken)
-                ?? throw new GoogleAuthException(GoogleAuthFailure.NeedsSignIn, GoogleOAuthClient.SignInAgainMessage);
+                ?? throw new OAuthException(OAuthFailure.NeedsSignIn, GoogleOAuthClient.SignInAgainMessage);
 
             try
             {
@@ -59,7 +59,7 @@ internal sealed class GoogleAccessTokenProvider : IDisposable
                 _expiresAt = _time.GetUtcNow() + token.ExpiresIn;
                 return _accessToken;
             }
-            catch (GoogleAuthException ex) when (ex.Failure == GoogleAuthFailure.NeedsSignIn)
+            catch (OAuthException ex) when (ex.Failure == OAuthFailure.NeedsSignIn)
             {
                 // Revoked or expired for good: forget it, so the state is "sign in again" and nothing retries it.
                 Forget();

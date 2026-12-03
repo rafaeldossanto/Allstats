@@ -5,7 +5,7 @@ Painel para Windows, open source, que junta numa tela só o que você acompanha 
 - **Finanças**: saldo, patrimônio e gastos do mês, via Pluggy (Open Finance).
 - **Uso de IA**: tokens e limites por assistente de IA, com o código do [MiniInfos](https://github.com/rafaeldossanto/MiniInfos).
 - **Sites**: visitas, disponibilidade e validade do certificado, via Cloudflare.
-- **Saúde**: passos, sono, frequência cardíaca e outras métricas, via Google Health API.
+- **Saúde**: passos, sono, frequência cardíaca e outras métricas, via Google Health API, e treinos (pace, subida, recordes, equipamentos), via Strava.
 
 Nada é fixo para uma pessoa: contas, domínios e fontes são configuração, e haverá um modo demonstração com dados sintéticos.
 

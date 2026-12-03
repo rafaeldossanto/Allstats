@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Cockpit.Core.Collection;
 using Cockpit.Core.Config;
 using Cockpit.Data.Documents;
@@ -42,6 +43,15 @@ public sealed record DemoDataSet
 
     /// <summary>Collector runs, so every card shows a last-update time.</summary>
     public IReadOnlyList<SyncRun> SyncRuns { get; init; } = [];
+
+    /// <summary>Strava activities of the last <see cref="DemoDataGenerator.TrainingDays"/> days, as the list endpoint gives them.</summary>
+    public IReadOnlyList<StravaActivityData> StravaActivities { get; init; } = [];
+
+    /// <summary>The detail of each activity.</summary>
+    public IReadOnlyList<StravaActivityDetailData> StravaDetails { get; init; } = [];
+
+    /// <summary>The Strava athlete (invented name and gear).</summary>
+    public StravaAthleteData? StravaAthlete { get; init; }
 }
 
 /// <summary>
@@ -52,6 +62,9 @@ public static class DemoDataGenerator
 {
     /// <summary>How many days of history are generated.</summary>
     public const int Days = 90;
+
+    /// <summary>How many days of Strava activities are generated (a year, for the year totals and the records).</summary>
+    public const int TrainingDays = 365;
 
     private const string Seed = "cockpit-demo-v1";
     private const string CheckingId = "demo-account-checking";
@@ -102,13 +115,17 @@ public static class DemoDataGenerator
         };
 
         List<AiDailyDocument> aiDaily = AiDaily(days);
+        (List<StravaActivityData> activities, List<StravaActivityDetailData> details) = Training(DayKey.Range(DayKey.AddDays(today, -(TrainingDays - 1)), today), time);
         return finance with
         {
+            StravaActivities = activities,
+            StravaDetails = details,
+            StravaAthlete = Athlete(activities, now),
             AiDaily = aiDaily,
             AiStatus = AiStatus(aiDaily, today, now),
             SitesDaily = SitesDaily(days),
             SiteChecks = SiteChecks(now, today, time),
-            HealthDaily = Health(days),
+            HealthDaily = Health(days, time),
             SyncRuns = SourceIds.All.SelectMany(source => Enumerable.Range(0, 5).Select(i =>
             {
                 DateTimeOffset started = now.AddMinutes(-(i * 7 + 2));
@@ -449,13 +466,139 @@ public static class DemoDataGenerator
         return result;
     }
 
-    private static List<HealthDailyDocument> Health(IReadOnlyList<string> days)
+    private static (List<StravaActivityData> Activities, List<StravaActivityDetailData> Details) Training(IReadOnlyList<string> days, TimeProvider time)
+    {
+        var activities = new List<StravaActivityData>();
+        var details = new List<StravaActivityDetailData>();
+        for (int index = 0; index < days.Count; index++)
+        {
+            string day = days[index];
+            DayOfWeek weekday = DayKey.Parse(day).DayOfWeek;
+            if (Unit($"train-skip|{day}") < 0.15)
+            {
+                continue;
+            }
+
+            (string Sport, string Name, double Km, double PaceFactor)? plan = weekday switch
+            {
+                DayOfWeek.Tuesday => ("Run", "Corrida leve", 6 + (Unit($"km|{day}") * 4), 1.06),
+                DayOfWeek.Wednesday => ("WeightTraining", "Musculação", 0, 1),
+                DayOfWeek.Thursday => ("Run", "Intervalado", 7 + (Unit($"km|{day}") * 3), 0.95),
+                DayOfWeek.Saturday => ("Run", "Longão de sábado", 12 + (Unit($"km|{day}") * 10), 1.03),
+                DayOfWeek.Sunday when index % 2 == 0 => ("Ride", "Pedal de domingo", 30 + (Unit($"km|{day}") * 35), 1),
+                _ => null,
+            };
+            if (plan is not { } p)
+            {
+                continue;
+            }
+
+            long id = 9_000_000_000 + (index * 10);
+            DateTime localStart = DayKey.Parse(day).ToDateTime(new TimeOnly(6, 20)).AddMinutes((int)(Unit($"start|{day}") * 40));
+            DateTimeOffset start = new(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localStart, DateTimeKind.Unspecified), time.LocalTimeZone), TimeSpan.Zero);
+            double meters = Math.Round(p.Km * 1000);
+            double speed = p.Sport switch
+            {
+                "Run" => 1000 / ((300 + (Unit($"pace|{day}") * 40)) * p.PaceFactor),
+                "Ride" => 7 + (Unit($"speed|{day}") * 2.5),
+                _ => 0,
+            };
+            int moving = p.Sport == "WeightTraining" ? 2700 + (int)(Unit($"gym|{day}") * 1200) : (int)Math.Round(meters / speed);
+            double heart = p.Sport == "WeightTraining" ? 112 + (Unit($"hr|{day}") * 15) : 138 + (Unit($"hr|{day}") * 22);
+            double elevation = p.Sport switch
+            {
+                "Run" => Math.Round(p.Km * (4 + (Unit($"elev|{day}") * 8))),
+                "Ride" => Math.Round(p.Km * (6 + (Unit($"elev|{day}") * 10))),
+                _ => 0,
+            };
+            double effort = Math.Round(moving / 60.0 * (heart - 100) / 40 * 1.1);
+            var efforts = new List<StravaBestEffortDocument>();
+            if (p.Sport == "Run")
+            {
+                foreach ((string name, double distance, double factor) in new[] { ("1k", 1000.0, 0.92), ("1 mile", 1609.34, 0.94), ("5k", 5000.0, 0.97), ("10k", 10000.0, 0.99), ("Half-Marathon", 21097.5, 1.01) })
+                {
+                    if (meters >= distance)
+                    {
+                        efforts.Add(new StravaBestEffortDocument { Name = name, DistanceMeters = distance, ElapsedSeconds = (int)Math.Round(distance / speed * factor) });
+                    }
+                }
+            }
+
+            var summary = new
+            {
+                id,
+                name = p.Name,
+                sport_type = p.Sport,
+                start_date = start.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
+                distance = meters,
+                moving_time = moving,
+                elapsed_time = moving + 120,
+                total_elevation_gain = elevation,
+                average_speed = Math.Round(speed, 3),
+                average_heartrate = Math.Round(heart, 1),
+                suffer_score = effort,
+            };
+            activities.Add(new StravaActivityData(id, day, start, p.Sport, p.Name, JsonSerializer.Serialize(summary))
+            {
+                DistanceMeters = meters > 0 ? meters : null,
+                MovingSeconds = moving,
+                ElapsedSeconds = moving + 120,
+                ElevationGainMeters = elevation,
+                AverageSpeed = speed > 0 ? Math.Round(speed, 3) : null,
+                MaxSpeed = speed > 0 ? Math.Round(speed * 1.35, 3) : null,
+                AverageHeartRate = Math.Round(heart, 1),
+                MaxHeartRate = Math.Round(heart + 18 + (Unit($"hrmax|{day}") * 10), 1),
+                AverageCadence = p.Sport == "Run" ? 82 + Math.Round(Unit($"cad|{day}") * 6) : null,
+                AverageWatts = p.Sport == "Ride" ? 150 + Math.Round(Unit($"watts|{day}") * 60) : null,
+                RelativeEffort = effort,
+                GearId = p.Sport switch { "Run" => "demo-shoe-a", "Ride" => "demo-bike", _ => null },
+                PrCount = Unit($"pr|{day}") < 0.08 ? 1 : 0,
+                AchievementCount = (int)(Unit($"ach|{day}") * 4),
+                KudosCount = (int)(Unit($"kudos|{day}") * 12),
+            });
+            double calories = Math.Round(moving / 60.0 * (p.Sport == "WeightTraining" ? 6 : 11));
+            details.Add(new StravaActivityDetailData(
+                id,
+                JsonSerializer.Serialize(new { id, calories, device_name = "Relógio Exemplo", best_efforts = efforts.Select(e => new { name = e.Name, distance = e.DistanceMeters, elapsed_time = e.ElapsedSeconds }) }),
+                calories,
+                efforts));
+        }
+
+        return (activities, details);
+    }
+
+    private static StravaAthleteData Athlete(IReadOnlyList<StravaActivityData> activities, DateTimeOffset now)
+    {
+        double run = activities.Where(a => a.SportType == "Run").Sum(a => a.DistanceMeters ?? 0);
+        double ride = activities.Where(a => a.SportType == "Ride").Sum(a => a.DistanceMeters ?? 0);
+        var athlete = new
+        {
+            id = 1,
+            firstname = "Ana",
+            lastname = "Exemplo",
+            shoes = new object[]
+            {
+                new { id = "demo-shoe-a", name = "Tênis Exemplo A", distance = Math.Round(run * 0.55), retired = false },
+                new { id = "demo-shoe-b", name = "Tênis Exemplo B", distance = Math.Round(run * 0.45 + 310_000), retired = true },
+            },
+            bikes = new object[] { new { id = "demo-bike", name = "Bicicleta Exemplo", distance = Math.Round(ride + 1_200_000), retired = false } },
+        };
+        return new StravaAthleteData(now, JsonSerializer.Serialize(athlete), null, null);
+    }
+
+    private static List<HealthDailyDocument> Health(IReadOnlyList<string> days, TimeProvider time)
     {
         var result = new List<HealthDailyDocument>();
         foreach (string day in days)
         {
             double active = DayKey.Parse(day).DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? 1.15 : 1.0;
             int steps = (int)((4000 + (Unit($"steps|{day}") * 9000)) * active);
+            int asleep = 330 + (int)(Unit($"sleep|{day}") * 170);
+            int awake = 12 + (int)(Unit($"awake|{day}") * 35);
+            int deep = (int)(asleep * (0.13 + (Unit($"deep|{day}") * 0.09)));
+            int rem = (int)(asleep * (0.18 + (Unit($"rem|{day}") * 0.07)));
+            DateTime wakeLocal = DayKey.Parse(day).ToDateTime(new TimeOnly(6, 10)).AddMinutes((int)(Unit($"wake|{day}") * 80));
+            DateTimeOffset wake = new(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(wakeLocal, DateTimeKind.Unspecified), time.LocalTimeZone), TimeSpan.Zero);
             result.Add(new HealthDailyDocument
             {
                 Day = day,
@@ -464,7 +607,15 @@ public static class DemoDataGenerator
                 RestingHeartRate = 56 + (int)(Unit($"rhr|{day}") * 5),
                 HeartRateVariabilityMs = Math.Round(38 + (Unit($"hrv|{day}") * 24), 1),
                 Spo2Percent = Unit($"spo2gap|{day}") < 0.2 ? null : Math.Round(94 + (Unit($"spo2|{day}") * 4), 1),
-                SleepMinutes = 330 + (int)(Unit($"sleep|{day}") * 170),
+                SleepMinutes = asleep,
+                SleepEnd = wake,
+                SleepStart = wake.AddMinutes(-(asleep + awake)),
+                SleepInBedMinutes = asleep + awake,
+                SleepDeepMinutes = deep,
+                SleepRemMinutes = rem,
+                SleepLightMinutes = asleep - deep - rem,
+                SleepAwakeMinutes = awake,
+                SleepToFallAsleepMinutes = 4 + (int)(Unit($"fall|{day}") * 22),
                 WeightKg = Unit($"weightday|{day}") < 0.33 ? Math.Round(77 + (Unit($"weight|{day}") * 1.5), 1) : null,
                 DistanceKm = Math.Round(steps * 0.00075, 2),
             });
