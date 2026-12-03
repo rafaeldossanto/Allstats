@@ -25,6 +25,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Cockpit.Core\Cockpit.Core.csproj" />
     <ProjectReference Include="..\Cockpit.Data\Cockpit.Data.csproj" />
+    <ProjectReference Include="..\Cockpit.Sources.Finance\Cockpit.Sources.Finance.csproj" />
   </ItemGroup>
 
   <ItemGroup>
