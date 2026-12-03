@@ -108,31 +108,29 @@ public sealed class SiteStateBrushConverter : IValueConverter
 
 /// <summary>
 /// The colour of a square of the activity calendar (<see cref="ActivityCell"/> or <see cref="ActivityLegendCell"/>):
-/// an empty square for level 0, then blue (tokens) or sky blue (spending) getting stronger up to the last level.
+/// an empty square for level 0, then the app's blue getting stronger up to the last level.
 /// </summary>
 public sealed class ActivityBrushConverter : IValueConverter
 {
     private static readonly byte[] Alphas = [0x48, 0x80, 0xB8, 0xFF];
     private static readonly Brush Empty = Freeze(new SolidColorBrush(Color.FromRgb(0x26, 0x26, 0x2B)));
     private static readonly Brush[] Blue = Scale(Color.FromRgb(0x3D, 0x5A, 0xFE));
-    private static readonly Brush[] Sky = Scale(Color.FromRgb(0x38, 0xBD, 0xF8));
 
     /// <inheritdoc />
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        (int level, ActivityMetric metric) = value switch
+        int level = value switch
         {
-            ActivityCell cell => (cell.Level, cell.Metric),
-            ActivityLegendCell legend => (legend.Level, legend.Metric),
-            _ => (0, ActivityMetric.Tokens),
+            ActivityCell cell => cell.Level,
+            ActivityLegendCell legend => legend.Level,
+            _ => 0,
         };
         if (level <= 0)
         {
             return Empty;
         }
 
-        Brush[] scale = metric == ActivityMetric.Spending ? Sky : Blue;
-        return scale[Math.Min(level, scale.Length) - 1];
+        return Blue[Math.Min(level, Blue.Length) - 1];
     }
 
     /// <inheritdoc />

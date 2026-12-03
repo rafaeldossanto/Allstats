@@ -94,7 +94,7 @@ dotnet test -c Release
 
 ## Activity calendar
 
-- The overview has a GitHub-style calendar: one rounded square per day of the last 53 weeks, coloured by AI tokens (blue) or money spent (sky blue), picked by two icons. Contract and pure rules (range, quartile intensity) in `Cockpit.Core/Overview/Activity.cs`; `ActivityQuery` (Data) sums `ai_daily` and the transactions that count as spending (`SpendingRules`), reading dates and amounts only, never descriptions.
+- The overview has a GitHub-style calendar: one rounded square per day of the last 53 weeks, coloured in the app blue by AI tokens or by money spent, picked by two icons. Contract and pure rules (range, quartile intensity) in `Cockpit.Core/Overview/Activity.cs`; `ActivityQuery` (Data) sums `ai_daily` and the transactions that count as spending (`SpendingRules`), reading dates and amounts only, never descriptions.
 - `ActivityViewModel` reloads after every read of the AI and finance areas. While values are hidden, the spending calendar is replaced by a notice and its tooltips are masked.
 
 ## Installer and updates (T12)
