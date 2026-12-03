@@ -81,18 +81,27 @@ Legenda: **S** = sessão de execução (Sonnet, esforço alto, em worktree), **D
 
 ### Onda 1 — base (S, em sequência: tocam os mesmos arquivos)
 
-**T01 — Esqueleto.** Solução .NET 10 com os 3 projetos e os testes. Submódulo do MiniInfos em `external/`. `compose.yaml` com Mongo 8 (`127.0.0.1:27017`, usuário e senha vindos do `.env`, volume nomeado). `.gitignore`, `.env.example`, `.gitleaks.toml`, hook de pre-commit, CI (build, testes, gitleaks), README, AGENTS.md com as regras da seção 4, licença igual à do MiniInfos.
+**T01 — Esqueleto.** ✅ PR #1, integrada na `dev` em 2026-12-02. Solução .NET 10 com os 3 projetos e os testes. Submódulo do MiniInfos em `external/`. `compose.yaml` com Mongo 8 (`127.0.0.1:27017`, usuário e senha vindos do `.env`, volume nomeado). `.gitignore`, `.env.example`, `.gitleaks.toml`, hook de pre-commit, CI (build, testes, gitleaks), README, AGENTS.md com as regras da seção 4, licença igual à do MiniInfos.
 *Pronto quando:* `dotnet build` e `dotnet test` passam; `docker compose up -d` sobe o Mongo só em loopback; o CI passa; o gitleaks não acha nada.
 
-**T02 — Config, cofre e dados.** O módulo de config, com leitura de ambiente e do Gerenciador de Credenciais. Chave de dados com DPAPI e criptografia de campo. `Cockpit.Data` com repositórios, índices (inclusive o TTL) e `sync_runs`. `IClock`. A interface `ICollector` e o agendador (intervalo por fonte, "atualizar agora", nunca duas coletas da mesma fonte ao mesmo tempo, backoff em erro). O modo demonstração, com gerador de dados sintéticos para as 4 áreas.
-*Pronto quando:* os testes cobrem cofre (com fake), criptografia (ida e volta, chave errada falha), agendador e repositórios (Mongo de teste via Testcontainers).
+**T02 — Config, cofre, dados, modelo e consultas.** A base que todas as outras tarefas usam:
+- módulo de config, com leitura de ambiente e do Gerenciador de Credenciais, e o catálogo de segredos;
+- chave de dados no cofre e criptografia de campo AES-GCM;
+- `TimeProvider` no lugar de relógio próprio;
+- a interface `ICollector` e o agendador: intervalo por fonte, "atualizar agora", nunca duas coletas da mesma fonte ao mesmo tempo, backoff em erro e registro em `sync_runs`;
+- `Cockpit.Data` com **todos os documentos da seção 3**, repositórios e índices (inclusive o TTL);
+- as **consultas de leitura de cada área** (`FinanceOverview`, `AiOverview`, `SitesOverview`, `HealthOverview`), que as telas usam;
+- o modo demonstração: um banco separado preenchido com dados sintéticos das 4 áreas.
 
-**T03 — Casca do app.** Janela principal com tema escuro (azul e limão, como o Wallet), cartões por área e uma aba por área. Estados de cada cartão: carregando, não configurado, erro, "atualizado há X min". Bandeja, abrir com o Windows, tela de Configurações (liga e desliga fontes; campos de segredo gravam no cofre e nunca mostram o valor). Se o Mongo não responder, a tela avisa e oferece subir o container.
+Com isso, as telas (T03) e os coletores (T04, T05, T08, T10) trabalham em paralelo sobre o mesmo contrato.
+*Pronto quando:* os testes cobrem o cofre (com fake), a criptografia (ida e volta; chave ou campo errado falha), o agendador, os repositórios e as consultas (Mongo de teste via Testcontainers).
+
+**T03 — Casca do app.** Janela principal com tema escuro (azul e limão, como o Wallet), cartões por área e uma aba por área. **As telas leem só as consultas da T02.** Por isso funcionam no modo demonstração e passam a mostrar dados reais assim que cada coletor grava no banco, sem mudar a tela. Estados de cada cartão: carregando, não configurado, erro, "atualizado há X min". Bandeja, abrir com o Windows, tela de Configurações (liga e desliga fontes; campos de segredo gravam no cofre e nunca mostram o valor). Se o Mongo não responder, a tela avisa e oferece subir o container.
 *Pronto quando:* o app abre no modo demonstração com as 4 áreas preenchidas.
 
 ### Onda 2 — fontes (S, até 3 em paralelo; cada uma na sua pasta)
 
-**T04 — Uso de IA.** Compilar os provedores do MiniInfos pelo submódulo, com a mesma lista de fontes do `desktop/MiniInfos.Desktop.csproj` (o mínimo que compila). Pasta de dados própria: definir `MINIINFOS_DATA_DIR` para `%LOCALAPPDATA%\Cockpit\ai` antes do primeiro uso. Assim os livros-caixa nunca brigam com os do MiniInfos instalado. Importação única dos livros-caixa do MiniInfos, copiando os arquivos sem nunca escrever na pasta dele. Coletor a cada 1 min gravando `ai_daily`. Cartão: tokens de hoje, 5h, semana e ciclo por IA, % dos limites, assinaturas e custo por milhão (via `SubscriptionDashboard`).
+**T04 — Uso de IA.** Compilar os provedores do MiniInfos pelo submódulo, com a mesma lista de fontes do `desktop/MiniInfos.Desktop.csproj` (o mínimo que compila). Pasta de dados própria: definir `MINIINFOS_DATA_DIR` para `%LOCALAPPDATA%\Cockpit\ai` antes do primeiro uso. Assim os livros-caixa nunca brigam com os do MiniInfos instalado. Importação única dos livros-caixa do MiniInfos, copiando os arquivos sem nunca escrever na pasta dele. Coletor a cada 1 min gravando `ai_daily` no formato da T02: tokens de hoje, 5h, semana e ciclo por IA, % dos limites, assinaturas e custo por milhão (via `SubscriptionDashboard`). Sem tela: o cartão da T03 já lê esse formato.
 *Pronto quando:* os testes rodam com `MINIINFOS_DATA_DIR` temporário e registros fictícios.
 
 **T05 — Finanças: leitura da Pluggy.** Portar de `Wallet/core/.../provider/` (`FinancialDataProvider`, `PluggyClient`, `PluggyDtos`, `PluggyMapper`, `PluggyDate`): `/auth` (apiKey de 2 h em cache), `/items/{id}`, `/accounts`, `/v2/transactions`, `/bills`, `/investments`, com paginação. Item IDs na configuração. Coletor 1 vez por dia (o Meu Pluggy atualiza a cada 24 h) e no "atualizar agora". Upsert por id do provedor e snapshot em `finance_daily`. Dinheiro em `decimal`, nunca `double`.
@@ -120,13 +129,14 @@ Legenda: **S** = sessão de execução (Sonnet, esforço alto, em worktree), **D
 ## 6. Ordem
 
 ```
-T00 (D) ─► T01 ─► T02 ─► T03 ─┬─► T04 ──────────────┐
-                              ├─► T05 ─► T06 ───────┤
-T07 (D) ──────────────────────┼─► T08 ──────────────┼─► T11 ─► T12
-T09 (D) ──────────────────────┴─► T10 ──────────────┘
+T00 (D) ─► T01 ─► T02 ─┬─► T03 (telas) ─────────────┐
+                       ├─► T04 (IA) ────────────────┤
+                       ├─► T05 ─► T06 (finanças) ───┤
+T07 (D) ───────────────┼─► T08 (sites) ─────────────┼─► T11 ─► T12
+T09 (D) ───────────────┴─► T10 (saúde) ─────────────┘
 ```
 
-T07 e T09 podem ser feitas a qualquer momento antes da T08 e da T10. Começar pela IA (T04): os dados já estão no PC e não dependem de conta nenhuma.
+Depois da T02, telas e coletores andam em paralelo (no máximo 3 sessões ao mesmo tempo), porque todos usam o contrato dela. T08 e T10 podem ser codadas e testadas com dados fictícios antes da T07 e da T09; só o teste com a conta real espera por elas.
 
 ## 7. Banco na nuvem (decisão adiada para depois da T12)
 
