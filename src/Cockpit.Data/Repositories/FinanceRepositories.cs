@@ -75,8 +75,25 @@ public interface IFinanceTransactionRepository
     /// <summary>Money-out transactions from <paramref name="fromDay"/> to <paramref name="toDay"/> (both included), still encrypted.</summary>
     Task<IReadOnlyList<FinanceTransactionDocument>> GetOutflowsAsync(string fromDay, string toDay, CancellationToken cancellationToken = default);
 
+    /// <summary>Every transaction of a day range (both included), in both directions, still encrypted.</summary>
+    Task<IReadOnlyList<FinanceTransactionDocument>> GetDocumentsAsync(string fromDay, string toDay, CancellationToken cancellationToken = default);
+
     /// <summary>All transactions of a day range (both included), decrypted.</summary>
     Task<IReadOnlyList<FinanceTransactionData>> GetRangeAsync(string fromDay, string toDay, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Window reconciliation: deletes the transactions of <paramref name="accountId"/> dated from <paramref name="fromDay"/> to
+    /// <paramref name="toDay"/> (both included) whose id is not in <paramref name="keepProviderIds"/>. Pluggy can delete a
+    /// transaction and recreate it with another id, so a window that was read in full is the truth for that window; anything
+    /// outside it, and every other account, is untouched. Returns how many were deleted. Call it only after the whole window
+    /// was read without failure.
+    /// </summary>
+    Task<long> DeleteMissingAsync(
+        string accountId,
+        string fromDay,
+        string toDay,
+        IReadOnlyCollection<string> keepProviderIds,
+        CancellationToken cancellationToken = default);
 
     /// <summary>Decrypts a stored transaction.</summary>
     FinanceTransactionData Decrypt(FinanceTransactionDocument document);
@@ -120,6 +137,38 @@ public sealed class FinanceTransactionRepository : RepositoryBase<FinanceTransac
         return await Collection
             .Find(f.And(f.Eq(x => x.Direction, FinanceTransactionDirection.Out), f.Gte(x => x.Date, fromDay), f.Lte(x => x.Date, toDay)))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<FinanceTransactionDocument>> GetDocumentsAsync(string fromDay, string toDay, CancellationToken cancellationToken = default)
+    {
+        FilterDefinitionBuilder<FinanceTransactionDocument> f = Builders<FinanceTransactionDocument>.Filter;
+        return await Collection
+            .Find(f.And(f.Gte(x => x.Date, fromDay), f.Lte(x => x.Date, toDay)))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<long> DeleteMissingAsync(
+        string accountId,
+        string fromDay,
+        string toDay,
+        IReadOnlyCollection<string> keepProviderIds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(accountId);
+        ArgumentNullException.ThrowIfNull(keepProviderIds);
+        FilterDefinitionBuilder<FinanceTransactionDocument> f = Builders<FinanceTransactionDocument>.Filter;
+        DeleteResult result = await Collection
+            .DeleteManyAsync(
+                f.And(
+                    f.Eq(x => x.AccountId, accountId),
+                    f.Gte(x => x.Date, fromDay),
+                    f.Lte(x => x.Date, toDay),
+                    f.Nin(x => x.ProviderId, keepProviderIds)),
+                cancellationToken)
+            .ConfigureAwait(false);
+        return result.DeletedCount;
     }
 
     /// <inheritdoc />
@@ -167,6 +216,9 @@ public interface IFinanceBillRepository
     /// <summary>Upserts by <c>providerId</c>. Returns the number submitted.</summary>
     Task<int> UpsertAsync(IReadOnlyCollection<FinanceBillDocument> bills, CancellationToken cancellationToken = default);
 
+    /// <summary>Every bill of every card, soonest due date first.</summary>
+    Task<IReadOnlyList<FinanceBillDocument>> GetAllAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Bills not paid with a due date from <paramref name="fromDay"/> to <paramref name="toDay"/> (both included), soonest first.</summary>
     Task<IReadOnlyList<FinanceBillDocument>> GetUnpaidDueBetweenAsync(string fromDay, string toDay, CancellationToken cancellationToken = default);
 }
@@ -183,6 +235,10 @@ public sealed class FinanceBillRepository : RepositoryBase<FinanceBillDocument>,
     /// <inheritdoc />
     public Task<int> UpsertAsync(IReadOnlyCollection<FinanceBillDocument> bills, CancellationToken cancellationToken = default) =>
         UpsertManyAsync(bills, d => Builders<FinanceBillDocument>.Filter.Eq(x => x.ProviderId, d.ProviderId), cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<FinanceBillDocument>> GetAllAsync(CancellationToken cancellationToken = default) =>
+        await Collection.Find(FilterDefinition<FinanceBillDocument>.Empty).SortBy(x => x.DueDate).ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<FinanceBillDocument>> GetUnpaidDueBetweenAsync(string fromDay, string toDay, CancellationToken cancellationToken = default)
