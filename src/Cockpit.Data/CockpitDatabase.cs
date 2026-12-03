@@ -119,6 +119,15 @@ public sealed class CockpitDatabase
         await CreateAsync<HealthDailyDocument>(CollectionNames.HealthDaily, cancellationToken,
             Unique("day", Keys<HealthDailyDocument>().Ascending(d => d.Day))).ConfigureAwait(false);
 
+        await CreateAsync<HealthRollupDocument>(CollectionNames.HealthRollupsDaily, cancellationToken,
+            Unique("dataType_day", Keys<HealthRollupDocument>().Ascending(d => d.DataType).Ascending(d => d.Day))).ConfigureAwait(false);
+
+        await CreateAsync<HealthIntradayDocument>(CollectionNames.HealthIntraday, cancellationToken,
+            Unique("dataType_day", Keys<HealthIntradayDocument>().Ascending(d => d.DataType).Ascending(d => d.Day))).ConfigureAwait(false);
+
+        await CreateAsync<HealthPointsDocument>(CollectionNames.HealthPoints, cancellationToken,
+            Unique("dataType_day", Keys<HealthPointsDocument>().Ascending(d => d.DataType).Ascending(d => d.Day))).ConfigureAwait(false);
+
         await CreateAsync<SyncRunDocument>(CollectionNames.SyncRuns, cancellationToken,
             Unique("source_startedAt", Keys<SyncRunDocument>().Ascending(d => d.Source).Descending(d => d.StartedAt)),
             new CreateIndexModel<SyncRunDocument>(
