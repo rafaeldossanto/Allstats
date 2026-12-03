@@ -13,7 +13,7 @@
   <Color x:Key="BorderColor">#3F3F46</Color>
   <Color x:Key="BlueColor">#3D5AFE</Color>
   <Color x:Key="AccentColor">#8C9EFF</Color>
-  <Color x:Key="GoodColor">#34D399</Color>
+  <Color x:Key="GoodColor">#60A5FA</Color>
   <Color x:Key="WarnColor">#FBBF24</Color>
   <Color x:Key="BadColor">#F87171</Color>
 

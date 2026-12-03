@@ -128,7 +128,7 @@ public sealed class HealthViewModel : AreaViewModel<HealthOverview>
 
         // The strip: steps over the last 30 days (health values, so nothing is drawn while values are hidden).
         CardSpark = Display.HideValues || steps is null ? [] : steps.Series30Days.Where(p => p.Value.HasValue).Select(p => p.Value!.Value).ToList();
-        CardTrend = steps?.Average30Days is { } month ? "média de 30 dias " + Display.Health(HealthMetric.Steps, month) : string.Empty;
+        CardTrend = steps?.Average30Days is { } month ? "média 30 d: " + Display.Health(HealthMetric.Steps, month) : string.Empty;
         CardTrendTone = Tone.Neutral;
 
         double? Value(HealthMetric metric) => overview.Metrics.FirstOrDefault(m => m.Metric == metric)?.Value;

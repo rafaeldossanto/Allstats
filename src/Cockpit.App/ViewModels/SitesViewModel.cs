@@ -114,7 +114,7 @@ public sealed class SitesViewModel : AreaViewModel<SitesOverview>
             .Select(i => (double)overview.Sites.Sum(s => i < s.Visits30DaySeries.Count ? s.Visits30DaySeries[i].Value ?? 0 : 0))
             .ToList();
         long? visits7 = overview.Sites.Any(s => s.Visits7Days.HasValue) ? overview.Sites.Sum(s => s.Visits7Days ?? 0) : null;
-        CardTrend = visits7 is { } v7 ? PtBr.Integer(v7) + " visitas em 7 dias" : string.Empty;
+        CardTrend = visits7 is { } v7 ? PtBr.Integer(v7) + " visitas (7 d)" : string.Empty;
         CardTrendTone = Tone.Neutral;
     }
 

@@ -21,13 +21,13 @@
                     <Ellipse Width="7" Height="7" Margin="0,1,6,0" Fill="{Binding Status.Kind, Converter={StaticResource StatusBrush}}" />
                     <TextBlock Text="{Binding Title}" Style="{StaticResource Caption}" />
                   </StackPanel>
-                  <TextBlock Text="{Binding CardHeadline}" Style="{StaticResource MidNumber}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding CardHeadline}" Style="{StaticResource MidNumber}" FontSize="18" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
                   <TextBlock Text="{Binding CardCaption}" Style="{StaticResource Caption}" FontSize="11" TextTrimming="CharacterEllipsis" />
                   <TextBlock Text="{Binding CardTrend}" FontSize="11" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
                              Foreground="{Binding CardTrendTone, Converter={StaticResource ToneBrush}}"
                              Visibility="{Binding CardTrend, Converter={StaticResource TextVisible}}" />
                 </StackPanel>
-                <c:Sparkline Grid.Column="1" Values="{Binding CardSpark}" Width="76" Height="40" VerticalAlignment="Bottom" Margin="8,0,0,2" />
+                <c:Sparkline Grid.Column="1" Values="{Binding CardSpark}" Width="60" Height="36" VerticalAlignment="Bottom" Margin="6,0,0,2" />
               </Grid>
             </Border>
           </DataTemplate>

@@ -144,7 +144,7 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
         if (average > 0)
         {
             double change = (overview.Total.TokensToday - average) / average * 100;
-            CardTrend = PtBr.SignedPercent(change) + " vs. média da semana";
+            CardTrend = PtBr.SignedPercent(change) + " vs. semana";
             CardTrendTone = change >= 0 ? Tone.Accent : Tone.Neutral;
         }
         else

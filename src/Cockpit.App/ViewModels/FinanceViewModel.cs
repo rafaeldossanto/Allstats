@@ -166,7 +166,7 @@ public sealed partial class FinanceViewModel : AreaViewModel<FinanceOverview>
         if (recent.Count >= 2)
         {
             decimal change = recent[^1] - recent[0];
-            CardTrend = (change >= 0 ? "+" : "-") + Display.Money(Math.Abs(change)) + $" em {recent.Count} dias";
+            CardTrend = (change >= 0 ? "+" : "-") + Display.Money(Math.Abs(change)) + $" ({recent.Count} d)";
             CardTrendTone = change >= 0 ? Tone.Good : Tone.Bad;
         }
         else
