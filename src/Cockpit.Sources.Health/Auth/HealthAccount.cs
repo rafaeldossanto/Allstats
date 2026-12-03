@@ -88,7 +88,7 @@ internal sealed class GoogleHealthAccount : IHealthAccount
             await SignInCoreAsync(cancellationToken).ConfigureAwait(false);
             return new HealthSignInResult(true, "Login com o Google concluído.");
         }
-        catch (GoogleAuthException ex)
+        catch (OAuthException ex)
         {
             return new HealthSignInResult(false, ex.Message);
         }
@@ -116,7 +116,7 @@ internal sealed class GoogleHealthAccount : IHealthAccount
         int port = _settings.Current.Health.LoopbackPort ?? 0;
         if (port is < 0 or > 65535)
         {
-            throw new GoogleAuthException(GoogleAuthFailure.Provider, "A porta do login do Google precisa ficar entre 1 e 65535.");
+            throw new OAuthException(OAuthFailure.Provider, "A porta do login do Google precisa ficar entre 1 e 65535.");
         }
 
         string verifier = Pkce.NewVerifier();
@@ -131,7 +131,7 @@ internal sealed class GoogleHealthAccount : IHealthAccount
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or ArgumentException)
         {
-            throw new GoogleAuthException(GoogleAuthFailure.Provider, "Não foi possível abrir o navegador para o login do Google.");
+            throw new OAuthException(OAuthFailure.Provider, "Não foi possível abrir o navegador para o login do Google.");
         }
 
         using var timeout = new CancellationTokenSource(LoginTimeout, _time);
@@ -140,7 +140,7 @@ internal sealed class GoogleHealthAccount : IHealthAccount
 
         if (response.Code is null)
         {
-            throw new GoogleAuthException(GoogleAuthFailure.Cancelled, "O login com o Google foi cancelado.");
+            throw new OAuthException(OAuthFailure.Cancelled, "O login com o Google foi cancelado.");
         }
 
         TokenResponse token = await _oauth.ExchangeCodeAsync(clientId, clientSecret, response.Code, verifier, listener.RedirectUri, cancellationToken)
@@ -149,14 +149,14 @@ internal sealed class GoogleHealthAccount : IHealthAccount
         string[] missing = GoogleOAuth.Scopes.Where(s => !token.Scopes.Contains(s, StringComparer.Ordinal)).ToArray();
         if (missing.Length > 0)
         {
-            throw new GoogleAuthException(
-                GoogleAuthFailure.MissingPermissions,
+            throw new OAuthException(
+                OAuthFailure.MissingPermissions,
                 "Faltaram permissões no login. Entre de novo e deixe marcadas todas as de leitura de saúde, sono e atividade.");
         }
 
         if (token.RefreshToken is null)
         {
-            throw new GoogleAuthException(GoogleAuthFailure.Provider, "O Google não devolveu a permissão de acesso contínuo. Tente entrar de novo.");
+            throw new OAuthException(OAuthFailure.Provider, "O Google não devolveu a permissão de acesso contínuo. Tente entrar de novo.");
         }
 
         _tokens.Remember(token);

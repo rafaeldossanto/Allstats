@@ -80,7 +80,7 @@ internal sealed class HealthCollector : ICollector
         {
             _tokens.ReadClient();
         }
-        catch (GoogleAuthException ex)
+        catch (OAuthException ex)
         {
             throw new CollectorException(CollectorErrorKind.NotConfigured, ex.Message);
         }

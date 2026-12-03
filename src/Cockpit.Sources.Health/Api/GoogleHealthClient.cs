@@ -263,7 +263,7 @@ internal sealed class GoogleHealthClient
             {
                 accessToken = await _tokens.GetAccessTokenAsync(cancellationToken).ConfigureAwait(false);
             }
-            catch (GoogleAuthException ex)
+            catch (OAuthException ex)
             {
                 throw AuthFailure(ex);
             }
@@ -371,12 +371,12 @@ internal sealed class GoogleHealthClient
         return null;
     }
 
-    private static CollectorException AuthFailure(GoogleAuthException ex) => ex.Failure switch
+    private static CollectorException AuthFailure(OAuthException ex) => ex.Failure switch
     {
-        GoogleAuthFailure.NotConfigured => new CollectorException(CollectorErrorKind.NotConfigured, ex.Message),
-        GoogleAuthFailure.NeedsSignIn => new CollectorException(CollectorErrorKind.Unauthorized, ex.Message),
-        GoogleAuthFailure.Network => new CollectorException(CollectorErrorKind.Network, ex.Message),
-        GoogleAuthFailure.RateLimited => new CollectorException(CollectorErrorKind.RateLimited, ex.Message, ex.RetryAfter),
+        OAuthFailure.NotConfigured => new CollectorException(CollectorErrorKind.NotConfigured, ex.Message),
+        OAuthFailure.NeedsSignIn => new CollectorException(CollectorErrorKind.Unauthorized, ex.Message),
+        OAuthFailure.Network => new CollectorException(CollectorErrorKind.Network, ex.Message),
+        OAuthFailure.RateLimited => new CollectorException(CollectorErrorKind.RateLimited, ex.Message, ex.RetryAfter),
         _ => new CollectorException(CollectorErrorKind.ProviderError, ex.Message),
     };
 }

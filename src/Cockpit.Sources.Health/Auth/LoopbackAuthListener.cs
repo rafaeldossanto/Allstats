@@ -7,8 +7,9 @@ namespace Cockpit.Sources.Health.Auth;
 
 /// <summary>What the browser brought back to the loopback address.</summary>
 /// <param name="Code">The authorization code. Never log it.</param>
-/// <param name="Error">The error code Google sent instead (for example <c>access_denied</c>), if any.</param>
-internal sealed record AuthorizationResponse(string? Code, string? Error);
+/// <param name="Error">The error code the provider sent instead (for example <c>access_denied</c>), if any.</param>
+/// <param name="Scope">The scopes granted, when the provider sends them back on the redirect (Strava does).</param>
+internal sealed record AuthorizationResponse(string? Code, string? Error, string? Scope = null);
 
 /// <summary>
 /// The one-shot HTTP listener of the login: a <see cref="TcpListener"/> on <c>127.0.0.1</c> (an ephemeral port unless one
@@ -23,10 +24,12 @@ internal sealed class LoopbackAuthListener : IDisposable
     private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(5);
 
     private readonly TcpListener _listener;
+    private readonly string _provider;
 
-    private LoopbackAuthListener(TcpListener listener)
+    private LoopbackAuthListener(TcpListener listener, string provider)
     {
         _listener = listener;
+        _provider = provider;
         Port = ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
@@ -36,8 +39,11 @@ internal sealed class LoopbackAuthListener : IDisposable
     /// <summary>The redirect URI to send to Google: <c>http://127.0.0.1:port/</c>.</summary>
     public Uri RedirectUri => new($"http://127.0.0.1:{Port}/");
 
-    /// <summary>Starts listening on the loopback interface only. <paramref name="port"/> 0 picks an ephemeral port.</summary>
-    public static LoopbackAuthListener Start(int port)
+    /// <summary>
+    /// Starts listening on the loopback interface only. <paramref name="port"/> 0 picks an ephemeral port;
+    /// <paramref name="provider"/> names the service in the messages ("Google", "Strava").
+    /// </summary>
+    public static LoopbackAuthListener Start(int port, string provider = "Google")
     {
         var listener = new TcpListener(IPAddress.Loopback, port);
         try
@@ -47,14 +53,14 @@ internal sealed class LoopbackAuthListener : IDisposable
         catch (SocketException)
         {
             listener.Stop();
-            throw new GoogleAuthException(GoogleAuthFailure.Provider, "Não foi possível abrir a porta local para o login do Google.");
+            throw new OAuthException(OAuthFailure.Provider, $"Não foi possível abrir a porta local para o login do {provider}.");
         }
 
-        return new LoopbackAuthListener(listener);
+        return new LoopbackAuthListener(listener, provider);
     }
 
     /// <summary>
-    /// Waits for the browser to come back, then closes. Throws <see cref="GoogleAuthFailure.Cancelled"/> when
+    /// Waits for the browser to come back, then closes. Throws <see cref="OAuthFailure.Cancelled"/> when
     /// <paramref name="cancellationToken"/> fires (the caller sets the login timeout on it).
     /// </summary>
     public async Task<AuthorizationResponse> WaitAsync(string expectedState, CancellationToken cancellationToken)
@@ -73,7 +79,7 @@ internal sealed class LoopbackAuthListener : IDisposable
         }
         catch (OperationCanceledException)
         {
-            throw new GoogleAuthException(GoogleAuthFailure.Cancelled, "O login com o Google não foi concluído a tempo.");
+            throw new OAuthException(OAuthFailure.Cancelled, $"O login com o {_provider} não foi concluído a tempo.");
         }
         finally
         {
@@ -100,7 +106,7 @@ internal sealed class LoopbackAuthListener : IDisposable
         }
 
         NetworkStream stream = client.GetStream();
-        if (!TryParse(requestLine, out string? code, out string? error, out string? state))
+        if (!TryParse(requestLine, out string? code, out string? error, out string? state, out string? scope))
         {
             await RespondAsync(stream, 404, "Not Found", NotFoundPage, cancellationToken).ConfigureAwait(false);
             return null;
@@ -110,7 +116,7 @@ internal sealed class LoopbackAuthListener : IDisposable
         {
             await RespondAsync(stream, 400, "Bad Request", Page("Login recusado", "A resposta não pertence a este login. Feche esta aba e tente de novo no Cockpit."), cancellationToken)
                 .ConfigureAwait(false);
-            throw new GoogleAuthException(GoogleAuthFailure.Provider, "A resposta do login não confere com o pedido. Tente entrar de novo.");
+            throw new OAuthException(OAuthFailure.Provider, "A resposta do login não confere com o pedido. Tente entrar de novo.");
         }
 
         if (error is not null)
@@ -120,7 +126,7 @@ internal sealed class LoopbackAuthListener : IDisposable
         }
 
         await RespondAsync(stream, 200, "OK", Page("Pronto", "Login concluído. Você pode fechar esta aba e voltar ao Cockpit."), cancellationToken).ConfigureAwait(false);
-        return new AuthorizationResponse(code, null);
+        return new AuthorizationResponse(code, null, scope);
     }
 
     private static async Task<string?> ReadRequestLineAsync(NetworkStream stream, CancellationToken cancellationToken)
@@ -147,9 +153,9 @@ internal sealed class LoopbackAuthListener : IDisposable
     }
 
     /// <summary>Accepts only <c>GET /?...</c> carrying <c>code</c> or <c>error</c>.</summary>
-    private static bool TryParse(string? requestLine, out string? code, out string? error, out string? state)
+    private static bool TryParse(string? requestLine, out string? code, out string? error, out string? state, out string? scope)
     {
-        code = error = state = null;
+        code = error = state = scope = null;
         string[] parts = requestLine?.Split(' ') ?? [];
         if (parts.Length < 2 || parts[0] != "GET")
         {
@@ -167,6 +173,7 @@ internal sealed class LoopbackAuthListener : IDisposable
         code = query["code"];
         error = query["error"];
         state = query["state"];
+        scope = query["scope"];
         return !string.IsNullOrEmpty(code) || !string.IsNullOrEmpty(error);
     }
 

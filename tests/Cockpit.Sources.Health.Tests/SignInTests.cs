@@ -300,11 +300,11 @@ public sealed class AccessTokenTests
         using var rig = new Rig();
         rig.Handler.Respond = r => FakeGoogleHandler.InvalidGrant();
 
-        GoogleAuthException first = await Assert.ThrowsAsync<GoogleAuthException>(() => rig.Tokens.GetAccessTokenAsync(TestContext.Current.CancellationToken));
-        GoogleAuthException second = await Assert.ThrowsAsync<GoogleAuthException>(() => rig.Tokens.GetAccessTokenAsync(TestContext.Current.CancellationToken));
+        OAuthException first = await Assert.ThrowsAsync<OAuthException>(() => rig.Tokens.GetAccessTokenAsync(TestContext.Current.CancellationToken));
+        OAuthException second = await Assert.ThrowsAsync<OAuthException>(() => rig.Tokens.GetAccessTokenAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal(GoogleAuthFailure.NeedsSignIn, first.Failure);
-        Assert.Equal(GoogleAuthFailure.NeedsSignIn, second.Failure);
+        Assert.Equal(OAuthFailure.NeedsSignIn, first.Failure);
+        Assert.Equal(OAuthFailure.NeedsSignIn, second.Failure);
         Assert.Null(rig.Secrets.Peek(SecretKey.GoogleRefreshToken));
         Assert.False(rig.Tokens.HasRefreshToken);
         Assert.Single(rig.Handler.Requests); // the second call never reached Google
@@ -317,9 +317,9 @@ public sealed class AccessTokenTests
         using var rig = new Rig();
         rig.Handler.Respond = r => FakeGoogleHandler.Json("{}", HttpStatusCode.InternalServerError);
 
-        GoogleAuthException failure = await Assert.ThrowsAsync<GoogleAuthException>(() => rig.Tokens.GetAccessTokenAsync(TestContext.Current.CancellationToken));
+        OAuthException failure = await Assert.ThrowsAsync<OAuthException>(() => rig.Tokens.GetAccessTokenAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal(GoogleAuthFailure.Provider, failure.Failure);
+        Assert.Equal(OAuthFailure.Provider, failure.Failure);
         Assert.Equal(TestValues.RefreshToken, rig.Secrets.Peek(SecretKey.GoogleRefreshToken));
     }
 
@@ -334,9 +334,9 @@ public sealed class AccessTokenTests
             return response;
         };
 
-        GoogleAuthException failure = await Assert.ThrowsAsync<GoogleAuthException>(() => rig.Tokens.GetAccessTokenAsync(TestContext.Current.CancellationToken));
+        OAuthException failure = await Assert.ThrowsAsync<OAuthException>(() => rig.Tokens.GetAccessTokenAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal(GoogleAuthFailure.RateLimited, failure.Failure);
+        Assert.Equal(OAuthFailure.RateLimited, failure.Failure);
         Assert.Equal(TimeSpan.FromSeconds(42), failure.RetryAfter);
     }
 
@@ -347,9 +347,9 @@ public sealed class AccessTokenTests
         var oauth = new GoogleOAuthClient(new HttpClient(new ThrowingHandler(_ => new HttpRequestException("secret-host.example.com unreachable"))), rig.Time);
         using var tokens = new GoogleAccessTokenProvider(rig.Secrets, oauth, rig.Time);
 
-        GoogleAuthException failure = await Assert.ThrowsAsync<GoogleAuthException>(() => tokens.GetAccessTokenAsync(TestContext.Current.CancellationToken));
+        OAuthException failure = await Assert.ThrowsAsync<OAuthException>(() => tokens.GetAccessTokenAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal(GoogleAuthFailure.Network, failure.Failure);
+        Assert.Equal(OAuthFailure.Network, failure.Failure);
         Assert.DoesNotContain("secret-host", failure.Message, StringComparison.Ordinal);
         Assert.NotNull(rig.Secrets.Peek(SecretKey.GoogleRefreshToken));
     }
