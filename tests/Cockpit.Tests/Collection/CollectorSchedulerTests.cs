@@ -12,6 +12,9 @@ public sealed class CollectorSchedulerTests : IAsyncDisposable
     private static readonly DateTimeOffset Start = new(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
 
     private readonly FakeTimeProvider _time = new(Start);
+    private readonly TrackingTimeProvider _clock;
+
+    public CollectorSchedulerTests() => _clock = new TrackingTimeProvider(_time);
     private readonly FakeSettingsStore _settings = new();
     private readonly FakeSyncRunStore _runs = new();
     private readonly List<SourceStatus> _statuses = [];
@@ -72,7 +75,7 @@ public sealed class CollectorSchedulerTests : IAsyncDisposable
 
     private CollectorScheduler Create(CollectorSchedulerOptions? options = null, params ICollector[] collectors)
     {
-        _scheduler = new CollectorScheduler(collectors, _settings, _runs, _time, NullLogger<CollectorScheduler>.Instance, options);
+        _scheduler = new CollectorScheduler(collectors, _settings, _runs, _clock, NullLogger<CollectorScheduler>.Instance, options);
         _scheduler.StatusChanged += (_, status) =>
         {
             lock (_gate)
@@ -106,6 +109,66 @@ public sealed class CollectorSchedulerTests : IAsyncDisposable
 
     private static async Task NothingHappensAsync() => await Task.Delay(100);
 
+    // The scheduler loop computes its delay and only then creates its timer. Moving the fake clock between the two
+    // leaves the timer due one whole delay later, and the test hangs (a real clock never jumps like that). So the
+    // clock moves only once the loop is waiting on a timer; a loop that never creates one (a disabled source) is
+    // given a short while and then the clock moves anyway.
+    private async Task AdvanceAsync(TimeSpan by)
+    {
+        DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(2);
+        while (_clock.ActiveTimers == 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        }
+
+        _time.Advance(by);
+    }
+
+    /// <summary>A <see cref="FakeTimeProvider"/> that counts the timers alive, so a test knows when the scheduler waits.</summary>
+    private sealed class TrackingTimeProvider(FakeTimeProvider inner) : TimeProvider
+    {
+        private int _active;
+
+        public int ActiveTimers => Volatile.Read(ref _active);
+
+        public override DateTimeOffset GetUtcNow() => inner.GetUtcNow();
+
+        public override TimeZoneInfo LocalTimeZone => inner.LocalTimeZone;
+
+        public override long TimestampFrequency => inner.TimestampFrequency;
+
+        public override long GetTimestamp() => inner.GetTimestamp();
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Interlocked.Increment(ref _active);
+            return new TrackedTimer(inner.CreateTimer(callback, state, dueTime, period), () => Interlocked.Decrement(ref _active));
+        }
+
+        private sealed class TrackedTimer(ITimer timer, Action onDispose) : ITimer
+        {
+            private int _disposed;
+
+            public bool Change(TimeSpan dueTime, TimeSpan period) => timer.Change(dueTime, period);
+
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref _disposed, 1) == 0)
+                {
+                    onDispose();
+                }
+
+                timer.Dispose();
+            }
+
+            public ValueTask DisposeAsync()
+            {
+                Dispose();
+                return ValueTask.CompletedTask;
+            }
+        }
+    }
+
     [Fact]
     public async Task Runs_at_start_and_then_every_interval()
     {
@@ -117,15 +180,15 @@ public sealed class CollectorSchedulerTests : IAsyncDisposable
         Assert.Equal(Start + TimeSpan.FromMinutes(1), first.NextRunAt);
         Assert.Equal(Start, first.LastSuccessAt);
 
-        _time.Advance(TimeSpan.FromSeconds(59));
+        await AdvanceAsync(TimeSpan.FromSeconds(59));
         await NothingHappensAsync();
         Assert.Equal(1, collector.Calls);
 
-        _time.Advance(TimeSpan.FromSeconds(1));
+        await AdvanceAsync(TimeSpan.FromSeconds(1));
         await collector.WaitForCallAsync();
         await WaitForRunsAsync(collector, 2, SourceState.Ok);
 
-        _time.Advance(TimeSpan.FromMinutes(1));
+        await AdvanceAsync(TimeSpan.FromMinutes(1));
         await collector.WaitForCallAsync();
         Assert.Equal(3, collector.Calls);
     }
@@ -139,7 +202,7 @@ public sealed class CollectorSchedulerTests : IAsyncDisposable
         await collector.WaitForCallAsync();
         await WaitForRunsAsync(collector, 1, SourceState.Ok);
 
-        _time.Advance(TimeSpan.FromSeconds(10));
+        await AdvanceAsync(TimeSpan.FromSeconds(10));
 
         await collector.WaitForCallAsync();
         Assert.Equal(2, collector.Calls);
@@ -159,7 +222,7 @@ public sealed class CollectorSchedulerTests : IAsyncDisposable
         Assert.Equal(Start.AddMinutes(50), status.NextRunAt);
         Assert.Equal(Start.AddMinutes(-10), status.LastSuccessAt);
 
-        _time.Advance(TimeSpan.FromMinutes(50));
+        await AdvanceAsync(TimeSpan.FromMinutes(50));
         await collector.WaitForCallAsync();
         Assert.Equal(1, collector.Calls);
     }
@@ -175,7 +238,7 @@ public sealed class CollectorSchedulerTests : IAsyncDisposable
 
         Task refresh1 = scheduler.RefreshNowAsync(SourceIds.Ai, TestContext.Current.CancellationToken);
         Task refresh2 = scheduler.RefreshNowAsync(null, TestContext.Current.CancellationToken);
-        _time.Advance(TimeSpan.FromMinutes(5));
+        await AdvanceAsync(TimeSpan.FromMinutes(5));
         await NothingHappensAsync();
 
         Assert.False(refresh1.IsCompleted);
@@ -195,7 +258,7 @@ public sealed class CollectorSchedulerTests : IAsyncDisposable
         scheduler.Start();
         await WaitForRunsAsync(collector, 1, SourceState.Ok);
 
-        _time.Advance(TimeSpan.FromMinutes(4));
+        await AdvanceAsync(TimeSpan.FromMinutes(4));
         await scheduler.RefreshNowAsync(SourceIds.Ai, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, collector.Calls);
@@ -204,7 +267,7 @@ public sealed class CollectorSchedulerTests : IAsyncDisposable
         Assert.Equal(SourceState.Ok, status.State);
 
         // The schedule moved with the manual run: the old due time (minute 10) passes without a run.
-        _time.Advance(TimeSpan.FromMinutes(6));
+        await AdvanceAsync(TimeSpan.FromMinutes(6));
         await NothingHappensAsync();
         Assert.Equal(2, collector.Calls);
     }
@@ -240,10 +303,10 @@ public sealed class CollectorSchedulerTests : IAsyncDisposable
             Assert.Equal(CollectorErrorKind.Network, status.LastErrorKind);
             Assert.Equal("The network is down.", status.LastMessage);
 
-            _time.Advance(expected[i] - TimeSpan.FromSeconds(1));
+            await AdvanceAsync(expected[i] - TimeSpan.FromSeconds(1));
             await NothingHappensAsync();
             Assert.Equal(i + 1, collector.Calls);
-            _time.Advance(TimeSpan.FromSeconds(1));
+            await AdvanceAsync(TimeSpan.FromSeconds(1));
         }
 
         SourceStatus ok = await WaitForRunsAsync(collector, 10, SourceState.Ok);
@@ -354,7 +417,7 @@ public sealed class CollectorSchedulerTests : IAsyncDisposable
         scheduler.Start();
 
         SourceStatus disabled = await WaitForStatusAsync(SourceIds.Ai, s => s.State == SourceState.Disabled);
-        _time.Advance(TimeSpan.FromHours(1));
+        await AdvanceAsync(TimeSpan.FromHours(1));
         await scheduler.RefreshNowAsync(null, TestContext.Current.CancellationToken);
         await NothingHappensAsync();
 
