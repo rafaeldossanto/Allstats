@@ -68,6 +68,12 @@ Abra o `Cockpit.App` (`dotnet run --project src/Cockpit.App`). Sem connection st
 
 Para verificar o app sem tocar nos seus dados, rode-o com `COCKPIT_SETTINGS_DIR` e `COCKPIT_DATA_DIR` numa pasta temporária, `COCKPIT_MONGO_URI` apontando para um Mongo descartável e `COCKPIT_VAULT_PREFIX` (**só para testes**) trocando o prefixo `Cockpit:` do cofre, por exemplo `Cockpit-Smoke-<guid>:`. Depois apague as entradas desse prefixo no Gerenciador de Credenciais.
 
+### Alertas
+
+A visão geral abre com uma faixa com o principal de cada área e, logo abaixo, a lista de alertas, cada um com um botão para a aba da área. Os alertas são: fatura não paga vencendo em até 3 dias, limite de IA acima de 90%, site fora do ar, certificado vencendo em menos de 14 dias, login do Google expirado e coleta atrasada (fonte ligada sem sucesso há mais de 3 intervalos dela). Fonte desligada ou não configurada não gera alerta. Os limites ficam em `settings.json`, na seção `alerts` (`billDueDays`, `aiLimitPercent`, `certificateDays`, `staleIntervalMultiplier`, `notificationsEnabled`).
+
+O ícone da bandeja ganha um ponto vermelho e a contagem no texto, e o Windows mostra uma notificação só quando surge um alerta novo. O texto dela é genérico (por exemplo "Uma fatura vence em breve."), sem valor em dinheiro, valor de saúde nem nome, porque aparece na tela bloqueada. Em Configurações dá para desligar as notificações. No modo demonstração a lista aparece, mas nenhuma notificação é enviada.
+
 ### Modo demonstração
 
 Com `demoMode` ligado o Cockpit usa o banco `cockpit_demo` (nunca o real), mostra dois sites fictícios e não roda nenhum coletor. O `DemoDataSeeder` preenche esse banco com 90 dias de dados sintéticos de todas as áreas, de forma determinística e repetível.

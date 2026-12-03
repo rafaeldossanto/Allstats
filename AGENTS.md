@@ -83,3 +83,10 @@ dotnet test -c Release
 - An `invalid_grant` answer deletes the refresh token and the source reports `Unauthorized` ("sign in again"); the screens keep showing the stored data.
 - **No test calls Google or opens a browser**: tests use a fake HTTP handler, `IBrowserLauncher` fakes, a fake clock (`TimeProvider`, never `Task.Delay`) and a loopback port picked by the OS. Never log or show a code, a token, the client secret, a URL with `code=` or a health value.
 - Register with `services.AddCockpitHealthSource()` after `AddCockpitCore()` and `AddCockpitData()`.
+
+## Overview and alerts (T11)
+
+- The rules are pure and live in `Cockpit.Core/Alerts`: `AlertEvaluator.Evaluate(AlertInput, CockpitSettings, TimeProvider)` takes the overview records, the source statuses (their `LastSuccessAt` comes from `sync_runs`) and the effective intervals, and returns `AppAlert`s. The local day comes from the `TimeProvider`. `AlertTracker` tells a new alert from one already known (by `AppAlert.Key`).
+- Thresholds are `CockpitSettings.Alerts` (`AlertSettings`): bills within 3 days, AI limit above 90%, certificate under 14 days, stale after 3 intervals, notifications on. A source that is off, not configured or that never reported raises nothing; in demonstration mode the data rules still read the synthetic data and the collector rules (sign in, stale) stay quiet.
+- `AlertsViewModel` (App) reads the last overview of each area view model (`AreaViewModel<T>.Snapshot`, `Refreshed` event) and the hub statuses, shows the list on the overview and drives `IAlertSink` (the tray icon: red dot, count, balloon notification, no new package). It notifies only for keys not seen in the previous evaluation and never in demonstration mode.
+- **The text of a notification names nothing**: no amount, no health value, no merchant, no institution, no site. `AppAlert.NotificationText` is one generic sentence per kind; several new alerts become "N alertas novos". The on-screen list may name an institution, provider or site, but never an amount.
