@@ -73,6 +73,31 @@ internal sealed class FakeStartup : IStartupShortcut
     public bool IsOn { get; set; }
 }
 
+internal sealed class FakeHealthAccount : Cockpit.Sources.Health.Auth.IHealthAccount
+{
+    public bool IsSignedIn { get; set; }
+
+    public int SignIns { get; private set; }
+
+    public int SignOuts { get; private set; }
+
+    public Cockpit.Sources.Health.Auth.HealthSignInResult Result { get; set; } = new(true, "Login com o Google concluído.");
+
+    public Task<Cockpit.Sources.Health.Auth.HealthSignInResult> SignInAsync(CancellationToken cancellationToken = default)
+    {
+        SignIns++;
+        IsSignedIn = Result.Succeeded;
+        return Task.FromResult(Result);
+    }
+
+    public Task SignOutAsync(CancellationToken cancellationToken = default)
+    {
+        SignOuts++;
+        IsSignedIn = false;
+        return Task.CompletedTask;
+    }
+}
+
 internal sealed class FakeQuery<T>(T value) : IFinanceOverviewQuery, IAiOverviewQuery, ISitesOverviewQuery, IHealthOverviewQuery
     where T : class
 {

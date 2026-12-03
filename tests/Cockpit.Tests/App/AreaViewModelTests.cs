@@ -29,6 +29,18 @@ public class AreaStatusTests
     }
 
     [Fact]
+    public void An_unauthorized_source_says_to_sign_in_again_and_offers_settings()
+    {
+        var failed = new SourceStatus(SourceIds.Health, SourceState.Error, Now.AddDays(-1), null, CollectorErrorKind.Unauthorized, "Entre de novo.", 1);
+
+        AreaStatus status = Evaluate([SourceIds.Health], new CockpitSettings(), failed);
+
+        Assert.Equal(AreaStatusKind.Error, status.Kind);
+        Assert.Equal("Entre de novo.", status.Text);
+        Assert.True(status.OffersSettings);
+    }
+
+    [Fact]
     public void Ok_shows_the_age() =>
         Assert.Equal("atualizado há 5 min", Evaluate([SourceIds.Ai], new CockpitSettings(), Status(SourceIds.Ai, SourceState.Ok, Now.AddMinutes(-5))).Text);
 
@@ -163,6 +175,25 @@ public class AreaViewModelTests
         Assert.Equal(PtBr.Mask, vm.CardHeadline);
         Assert.Equal(PtBr.Mask, vm.LastNightText);
         Assert.Equal(PtBr.Mask, vm.Metrics[0].TodayText);
+    }
+
+    [Fact]
+    public async Task Health_asks_to_sign_in_again_but_keeps_showing_the_stored_data()
+    {
+        var h = new Harness();
+        var vm = new HealthViewModel(new FakeQuery<HealthOverview>(Samples.Health()), h.Context);
+        await vm.RefreshAsync();
+        Assert.False(vm.NeedsSignIn);
+        Assert.False(vm.ShowSignInNotice);
+
+        h.Control.Raise(new SourceStatus(SourceIds.Health, SourceState.Error, h.Time.GetUtcNow().AddDays(-1), null, CollectorErrorKind.Unauthorized, "Entre de novo.", 1));
+
+        Assert.True(vm.NeedsSignIn);
+        Assert.True(vm.HasData);
+        Assert.True(vm.ShowSignInNotice);
+        Assert.Equal("Entre de novo.", vm.Status.Text);
+        Assert.Equal("8.432", vm.CardHeadline); // the dashboard keeps working with what is stored
+        Assert.Contains("Entre de novo", vm.EmptyText, StringComparison.Ordinal);
     }
 
     [Fact]

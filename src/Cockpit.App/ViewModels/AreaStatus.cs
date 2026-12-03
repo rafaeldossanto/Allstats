@@ -68,6 +68,12 @@ public sealed record AreaStatus(AreaStatusKind Kind, string Text, bool OffersSet
         }
 
         SourceStatus? failed = known.FirstOrDefault(s => s.State == SourceState.Error);
+        if (failed is { LastErrorKind: CollectorErrorKind.Unauthorized } && !string.IsNullOrWhiteSpace(failed.LastMessage))
+        {
+            // The login or the credentials are gone: say so and offer Settings ("entrar de novo"), the data already stored stays on screen.
+            return new AreaStatus(AreaStatusKind.Error, failed.LastMessage, OffersSettings: true);
+        }
+
         if (failed is not null)
         {
             string message = string.IsNullOrWhiteSpace(failed.LastMessage) ? "falha ao atualizar" : failed.LastMessage;

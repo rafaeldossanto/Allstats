@@ -35,10 +35,34 @@ public sealed class HealthViewModel : AreaViewModel<HealthOverview>
     {
         _query = query;
         CardCaption = "passos hoje";
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Status))
+            {
+                OnPropertyChanged(nameof(NeedsSignIn));
+                OnPropertyChanged(nameof(ShowSignInNotice));
+                OnPropertyChanged(nameof(EmptyText));
+            }
+            else if (e.PropertyName == nameof(HasData))
+            {
+                OnPropertyChanged(nameof(ShowSignInNotice));
+            }
+        };
     }
 
     /// <inheritdoc />
-    public override string EmptyText => "Ainda não há dados de saúde. Entre com a conta do Google em Configurações para começar.";
+    public override string EmptyText => NeedsSignIn
+        ? "O login com o Google expirou ou foi revogado. Entre de novo em Configurações; os dados já coletados continuam guardados."
+        : "Ainda não há dados de saúde. Entre com a conta do Google em Configurações para começar.";
+
+    /// <summary>Whether the Google login is gone and the user must sign in again (the page keeps showing the stored data).</summary>
+    public bool NeedsSignIn => Status is { Kind: AreaStatusKind.Error, OffersSettings: true };
+
+    /// <summary>Whether the notice shows: sign-in is needed and there is stored data to keep showing (otherwise the empty state says it).</summary>
+    public bool ShowSignInNotice => NeedsSignIn && HasData;
+
+    /// <summary>The notice shown above the stored data while <see cref="NeedsSignIn"/>.</summary>
+    public string SignInNotice => "Entre de novo com o Google em Configurações para voltar a atualizar a saúde. Os dados abaixo são os últimos coletados.";
 
     /// <summary>One block per metric.</summary>
     public IReadOnlyList<HealthMetricBlock> Metrics
