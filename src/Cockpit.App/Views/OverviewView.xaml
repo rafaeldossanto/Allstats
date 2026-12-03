@@ -10,7 +10,7 @@
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate>
-            <Border Style="{StaticResource SolidCard}" Margin="0,0,12,0" Padding="18,16,18,14" Cursor="Hand" MouseLeftButtonUp="OnCardClicked">
+            <Border Style="{StaticResource SolidCard}" Background="{Binding Converter={StaticResource AreaGradient}}" Margin="0,0,12,0" Padding="18,16,18,14" Cursor="Hand" MouseLeftButtonUp="OnCardClicked">
               <StackPanel>
                 <Grid>
                   <StackPanel Orientation="Horizontal">

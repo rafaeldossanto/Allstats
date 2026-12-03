@@ -82,6 +82,7 @@
   <conv:AreaGlyphConverter x:Key="AreaGlyph" />
   <conv:AreaAccentConverter x:Key="AreaAccent" />
   <conv:AreaTintConverter x:Key="AreaTint" />
+  <conv:AreaGradientConverter x:Key="AreaGradient" />
 
   <!-- Text -->
   <Style TargetType="TextBlock">

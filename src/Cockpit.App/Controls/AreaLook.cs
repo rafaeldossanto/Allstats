@@ -83,3 +83,46 @@ public sealed class AreaTintConverter : IValueConverter
     /// <inheritdoc />
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
+
+/// <summary>
+/// An area to the background of its headline card: the solid dark card with a faint wash of the area's accent in the
+/// top-left corner, fading out before the middle. Brushes are built once per area.
+/// </summary>
+public sealed class AreaGradientConverter : IValueConverter
+{
+    private readonly Dictionary<string, Brush> _cache = new(StringComparer.Ordinal);
+
+    /// <summary>How strong the wash is at the corner (alpha, 0 to 255).</summary>
+    public const byte WashAlpha = 0x38;
+
+    /// <inheritdoc />
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        string key = AreaLook.KeyOf(value);
+        if (_cache.TryGetValue(key, out Brush? cached))
+        {
+            return cached;
+        }
+
+        Color accent = Brushes.Get(AreaLook.BrushKey(key)) is SolidColorBrush a ? a.Color : Colors.Gray;
+        Color card = Brushes.Get("SolidCardBrush") is SolidColorBrush c ? c.Color : Colors.Black;
+        var brush = new LinearGradientBrush { StartPoint = new System.Windows.Point(0, 0), EndPoint = new System.Windows.Point(1, 1) };
+        brush.GradientStops.Add(new GradientStop(Blend(card, accent, WashAlpha), 0));
+        brush.GradientStops.Add(new GradientStop(card, 0.55));
+        brush.GradientStops.Add(new GradientStop(card, 1));
+        brush.Freeze();
+        _cache[key] = brush;
+        return brush;
+    }
+
+    /// <inheritdoc />
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+
+    /// <summary><paramref name="top"/> laid over <paramref name="bottom"/> with <paramref name="alpha"/>, as an opaque colour.</summary>
+    public static Color Blend(Color bottom, Color top, byte alpha)
+    {
+        double a = alpha / 255.0;
+        byte Mix(byte b, byte t) => (byte)Math.Round((b * (1 - a)) + (t * a));
+        return Color.FromRgb(Mix(bottom.R, top.R), Mix(bottom.G, top.G), Mix(bottom.B, top.B));
+    }
+}

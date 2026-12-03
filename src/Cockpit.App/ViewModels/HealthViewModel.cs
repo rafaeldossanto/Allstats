@@ -155,6 +155,12 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
     /// <summary>The nightly goal alone (<c>8 h</c>), for the goal column.</summary>
     public string SleepGoalValueText { get; private set; } = string.Empty;
 
+    /// <summary>Last night against the goal, 0 to 1, for the ring (0 while values are hidden or without a night).</summary>
+    public double SleepGoalShare { get; private set; }
+
+    /// <summary>The same share as text inside the ring: <c>79%</c>.</summary>
+    public string SleepGoalShareText { get; private set; } = PtBr.Missing;
+
     /// <summary>Average of the last 7 nights with data.</summary>
     public string SleepAverage7Text { get; private set; } = PtBr.Missing;
 
@@ -320,6 +326,9 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
         SleepDebt debt = SleepRules.Debt(overview.SleepWeek.Select(p => p.Value), goal);
         SleepGoalText = "meta de " + PtBr.Hours(goal) + " por noite";
         SleepGoalValueText = PtBr.Hours(goal);
+        double? share = night is { Minutes: > 0 } && goal > 0 ? (double)night.Minutes / goal : null;
+        SleepGoalShare = hide || share is null ? 0 : Math.Min(1, share.Value);
+        SleepGoalShareText = share is { } s ? Display.Sensitive(PtBr.Percent(Math.Round(s * 100))) : PtBr.Missing;
         if (debt.NightsWithData == 0)
         {
             SleepDebtText = PtBr.Missing;
@@ -364,6 +373,7 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
             nameof(SleepWindowText), nameof(SleepStages), nameof(HasSleepStages), nameof(SleepEfficiencyText), nameof(SleepFallAsleepText),
             nameof(SleepDebtText), nameof(SleepDebtCaption), nameof(SleepDebtTone), nameof(SleepWeekBars), nameof(SleepGoalLineMargin),
             nameof(SleepGoalText), nameof(SleepGoalValueText), nameof(SleepAverage7Text), nameof(SleepAverage30Text),
+            nameof(SleepGoalShare), nameof(SleepGoalShareText),
         })
         {
             OnPropertyChanged(name);

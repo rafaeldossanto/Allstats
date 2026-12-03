@@ -90,6 +90,21 @@ public class SleepViewModelTests
         Assert.Equal("em 6 noites registradas", vm.SleepDebtCaption);
         Assert.Empty(vm.SleepStages);
         Assert.Empty(vm.SleepWeekBars);
+        Assert.Equal(0, vm.SleepGoalShare);
+        Assert.Equal(PtBr.Mask, vm.SleepGoalShareText);
+    }
+
+    [Fact]
+    public async Task The_ring_shows_last_night_against_the_goal()
+    {
+        (_, HealthViewModel vm) = await Load(); // 452 min against the default 8 h
+
+        Assert.Equal(452 / 480.0, vm.SleepGoalShare, 6);
+        Assert.Equal("94%", vm.SleepGoalShareText);
+
+        (_, HealthViewModel longNight) = await Load(new CockpitSettings { Health = new HealthSettings { SleepGoalMinutes = 420 } });
+        Assert.Equal(1, longNight.SleepGoalShare); // a night above the goal fills the ring
+        Assert.Equal("108%", longNight.SleepGoalShareText);
     }
 
     [Fact]
