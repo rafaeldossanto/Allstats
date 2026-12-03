@@ -43,6 +43,28 @@ public sealed class SettingsTests : IDisposable
     }
 
     [Fact]
+    public void Ai_data_dir_lives_under_the_data_directory_and_the_miniinfos_source_follows_its_override()
+    {
+        var environment = new FakeEnvironment()
+            .Set(CockpitPaths.DataDirectoryVariable, "C:\\x\\data")
+            .Set(CockpitPaths.MiniInfosSourceDirectoryVariable, "C:\\x\\miniinfos");
+
+        CockpitPaths paths = CockpitPaths.Resolve(environment);
+
+        Assert.Equal(Path.Combine("C:\\x\\data", "ai"), paths.AiDataDir);
+        Assert.Equal("C:\\x\\miniinfos", paths.MiniInfosSourceDirectory);
+    }
+
+    [Fact]
+    public void The_miniinfos_source_defaults_to_its_per_user_folder()
+    {
+        CockpitPaths paths = CockpitPaths.Resolve(new FakeEnvironment());
+
+        Assert.EndsWith("MiniInfos", paths.MiniInfosSourceDirectory);
+        Assert.NotEqual(paths.AiDataDir, paths.MiniInfosSourceDirectory);
+    }
+
+    [Fact]
     public void Defaults_when_there_is_no_file()
     {
         var store = new JsonSettingsStore(Paths);
