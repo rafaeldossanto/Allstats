@@ -37,6 +37,29 @@
       <!-- The alerts and, beside them, what comes in the next days. Without anything coming, the alerts take the whole line. -->
       <UniformGrid Rows="1" Margin="0,0,-12,0">
       <Border Style="{StaticResource Card}" Margin="0,0,12,12">
+        <DockPanel LastChildFill="True">
+          <!-- How each source is doing, at the bottom of the card: it fills the room the agenda beside it takes. -->
+          <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+            <Border Height="1" Background="{StaticResource Surface3Brush}" Margin="0,0,0,10" />
+            <TextBlock Text="Coleta de dados" Style="{StaticResource Caption}" FontSize="12" Margin="0,0,0,6" />
+            <ItemsControl ItemsSource="{Binding Areas}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <UniformGrid Columns="2" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Orientation="Horizontal" Margin="0,3,12,3" ToolTip="{Binding Status.Text}">
+                    <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,8,0"
+                             Fill="{Binding Status.Kind, Converter={StaticResource StatusBrush}}" />
+                    <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Status.Text, StringFormat=' · {0}'}" Style="{StaticResource Caption}" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
         <StackPanel>
           <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
             <Border Style="{StaticResource IconBadge}" Width="28" Height="28" CornerRadius="14" Tag="{StaticResource WarnBrush}">
@@ -79,6 +102,7 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </StackPanel>
+        </DockPanel>
       </Border>
 
       <!-- Próximos dias: bills, AI limits and cycles, certificates. -->

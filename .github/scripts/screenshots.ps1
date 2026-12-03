@@ -96,16 +96,35 @@ if ($scrolled) {
     Write-Warning 'The health page did not scroll.'
 }
 
-# The activity calendar on the overview, switched to spending by its money icon.
+# The activity calendar on the overview, scrolled up to the top of the window: tokens, then spending (its money icon).
 $items[0].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
 Start-Sleep -Seconds 2
+$overviewScroll = $null
+foreach ($candidate in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $scrollCond)) {
+    $pattern = $candidate.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern)
+    if ($pattern.Current.VerticallyScrollable -and -not $candidate.Current.IsOffscreen) { $overviewScroll = $pattern; break }
+}
 $nameCond = New-Object System.Windows.Automation.PropertyCondition(
     [System.Windows.Automation.AutomationElement]::NameProperty, 'Gastos em dinheiro')
 $money = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $nameCond)
 if ($money) {
+    if ($overviewScroll) {
+        $windowTop = $root.Current.BoundingRectangle.Top
+        for ($percent = 0; $percent -le 100; $percent += 4) {
+            $overviewScroll.SetScrollPercent([System.Windows.Automation.ScrollPattern]::NoScroll, $percent)
+            Start-Sleep -Milliseconds 300
+            if (($money.Current.BoundingRectangle.Top - $windowTop) -lt 270) { break }
+        }
+        Start-Sleep -Seconds 1
+        Save-Window $handle '1d-visao-geral-atividade'
+    }
     $money.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
     Start-Sleep -Seconds 2
     Save-Window $handle '1b-visao-geral-gastos'
+    if ($overviewScroll) {
+        $overviewScroll.SetScrollPercent([System.Windows.Automation.ScrollPattern]::NoScroll, 0)
+        Start-Sleep -Seconds 1
+    }
 } else {
     Write-Warning 'The money icon of the activity calendar was not found.'
 }
