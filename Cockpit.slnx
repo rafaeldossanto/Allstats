@@ -3,6 +3,7 @@
     <Project Path="src/Cockpit.App/Cockpit.App.csproj" />
     <Project Path="src/Cockpit.Core/Cockpit.Core.csproj" />
     <Project Path="src/Cockpit.Data/Cockpit.Data.csproj" />
+    <Project Path="src/Cockpit.Sources.Ai/Cockpit.Sources.Ai.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Cockpit.Data.Tests/Cockpit.Data.Tests.csproj" />
