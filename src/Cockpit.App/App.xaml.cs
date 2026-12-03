@@ -2,6 +2,7 @@ using System.Windows;
 using Cockpit.App.Infrastructure;
 using Cockpit.App.ViewModels;
 using Cockpit.Core.Config;
+using Cockpit.Core.Updates;
 using LiveChartsCore;
 using LiveChartsCore.SkiaSharpView;
 using Microsoft.Extensions.DependencyInjection;
@@ -57,6 +58,9 @@ public partial class App : Application
         }
 
         _ = _shell.StartAsync();
+
+        // A new version is only announced in the window; nothing is downloaded or run until the user clicks "Atualizar".
+        _host.Services.GetRequiredService<Updater>().Start();
     }
 
     /// <inheritdoc />

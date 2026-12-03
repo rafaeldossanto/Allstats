@@ -68,8 +68,28 @@
           </ToggleButton>
         </Grid>
 
+        <StackPanel Grid.Row="1">
+        <!-- A new version -->
+        <Border Margin="32,0,32,16" Padding="16,12" CornerRadius="12" Background="{StaticResource Surface2Brush}"
+                BorderBrush="{StaticResource BlueBrush}" BorderThickness="1"
+                Visibility="{Binding Updates.IsVisible, FallbackValue=Collapsed, Converter={StaticResource BoolVisible}}">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="{Binding Updates.Text}" FontWeight="SemiBold" />
+              <ProgressBar Height="4" Margin="0,8,8,0" Minimum="0" Maximum="1" Value="{Binding Updates.Progress, Mode=OneWay}"
+                           Visibility="{Binding Updates.IsDownloading, FallbackValue=Collapsed, Converter={StaticResource BoolVisible}}" />
+            </StackPanel>
+            <Button Grid.Column="1" Content="{Binding Updates.ButtonText}" Style="{StaticResource AccentButton}" VerticalAlignment="Center"
+                    Command="{Binding Updates.InstallCommand}" Visibility="{Binding Updates.CanInstall, FallbackValue=Collapsed, Converter={StaticResource BoolVisible}}" />
+          </Grid>
+        </Border>
+
         <!-- Database down -->
-        <Border Grid.Row="1" Margin="32,0,32,16" Padding="16,12" CornerRadius="12" Background="{StaticResource Surface2Brush}"
+        <Border Margin="32,0,32,16" Padding="16,12" CornerRadius="12" Background="{StaticResource Surface2Brush}"
                 BorderBrush="{StaticResource WarnBrush}" BorderThickness="1"
                 Visibility="{Binding IsMongoDown, Converter={StaticResource BoolVisible}}">
           <Grid>
@@ -94,6 +114,7 @@
                     Command="{Binding ConnectCommand}" />
           </Grid>
         </Border>
+        </StackPanel>
 
         <ContentControl Grid.Row="2" Content="{Binding CurrentContent}" />
       </Grid>

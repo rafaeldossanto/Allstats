@@ -1,6 +1,8 @@
 using Cockpit.App.Infrastructure;
 using Cockpit.App.ViewModels;
 using Cockpit.Core;
+using Cockpit.Core.Config;
+using Cockpit.Core.Updates;
 using Cockpit.Data;
 using Cockpit.Sources.Ai;
 using Cockpit.Sources.Finance;
@@ -47,6 +49,16 @@ public static class CockpitHost
         services.AddSingleton<NavigationState>();
         services.AddSingleton<DisplayState>();
         services.AddSingleton<SourceStatusHub>();
+        services.AddSingleton<IInstallerLauncher, ProcessInstallerLauncher>();
+        services.AddSingleton<IUpdateSource>(_ => new GitHubReleases(GitHubReleases.CreateClient()));
+        services.AddSingleton(sp => new Updater(
+            sp.GetRequiredService<IUpdateSource>(),
+            GitHubReleases.CreateClient(),
+            sp.GetRequiredService<ISettingsStore>(),
+            sp.GetRequiredService<TimeProvider>(),
+            AppVersion.Current,
+            sp.GetRequiredService<IInstallerLauncher>().Run));
+        services.AddSingleton<UpdateViewModel>();
         services.AddSingleton<TrayAlertSink>();
         services.AddSingleton<IAlertSink>(sp => sp.GetRequiredService<TrayAlertSink>());
         services.AddSingleton<AreaContext>();
