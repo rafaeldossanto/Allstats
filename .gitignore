@@ -1,0 +1,16 @@
+# Secrets and local config: never commit
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+
+# Build output
+bin/
+obj/
+TestResults/
+*.user
+.vs/
+*.suo
+
+# Claude Code local state and worktrees
+.claude/

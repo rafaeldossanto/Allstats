@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Cockpit.App/Cockpit.App.csproj" />
+    <Project Path="src/Cockpit.Core/Cockpit.Core.csproj" />
+    <Project Path="src/Cockpit.Data/Cockpit.Data.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Cockpit.Tests/Cockpit.Tests.csproj" />
+  </Folder>
+</Solution>
