@@ -32,7 +32,7 @@ public sealed record CollectorSchedulerOptions
 /// </summary>
 public sealed class CollectorScheduler : IAsyncDisposable
 {
-    private const string UnexpectedMessage = "Unexpected error while collecting.";
+    private const string UnexpectedMessage = "Erro inesperado na coleta.";
 
     private readonly Dictionary<string, SourceRunner> _runners;
     private readonly ISettingsStore _settings;

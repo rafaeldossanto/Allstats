@@ -189,7 +189,7 @@ public sealed class AiCollectorTests : IDisposable
             () => Collector().CollectAsync(Context(), TestContext.Current.CancellationToken));
 
         Assert.Equal(CollectorErrorKind.ProviderError, exception.Kind);
-        Assert.Equal("Could not read: codex.", exception.Message);
+        Assert.Equal("Não foi possível ler: codex.", exception.Message);
         Assert.Single(_status.Written); // the one that worked was still saved
         Assert.Equal("claude", _status.Written[0].Provider);
     }

@@ -55,7 +55,7 @@ public sealed class AiCollector : ICollector
         }
         catch (Exception exception) when (exception is not (OperationCanceledException or CollectorException))
         {
-            throw new CollectorException(CollectorErrorKind.ProviderError, "Could not read the AI usage.");
+            throw new CollectorException(CollectorErrorKind.ProviderError, "Não foi possível ler o uso de IA.");
         }
 
         DateTimeOffset now = context.Time.GetUtcNow();
@@ -69,7 +69,7 @@ public sealed class AiCollector : ICollector
         {
             throw new CollectorException(
                 CollectorErrorKind.ProviderError,
-                "Could not read: " + string.Join(", ", snapshot.FailedProviders) + ".");
+                "Não foi possível ler: " + string.Join(", ", snapshot.FailedProviders) + ".");
         }
 
         return written;
@@ -92,7 +92,7 @@ public sealed class AiCollector : ICollector
         }
         catch (Exception exception) when (exception is not (OperationCanceledException or CollectorException))
         {
-            throw new CollectorException(CollectorErrorKind.Unexpected, "Could not save the AI usage.");
+            throw new CollectorException(CollectorErrorKind.Unexpected, "Não foi possível gravar o uso de IA.");
         }
     }
 

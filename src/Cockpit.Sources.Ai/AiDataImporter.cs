@@ -117,7 +117,7 @@ public sealed class AiDataImporter
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // The message is fixed on purpose: an exception message from the file system carries a folder path.
-            throw new CollectorException(CollectorErrorKind.ProviderError, "Could not import the existing MiniInfos history; will try again.");
+            throw new CollectorException(CollectorErrorKind.ProviderError, "Não foi possível importar o histórico do MiniInfos; tento de novo na próxima coleta.");
         }
         finally
         {

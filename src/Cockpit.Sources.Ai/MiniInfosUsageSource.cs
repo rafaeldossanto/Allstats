@@ -82,7 +82,7 @@ public sealed class MiniInfosUsageSource : IAiUsageSource
             {
                 throw new CollectorException(
                     CollectorErrorKind.NotConfigured,
-                    "The AI code was already started with another data folder; restart Cockpit.");
+                    "O código de IA já foi iniciado com outra pasta de dados; reinicie o Cockpit.");
             }
 
             return _providers = UsageProviders.Create();
