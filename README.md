@@ -9,7 +9,7 @@ Painel para Windows, open source, que junta numa tela só o que você acompanha 
 
 Nada é fixo para uma pessoa: contas, domínios e fontes são configuração, e haverá um modo demonstração com dados sintéticos.
 
-> **Estado: em construção.** Por enquanto existe só o esqueleto da solução (projetos, testes, CI e o Mongo local). Ainda não há telas nem coletores.
+> **Estado: em construção.** Já existem a base (configuração, cofre de segredos, criptografia de campo, agendador de coletores, modelo de dados, consultas de leitura e modo demonstração), os testes e o CI. Ainda não há telas nem coletores.
 
 ## Requisitos
 
@@ -38,6 +38,33 @@ git submodule update --init
 dotnet build -c Release
 dotnet test -c Release
 ```
+
+Os testes de `tests/Cockpit.Data.Tests` sobem um MongoDB descartável com Testcontainers, então precisam do Docker rodando. No CI eles rodam num job próprio em Linux, porque o runner Windows do GitHub não executa container Linux.
+
+## Configuração
+
+Tudo que não é segredo fica em `settings.json` (`%APPDATA%\Cockpit`): modo demonstração, nome do banco, liga/desliga e intervalo de cada fonte, Item IDs da Pluggy e a lista de sites. Os dados locais ficam em `%LOCALAPPDATA%\Cockpit`. Para trocar as pastas (por exemplo nos testes), defina `COCKPIT_SETTINGS_DIR` e `COCKPIT_DATA_DIR`.
+
+**Segredos nunca vão para arquivo.** Ficam no Gerenciador de Credenciais do Windows (entrada `Cockpit:<nome>`), e a variável de ambiente correspondente serve de alternativa. O cofre tem prioridade sobre a variável. Só o módulo `Cockpit.Core/Config` lê cofre e ambiente.
+
+| Segredo | Variável de ambiente |
+|---|---|
+| `MongoConnectionString` | `COCKPIT_MONGO_URI` |
+| `PluggyClientId` | `PLUGGY_CLIENT_ID` |
+| `PluggyClientSecret` | `PLUGGY_CLIENT_SECRET` |
+| `CloudflareApiToken` | `COCKPIT_CLOUDFLARE_API_TOKEN` |
+| `GoogleClientId` | `COCKPIT_GOOGLE_CLIENT_ID` |
+| `GoogleClientSecret` | `COCKPIT_GOOGLE_CLIENT_SECRET` |
+| `GoogleRefreshToken` | nenhuma (só o cofre) |
+| `DataKey` | nenhuma (só o cofre) |
+
+A `DataKey` (32 bytes aleatórios) cifra a descrição e o estabelecimento das transações. Ela é gerada uma única vez, quando o banco ainda não tem marca de chave. **Guarde uma cópia:** se o banco tiver dados cifrados e a chave sumir do cofre (ou for outra), o Cockpit para com um erro claro e não gera chave nova, porque isso deixaria os dados ilegíveis.
+
+Instantes são gravados em UTC; o "dia" é a data local do PC (`yyyy-MM-dd`). Valores em dinheiro são `decimal` (gravados como `Decimal128`).
+
+### Modo demonstração
+
+Com `demoMode` ligado o Cockpit usa o banco `cockpit_demo` (nunca o real), mostra dois sites fictícios e não roda nenhum coletor. O `DemoDataSeeder` preenche esse banco com 90 dias de dados sintéticos de todas as áreas, de forma determinística e repetível.
 
 ## MongoDB local
 
@@ -75,7 +102,8 @@ O hook usa o `gitleaks` se ele estiver instalado; se não estiver, só avisa e d
 src/Cockpit.App/    WPF: janelas e telas
 src/Cockpit.Core/   domínio sem UI
 src/Cockpit.Data/   acesso ao MongoDB
-tests/Cockpit.Tests/
+tests/Cockpit.Tests/       testes de unidade (Windows, sem Docker)
+tests/Cockpit.Data.Tests/  testes com MongoDB real (Docker)
 external/MiniInfos/ submódulo (somente leitura)
 compose.yaml        MongoDB local
 Docs/               plano e documentação

@@ -5,6 +5,7 @@
     <Project Path="src/Cockpit.Data/Cockpit.Data.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Cockpit.Data.Tests/Cockpit.Data.Tests.csproj" />
     <Project Path="tests/Cockpit.Tests/Cockpit.Tests.csproj" />
   </Folder>
 </Solution>

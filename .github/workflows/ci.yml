@@ -30,8 +30,24 @@ jobs:
       - name: Build
         run: dotnet build Cockpit.slnx -c Release
 
+      # Cockpit.Data.Tests needs Docker (Linux containers), which this runner cannot run: see the data-tests job.
       - name: Test
-        run: dotnet test --solution Cockpit.slnx -c Release --no-build
+        run: dotnet test --project tests/Cockpit.Tests/Cockpit.Tests.csproj -c Release --no-build
+
+  data-tests:
+    name: Data tests (MongoDB via Testcontainers)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # Only the projects the data tests need: the WPF app cannot build on Linux.
+      - name: Test
+        run: dotnet test --project tests/Cockpit.Data.Tests/Cockpit.Data.Tests.csproj -c Release
 
   gitleaks:
     name: Secret scan (full history)

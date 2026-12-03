@@ -1,0 +1,101 @@
+using Cockpit.Core.Collection;
+
+namespace Cockpit.Core.Config;
+
+/// <summary>Per-source switches in <c>settings.json</c>.</summary>
+public sealed record SourceSettings
+{
+    /// <summary>Whether the scheduler runs this source. Defaults to <c>true</c>.</summary>
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>Interval between runs; <c>null</c> uses the collector's <c>DefaultInterval</c>.</summary>
+    public TimeSpan? Interval { get; init; }
+}
+
+/// <summary>Finance settings.</summary>
+public sealed record FinanceSettings
+{
+    /// <summary>Pluggy Item IDs to read. They are identifiers, not credentials.</summary>
+    public IReadOnlyList<string> PluggyItemIds { get; init; } = [];
+}
+
+/// <summary>A site shown in the Sites area.</summary>
+public sealed record SiteSettings
+{
+    /// <summary>Stable identifier used as <c>site</c> in the database (for example <c>exemplo</c>).</summary>
+    public string Id { get; init; } = "";
+
+    /// <summary>Display name.</summary>
+    public string Name { get; init; } = "";
+
+    /// <summary>Public URL probed by the uptime check.</summary>
+    public string Url { get; init; } = "";
+
+    /// <summary>Cloudflare zone id (proxied sites), when the zone analytics apply.</summary>
+    public string? CloudflareZoneId { get; init; }
+
+    /// <summary>Cloudflare Web Analytics site tag (sites without proxy), when it applies.</summary>
+    public string? WebAnalyticsSiteTag { get; init; }
+}
+
+/// <summary>
+/// Everything configurable that is not a secret, stored in <c>settings.json</c>. Secrets never appear here:
+/// see <see cref="ISecretStore"/>.
+/// </summary>
+public sealed record CockpitSettings
+{
+    /// <summary>Suffix appended to <see cref="DatabaseName"/> in demonstration mode.</summary>
+    public const string DemoDatabaseSuffix = "_demo";
+
+    /// <summary>
+    /// Demonstration mode: reads the synthetic database (<see cref="EffectiveDatabaseName"/>), uses
+    /// <see cref="DemoCatalog.Sites"/> and runs no collector.
+    /// </summary>
+    public bool DemoMode { get; init; }
+
+    /// <summary>Name of the real MongoDB database. Defaults to <c>cockpit</c>.</summary>
+    public string DatabaseName { get; init; } = "cockpit";
+
+    /// <summary>Switches by source id (see <see cref="SourceIds"/>). A missing entry means enabled with the default interval.</summary>
+    public IReadOnlyDictionary<string, SourceSettings> Sources { get; init; } = new Dictionary<string, SourceSettings>();
+
+    /// <summary>Finance settings.</summary>
+    public FinanceSettings Finance { get; init; } = new();
+
+    /// <summary>Sites to monitor.</summary>
+    public IReadOnlyList<SiteSettings> Sites { get; init; } = [];
+
+    /// <summary>The database the app reads and writes now: <c>cockpit</c>, or <c>cockpit_demo</c> in demonstration mode.</summary>
+    public string EffectiveDatabaseName => DemoMode ? DatabaseName + DemoDatabaseSuffix : DatabaseName;
+
+    /// <summary>The sites the Sites area shows now: the configured ones, or the fictitious ones in demonstration mode.</summary>
+    public IReadOnlyList<SiteSettings> EffectiveSites => DemoMode ? DemoCatalog.Sites : Sites;
+
+    /// <summary>The switches of one source (defaults when absent).</summary>
+    public SourceSettings GetSource(string sourceId) =>
+        Sources.TryGetValue(sourceId, out SourceSettings? source) ? source : new SourceSettings();
+
+    /// <summary>
+    /// Whether the scheduler should run the source. Always <c>false</c> in demonstration mode, so real
+    /// collectors can never write into the synthetic database.
+    /// </summary>
+    public bool IsSourceActive(string sourceId) => !DemoMode && GetSource(sourceId).Enabled;
+
+    /// <summary>Returns a copy with one source's switches replaced.</summary>
+    public CockpitSettings WithSource(string sourceId, SourceSettings source)
+    {
+        var sources = new Dictionary<string, SourceSettings>(Sources) { [sourceId] = source };
+        return this with { Sources = sources };
+    }
+}
+
+/// <summary>Fixed fictitious data for demonstration mode.</summary>
+public static class DemoCatalog
+{
+    /// <summary>The demonstration sites (<c>example.com</c> domains only).</summary>
+    public static IReadOnlyList<SiteSettings> Sites { get; } =
+    [
+        new SiteSettings { Id = "exemplo", Name = "Exemplo", Url = "https://exemplo.com" },
+        new SiteSettings { Id = "portfolio", Name = "Portfólio", Url = "https://portfolio.example.com" },
+    ];
+}
