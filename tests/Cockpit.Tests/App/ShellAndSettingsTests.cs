@@ -26,7 +26,7 @@ public class ShellViewModelTests
             var ai = new AiViewModel(Ai, H.Context);
             var sites = new SitesViewModel(new FakeQuery<SitesOverview>(Samples.Sites()), H.Context);
             var health = new HealthViewModel(new FakeQuery<HealthOverview>(Samples.Health()), H.Context);
-            SettingsPage = new SettingsViewModel(H.Settings, H.Secrets, new FakeStartup(), H.Display);
+            SettingsPage = new SettingsViewModel(H.Settings, H.Secrets, new FakeStartup(), H.Display, new FakeHealthAccount(), H.Control);
             Shell = new ShellViewModel(
                 H.Settings, H.Secrets, Connector, H.Control, H.Hub, new SyncDispatcher(), H.Time, Clipboard, H.Navigation, H.Display,
                 new OverviewViewModel(finance, ai, sites, health, H.Navigation), finance, ai, sites, health, SettingsPage);
@@ -200,8 +200,70 @@ public class ShellViewModelTests
 
 public class SettingsViewModelTests
 {
-    private static SettingsViewModel Create(Harness h, FakeStartup? startup = null) =>
-        new(h.Settings, h.Secrets, startup ?? new FakeStartup(), h.Display);
+    private static SettingsViewModel Create(Harness h, FakeStartup? startup = null, FakeHealthAccount? health = null) =>
+        new(h.Settings, h.Secrets, startup ?? new FakeStartup(), h.Display, health ?? new FakeHealthAccount(), h.Control);
+
+    [Fact]
+    public async Task Signing_in_with_google_updates_the_state_and_refreshes_only_health()
+    {
+        var h = new Harness();
+        var account = new FakeHealthAccount();
+        SettingsViewModel vm = Create(h, health: account);
+        Assert.False(vm.HealthSignedIn);
+
+        await vm.SignInGoogleCommand.ExecuteAsync(null);
+
+        Assert.True(vm.HealthSignedIn);
+        Assert.False(vm.HealthMessageIsError);
+        Assert.Equal([SourceIds.Health], h.Control.Refreshed);
+        Assert.False(vm.SignInGoogleCommand.CanExecute(null));
+        Assert.True(vm.SignOutGoogleCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task A_failed_google_login_shows_the_safe_message_and_refreshes_nothing()
+    {
+        var h = new Harness();
+        var account = new FakeHealthAccount { Result = new(false, "O login com o Google foi cancelado.") };
+        SettingsViewModel vm = Create(h, health: account);
+
+        await vm.SignInGoogleCommand.ExecuteAsync(null);
+
+        Assert.False(vm.HealthSignedIn);
+        Assert.True(vm.HealthMessageIsError);
+        Assert.Equal("O login com o Google foi cancelado.", vm.HealthMessage);
+        Assert.Empty(h.Control.Refreshed);
+        Assert.True(vm.SignInGoogleCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Signing_out_of_google_forgets_the_login_and_wakes_the_health_source()
+    {
+        var h = new Harness();
+        var account = new FakeHealthAccount { IsSignedIn = true };
+        SettingsViewModel vm = Create(h, health: account);
+        Assert.True(vm.HealthSignedIn);
+
+        await vm.SignOutGoogleCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, account.SignOuts);
+        Assert.False(vm.HealthSignedIn);
+        Assert.Equal([SourceIds.Health], h.Control.Refreshed);
+    }
+
+    [Fact]
+    public void The_health_loopback_port_must_be_empty_or_a_valid_unprivileged_port()
+    {
+        SettingsViewModel vm = Create(new Harness());
+
+        vm.HealthLoopbackPort = "80";
+        vm.SaveCommand.Execute(null);
+        Assert.True(vm.MessageIsError);
+
+        vm.HealthLoopbackPort = "abc";
+        vm.SaveCommand.Execute(null);
+        Assert.True(vm.MessageIsError);
+    }
 
     [Fact]
     public void Secrets_exclude_the_data_key_and_the_refresh_token()

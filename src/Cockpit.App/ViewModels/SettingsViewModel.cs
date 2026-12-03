@@ -5,6 +5,7 @@ using Cockpit.App.Formatting;
 using Cockpit.App.Infrastructure;
 using Cockpit.Core.Collection;
 using Cockpit.Core.Config;
+using Cockpit.Sources.Health.Auth;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -177,13 +178,18 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private readonly ISettingsStore _settings;
     private readonly IStartupShortcut _startup;
+    private readonly IHealthAccount _health;
+    private readonly ICollectionControl _control;
     private bool _loading;
 
     /// <summary>Creates the page from the current settings.</summary>
-    public SettingsViewModel(ISettingsStore settings, ISecretStore secrets, IStartupShortcut startup, DisplayState display)
+    public SettingsViewModel(
+        ISettingsStore settings, ISecretStore secrets, IStartupShortcut startup, DisplayState display, IHealthAccount health, ICollectionControl control)
     {
         _settings = settings;
         _startup = startup;
+        _health = health;
+        _control = control;
         Display = display;
         Secrets = SecretCatalog.All
             .Where(k => !HiddenSecrets.Contains(k))
@@ -222,7 +228,33 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string _pluggyItemIds = string.Empty;
 
+
+    /// <summary>Whether a Google login is stored (the button reads "Sair" instead of "Entrar com Google").</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SignInGoogleCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SignOutGoogleCommand))]
+    private bool _healthSignedIn;
+
+    /// <summary>Whether a login is in progress (the system browser is open).</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SignInGoogleCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SignOutGoogleCommand))]
+    private bool _healthBusy;
+
+    /// <summary>The result of the last login or logout. Never carries a token, a code or a health value.</summary>
+    [ObservableProperty]
+    private string _healthMessage = string.Empty;
+
+    /// <summary>Whether <see cref="HealthMessage"/> is an error.</summary>
+    [ObservableProperty]
+    private bool _healthMessageIsError;
+
+    /// <summary>A fixed loopback port for the login redirect; empty means an ephemeral one (Desktop app clients).</summary>
+    [ObservableProperty]
+    private string _healthLoopbackPort = string.Empty;
+
     /// <summary>Whether closing the window hides the app in the tray (applied at once).</summary>
+
     [ObservableProperty]
     private bool _closeToTray = true;
 
@@ -286,6 +318,8 @@ public sealed partial class SettingsViewModel : ObservableObject
             CloseToTray = current.CloseToTray;
             StartWithWindows = _startup.IsOn;
             PluggyItemIds = string.Join(Environment.NewLine, current.Finance.PluggyItemIds);
+            HealthLoopbackPort = current.Health.LoopbackPort?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+            HealthSignedIn = _health.IsSignedIn;
 
             Sources.Clear();
             foreach (string id in SourceIds.All)
@@ -324,6 +358,59 @@ public sealed partial class SettingsViewModel : ObservableObject
             _loading = false;
         }
     }
+
+
+    /// <summary>
+    /// Opens the system browser on Google's consent page and waits for the return (the listener is open only meanwhile).
+    /// On success the refresh token is in the vault and the health source runs at once.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanSignIn))]
+    private async Task SignInGoogleAsync()
+    {
+        HealthBusy = true;
+        HealthMessage = "Aguardando o login no navegador…";
+        HealthMessageIsError = false;
+        try
+        {
+            HealthSignInResult result = await _health.SignInAsync();
+            HealthSignedIn = _health.IsSignedIn;
+            HealthMessage = result.Message;
+            HealthMessageIsError = !result.Succeeded;
+            if (result.Succeeded)
+            {
+                HealthMessage = "Login concluído. Buscando o histórico dos últimos 90 dias…";
+                await _control.RefreshNowAsync(SourceIds.Health);
+                HealthMessage = "Login concluído.";
+            }
+        }
+        finally
+        {
+            HealthBusy = false;
+        }
+    }
+
+    private bool CanSignIn() => !HealthBusy && !HealthSignedIn;
+
+    /// <summary>Forgets the Google login (and asks Google to revoke it).</summary>
+    [RelayCommand(CanExecute = nameof(CanSignOut))]
+    private async Task SignOutGoogleAsync()
+    {
+        HealthBusy = true;
+        try
+        {
+            await _health.SignOutAsync();
+            HealthSignedIn = _health.IsSignedIn;
+            HealthMessage = "Você saiu da conta do Google. Os dados já coletados continuam no painel.";
+            HealthMessageIsError = false;
+            await _control.RefreshNowAsync(SourceIds.Health);
+        }
+        finally
+        {
+            HealthBusy = false;
+        }
+    }
+
+    private bool CanSignOut() => !HealthBusy && HealthSignedIn;
 
     /// <summary>Adds an empty site to the list.</summary>
     [RelayCommand]
@@ -456,12 +543,27 @@ public sealed partial class SettingsViewModel : ObservableObject
             .Distinct(StringComparer.Ordinal)
             .ToArray();
 
+
+        int? loopbackPort = null;
+        string portText = HealthLoopbackPort.Trim();
+        if (portText.Length > 0)
+        {
+            if (!int.TryParse(portText, NumberStyles.None, CultureInfo.InvariantCulture, out int port) || port is < 1024 or > 65535)
+            {
+                error = "A porta do login do Google precisa ser um número entre 1024 e 65535 (ou ficar vazia).";
+                return false;
+            }
+
+            loopbackPort = port;
+        }
+
         settings = _settings.Current with
         {
             DemoMode = DemoMode,
             Sources = sources,
             Sites = sites,
             Finance = new FinanceSettings { PluggyItemIds = itemIds },
+            Health = new HealthSettings { LoopbackPort = loopbackPort },
         };
         error = string.Empty;
         return true;

@@ -4,6 +4,7 @@ using Cockpit.Core;
 using Cockpit.Data;
 using Cockpit.Sources.Ai;
 using Cockpit.Sources.Finance;
+using Cockpit.Sources.Health;
 using Cockpit.Sources.Sites;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -35,6 +36,7 @@ public static class CockpitHost
         services.AddCockpitAiSource();
         services.AddCockpitFinanceSource();
         services.AddCockpitSitesSource();
+        services.AddCockpitHealthSource();
 
         services.AddSingleton(dispatcher);
         services.AddSingleton<ICollectionControl, SchedulerCollectionControl>();

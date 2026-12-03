@@ -19,6 +19,16 @@ public sealed record FinanceSettings
     public IReadOnlyList<string> PluggyItemIds { get; init; } = [];
 }
 
+/// <summary>Health (Google login) settings.</summary>
+public sealed record HealthSettings
+{
+    /// <summary>
+    /// A fixed port for the login's loopback redirect (<c>http://127.0.0.1:port/</c>), or <c>null</c> for an ephemeral one.
+    /// Only needed with a "Web Server" OAuth client, which accepts nothing but redirect URIs registered with their port.
+    /// </summary>
+    public int? LoopbackPort { get; init; }
+}
+
 /// <summary>A site shown in the Sites area.</summary>
 public sealed record SiteSettings
 {
@@ -73,6 +83,9 @@ public sealed record CockpitSettings
 
     /// <summary>Finance settings.</summary>
     public FinanceSettings Finance { get; init; } = new();
+
+    /// <summary>Health settings.</summary>
+    public HealthSettings Health { get; init; } = new();
 
     /// <summary>Sites to monitor.</summary>
     public IReadOnlyList<SiteSettings> Sites { get; init; } = [];

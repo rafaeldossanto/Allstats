@@ -102,6 +102,50 @@
         </StackPanel>
       </Border>
 
+      <!-- Saúde (login do Google) -->
+      <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+        <StackPanel>
+          <TextBlock Text="Saúde (Google)" Style="{StaticResource SectionTitle}" />
+          <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,10"
+                     Text="Salve antes o Client ID (e o Client Secret) do Google em Segredos, mais abaixo. O login abre o navegador do Windows e pede só permissões de leitura (atividade, sinais vitais e sono). O Cockpit guarda no cofre apenas a permissão de acesso contínuo." />
+          <StackPanel Orientation="Horizontal">
+            <Button Content="Entrar com Google" Style="{StaticResource AccentButton}" Command="{Binding SignInGoogleCommand}" />
+            <Button Content="Sair" Margin="8,0,0,0" Command="{Binding SignOutGoogleCommand}" />
+            <TextBlock VerticalAlignment="Center" Margin="12,0,0,0">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                  <Setter Property="Text" Value="não conectado" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding HealthSignedIn}" Value="True">
+                      <Setter Property="Text" Value="conectado (cofre)" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </StackPanel>
+          <TextBlock Text="{Binding HealthMessage}" TextWrapping="Wrap" Margin="0,8,0,0"
+                     Visibility="{Binding HealthMessage, Converter={StaticResource TextVisible}}">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{StaticResource GoodBrush}" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding HealthMessageIsError}" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource BadBrush}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+          <StackPanel Margin="0,12,0,0">
+            <TextBlock Text="Porta fixa do login (opcional)" Style="{StaticResource Caption}" />
+            <TextBox Text="{Binding HealthLoopbackPort, UpdateSourceTrigger=PropertyChanged}" MaxWidth="160" HorizontalAlignment="Left" />
+            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,0"
+                       Text="Deixe vazia com um cliente do tipo App para computador. Só um cliente do tipo Servidor web precisa dela: cadastre http://127.0.0.1:PORTA/ nos redirecionamentos autorizados e salve a configuração antes de entrar." />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
       <!-- Salvar -->
       <StackPanel Orientation="Horizontal" Margin="0,0,0,24">
         <Button Content="Salvar configurações" Style="{StaticResource AccentButton}" Command="{Binding SaveCommand}" />
