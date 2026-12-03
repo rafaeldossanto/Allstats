@@ -78,4 +78,54 @@ public class ActivityViewModelTests
 
         Assert.False(activity.IsMasked);
     }
+
+    [Fact]
+    public async Task The_highlights_follow_the_metric_and_hide_money()
+    {
+        (Harness h, _, AiViewModel ai, ActivityViewModel activity) = Rig();
+        await ai.RefreshAsync();
+
+        Assert.Equal(6, activity.Highlights.Count);
+        Assert.Equal("Dias com atividade", activity.Highlights[0].Label);
+        Assert.All(activity.Highlights.Skip(2).Take(3), f => Assert.Contains("tokens", f.Value, StringComparison.Ordinal));
+
+        activity.IsSpending = true;
+
+        Assert.All(activity.Highlights.Skip(2).Take(3), f => Assert.Contains("R$", f.Value, StringComparison.Ordinal));
+
+        h.Display.HideValues = true;
+
+        Assert.DoesNotContain(activity.Highlights, f => f.Value.Contains("R$", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_year_without_activity_says_so_instead_of_facts()
+    {
+        var h = new Harness();
+        string today = DayKey.Today(h.Time);
+        string from = ActivityCalendar.FirstDay(today);
+        IReadOnlyList<string> days = DayKey.Range(from, today);
+        var query = new FakeActivityQuery(new ActivityOverview(
+            from, today, days.Select(d => new DailyPoint<long>(d, 0)).ToList(), days.Select(d => new DailyPoint<decimal>(d, 0m)).ToList()));
+        var finance = new FinanceViewModel(new FakeQuery<FinanceOverview>(Samples.Finance()), h.Context);
+        var ai = new AiViewModel(new FakeQuery<AiOverview>(Samples.Ai()), h.Context);
+        var activity = new ActivityViewModel(query, h.Display, ai, finance);
+
+        await ai.RefreshAsync();
+
+        ActivityFact only = Assert.Single(activity.Highlights);
+        Assert.Equal("Sem atividade", only.Label);
+    }
+
+    [Theory]
+    [InlineData(120, 100, "+20% vs. 30 dias antes")]
+    [InlineData(80, 100, "−20% vs. 30 dias antes")]
+    [InlineData(100, 100, "0% vs. 30 dias antes")]
+    [InlineData(50, 0, "nada nos 30 dias antes")]
+    [InlineData(0, 0, "igual aos 30 dias antes")]
+    public void The_30_day_change_reads_as_a_percentage(int last, int previous, string expected)
+    {
+        Assert.Equal(expected, ActivityViewModel.Change(last, previous));
+    }
 }
+

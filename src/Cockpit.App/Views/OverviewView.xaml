@@ -34,8 +34,9 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
 
-      <!-- The alerts. -->
-      <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+      <!-- The alerts and, beside them, what comes in the next days. Without anything coming, the alerts take the whole line. -->
+      <UniformGrid Rows="1" Margin="0,0,-12,0">
+      <Border Style="{StaticResource Card}" Margin="0,0,12,12">
         <StackPanel>
           <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
             <Border Style="{StaticResource IconBadge}" Width="28" Height="28" CornerRadius="14" Tag="{StaticResource WarnBrush}">
@@ -43,8 +44,10 @@
             </Border>
             <TextBlock Text="{Binding Alerts.Summary}" Style="{StaticResource SectionTitle}" Margin="10,0,0,0" VerticalAlignment="Center" />
           </StackPanel>
-          <TextBlock Text="Nenhum alerta no momento." Style="{StaticResource Caption}"
-                     Visibility="{Binding Alerts.HasNoAlerts, Converter={StaticResource BoolVisible}}" />
+          <StackPanel Visibility="{Binding Alerts.HasNoAlerts, Converter={StaticResource BoolVisible}}">
+            <TextBlock Text="Tudo em dia" FontSize="17" FontWeight="Bold" />
+            <TextBlock Text="Nenhuma fatura vencendo, limites de IA folgados e sites no ar." Style="{StaticResource Caption}" TextWrapping="Wrap" />
+          </StackPanel>
           <ItemsControl ItemsSource="{Binding Alerts.Items}" Visibility="{Binding Alerts.HasAlerts, Converter={StaticResource BoolVisible}}">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
@@ -78,6 +81,44 @@
         </StackPanel>
       </Border>
 
+      <!-- Próximos dias: bills, AI limits and cycles, certificates. -->
+      <Border Style="{StaticResource Card}" Margin="0,0,12,12" DataContext="{Binding Agenda}"
+              Visibility="{Binding HasItems, FallbackValue=Collapsed, Converter={StaticResource BoolVisible}}">
+        <StackPanel>
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+            <Border Style="{StaticResource IconBadge}" Width="28" Height="28" CornerRadius="14" Tag="{StaticResource AccentBrush}">
+              <TextBlock Text="&#xE823;" Style="{StaticResource Icon}" FontSize="13" />
+            </Border>
+            <TextBlock Text="Próximos dias" Style="{StaticResource SectionTitle}" Margin="10,0,0,0" VerticalAlignment="Center" />
+          </StackPanel>
+          <ItemsControl ItemsSource="{Binding Items}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="0,4">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <Border Style="{StaticResource IconBadge}" Width="26" Height="26" CornerRadius="13" Margin="0,0,12,0" VerticalAlignment="Center"
+                          Tag="{Binding Page, Converter={StaticResource AreaAccent}}">
+                    <TextBlock Text="{Binding Page, Converter={StaticResource AreaGlyph}}" Style="{StaticResource Icon}" FontSize="12" />
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Style="{StaticResource Caption}" FontSize="12" TextTrimming="CharacterEllipsis">
+                      <Run Text="{Binding DateText, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding WhenText, Mode=OneWay}" />
+                    </TextBlock>
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" Text="{Binding Detail}" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+      </UniformGrid>
+
       <!-- The activity calendar: one rounded square per day of the last year, tokens or spending (picked by the icons). -->
       <Border Style="{StaticResource Card}" Margin="0,0,0,12" DataContext="{Binding Activity}"
               Visibility="{Binding HasData, FallbackValue=Collapsed, Converter={StaticResource BoolVisible}}">
@@ -105,8 +146,14 @@
             </StackPanel>
           </Grid>
 
-          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,10,0,0"
-                        Visibility="{Binding IsMasked, Converter={StaticResource NotBoolVisible}}">
+          <!-- The calendar on the left; the highlights fill the rest of the line (the calendar has a fixed width). -->
+          <Grid Margin="0,10,0,0" Visibility="{Binding IsMasked, Converter={StaticResource NotBoolVisible}}">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="3*" MaxWidth="850" />
+              <ColumnDefinition Width="*" MinWidth="250" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
             <Grid HorizontalAlignment="Left">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="32" />
@@ -166,12 +213,8 @@
             </Grid>
           </ScrollViewer>
 
-          <TextBlock Text="Valores ocultos. Mostre os valores para ver os gastos por dia." Style="{StaticResource Caption}" Margin="0,16,0,0"
-                     Visibility="{Binding IsMasked, Converter={StaticResource BoolVisible}}" />
-
           <!-- Legend. -->
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0"
-                      Visibility="{Binding IsMasked, Converter={StaticResource NotBoolVisible}}">
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
             <TextBlock Text="Menos" Style="{StaticResource Caption}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
             <ItemsControl ItemsSource="{Binding Legend}" VerticalAlignment="Center">
               <ItemsControl.ItemsPanel>
@@ -187,6 +230,32 @@
             </ItemsControl>
             <TextBlock Text="Mais" Style="{StaticResource Caption}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0" />
           </StackPanel>
+            </StackPanel>
+
+            <!-- Highlights of the metric shown. -->
+            <ItemsControl Grid.Column="1" ItemsSource="{Binding Highlights}" Margin="22,0,-8,-8" VerticalAlignment="Top">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <UniformGrid Columns="2" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Background="{StaticResource Surface3Brush}" CornerRadius="14" Padding="14,9,12,9" Margin="0,0,8,8">
+                    <StackPanel>
+                      <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Value}" FontSize="17" FontWeight="Bold" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Note}" Style="{StaticResource Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis"
+                                 Visibility="{Binding Note, Converter={StaticResource TextVisible}}" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Grid>
+
+          <TextBlock Text="Valores ocultos. Mostre os valores para ver os gastos por dia." Style="{StaticResource Caption}" Margin="0,16,0,0"
+                     Visibility="{Binding IsMasked, Converter={StaticResource BoolVisible}}" />
         </StackPanel>
       </Border>
 

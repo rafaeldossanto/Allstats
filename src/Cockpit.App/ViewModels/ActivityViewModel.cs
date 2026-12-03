@@ -24,6 +24,12 @@ public enum ActivityMetric
 /// <param name="IsVisible">False for the days after today in the last column (the square is left empty).</param>
 public sealed record ActivityCell(string Day, int Level, ActivityMetric Metric, string Tooltip, bool IsVisible = true);
 
+/// <summary>One fact of the "Destaques" panel beside the calendar.</summary>
+/// <param name="Label">What it is: <c>Sequência atual</c>.</param>
+/// <param name="Value">The figure, masked for money while values are hidden.</param>
+/// <param name="Note">A short context line, or empty.</param>
+public sealed record ActivityFact(string Label, string Value, string Note);
+
 /// <summary>One column of the calendar: a week from Sunday to Saturday.</summary>
 /// <param name="MonthLabel">The month name when this column starts a month, otherwise empty.</param>
 /// <param name="Days">Seven cells, Sunday first.</param>
@@ -81,6 +87,10 @@ public sealed partial class ActivityViewModel : ObservableObject
     /// <summary>The total of the year for the metric shown.</summary>
     [ObservableProperty]
     private string _summary = string.Empty;
+
+    /// <summary>The facts beside the calendar for the metric shown (one notice when the year has nothing).</summary>
+    [ObservableProperty]
+    private IReadOnlyList<ActivityFact> _highlights = [];
 
     /// <summary>Whether anything was read yet.</summary>
     [ObservableProperty]
@@ -208,6 +218,52 @@ public sealed partial class ActivityViewModel : ObservableObject
         }
 
         Weeks = weeks;
+        Highlights = Facts(ActivityHighlights.From(_last.Tokens.Select(p => p.Day).ToList(), values), metric);
         Legend = Enumerable.Range(0, ActivityCalendar.Levels + 1).Select(l => new ActivityLegendCell(l, metric)).ToList();
+    }
+
+    private IReadOnlyList<ActivityFact> Facts(ActivityHighlights h, ActivityMetric metric)
+    {
+        bool tokens = metric == ActivityMetric.Tokens;
+        if (!h.HasActivity)
+        {
+            return
+            [
+                new ActivityFact(
+                    "Sem atividade",
+                    PtBr.Missing,
+                    tokens ? "Nenhum uso de IA no último ano." : "Nenhum gasto no último ano."),
+            ];
+        }
+
+        string Amount(decimal value) => tokens ? $"{PtBr.Tokens((long)value)} tokens" : _display.Money(value);
+        static string Days(int count) => count == 1 ? "1 dia" : $"{count} dias";
+
+        string best = h.BestDay is null ? string.Empty : DayKey.Parse(h.BestDay).ToString("ddd, dd/MM/yyyy", Culture);
+        string weekday = h.StrongestWeekday is { } day ? Culture.DateTimeFormat.GetDayName(day) : PtBr.Missing;
+        weekday = weekday.Length > 0 ? char.ToUpper(weekday[0], Culture) + weekday[1..] : weekday;
+
+        return
+        [
+            new ActivityFact("Dias com atividade", h.ActiveDays.ToString(Culture), $"de {h.Days} dias no período"),
+            new ActivityFact("Sequência atual", Days(h.CurrentStreak), $"recorde: {Days(h.LongestStreak)}"),
+            new ActivityFact("Melhor dia", Amount(h.BestValue), best),
+            new ActivityFact("Últimos 30 dias", Amount(h.Last30), Change(h.Last30, h.Previous30)),
+            new ActivityFact("Média por dia ativo", Amount(h.AveragePerActiveDay), tokens ? "nos dias com uso" : "nos dias com gasto"),
+            new ActivityFact("Dia mais forte", weekday, tokens ? "mais tokens somados" : "mais gastos somados"),
+        ];
+    }
+
+    /// <summary><c>+12% vs. 30 dias antes</c>, or a note when there is nothing to compare with.</summary>
+    internal static string Change(decimal last, decimal previous)
+    {
+        if (previous <= 0)
+        {
+            return last > 0 ? "nada nos 30 dias antes" : "igual aos 30 dias antes";
+        }
+
+        decimal percent = Math.Round((last - previous) / previous * 100, MidpointRounding.AwayFromZero);
+        string sign = percent > 0 ? "+" : percent < 0 ? "−" : string.Empty;
+        return $"{sign}{Math.Abs(percent).ToString("0", Culture)}% vs. 30 dias antes";
     }
 }

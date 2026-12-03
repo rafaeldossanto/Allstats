@@ -10,11 +10,12 @@ public sealed partial class OverviewViewModel
     /// <summary>Creates the page.</summary>
     public OverviewViewModel(
         FinanceViewModel finance, AiViewModel ai, SitesViewModel sites, HealthViewModel health, AlertsViewModel alerts, NavigationState navigation,
-        ActivityViewModel? activity = null)
+        ActivityViewModel? activity = null, AgendaViewModel? agenda = null)
     {
         _navigation = navigation;
         Alerts = alerts;
         Activity = activity;
+        Agenda = agenda;
         Areas = [finance, ai, sites, health];
         Strip = [finance, ai, sites, health, health.Sleep];
     }
@@ -27,6 +28,9 @@ public sealed partial class OverviewViewModel
 
     /// <summary>The GitHub-style calendar of tokens and spending (<c>null</c> in tests that do not need it).</summary>
     public ActivityViewModel? Activity { get; }
+
+    /// <summary>The "Próximos dias" card beside the alerts (<c>null</c> in tests that do not need it).</summary>
+    public AgendaViewModel? Agenda { get; }
 
     /// <summary>The areas, in display order. The strip at the top and the cards below both show them.</summary>
     public IReadOnlyList<AreaViewModel> Areas { get; }

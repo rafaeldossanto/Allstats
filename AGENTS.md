@@ -107,6 +107,8 @@ dotnet test -c Release
 
 - The overview has a GitHub-style calendar: one rounded square per day of the last 53 weeks, coloured in the app blue by AI tokens or by money spent, picked by two icons. Contract and pure rules (range, quartile intensity) in `Cockpit.Core/Overview/Activity.cs`; `ActivityQuery` (Data) sums `ai_daily` and the transactions that count as spending (`SpendingRules`), reading dates and amounts only, never descriptions.
 - `ActivityViewModel` reloads after every read of the AI and finance areas. While values are hidden, the spending calendar is replaced by a notice and its tooltips are masked.
+- Beside the calendar, "Destaques" (`ActivityHighlights`, Core) fills the line: active days, current and longest streak, best day, last 30 days against the 30 before, average per active day, strongest weekday. A year with nothing shows one notice instead. Money goes through `DisplayState.Money`.
+- Beside the alerts, "Próximos dias" (`AgendaRules`, Core; `AgendaViewModel`, App) lists the next 30 days from the overviews already read: bills (amount masked while values are hidden), AI weekly resets and plan renewals, certificate expiries, at most 6. With nothing coming the card collapses and the alerts take the whole line.
 
 ## Installer and updates (T12)
 
