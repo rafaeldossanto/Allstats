@@ -414,9 +414,8 @@ public static class DemoDataGenerator
     private static List<HealthDailyDocument> Health(IReadOnlyList<string> days)
     {
         var result = new List<HealthDailyDocument>();
-        for (int i = 0; i < days.Count; i++)
+        foreach (string day in days)
         {
-            string day = days[i];
             double active = DayKey.Parse(day).DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? 1.15 : 1.0;
             int steps = (int)((4000 + (Unit($"steps|{day}") * 9000)) * active);
             result.Add(new HealthDailyDocument
@@ -426,9 +425,9 @@ public static class DemoDataGenerator
                 ActiveZoneMinutes = (int)(10 + (Unit($"azm|{day}") * 60)),
                 RestingHeartRate = 56 + (int)(Unit($"rhr|{day}") * 5),
                 HeartRateVariabilityMs = Math.Round(38 + (Unit($"hrv|{day}") * 24), 1),
-                Spo2Percent = i % 5 == 4 ? null : Math.Round(94 + (Unit($"spo2|{day}") * 4), 1),
+                Spo2Percent = Unit($"spo2gap|{day}") < 0.2 ? null : Math.Round(94 + (Unit($"spo2|{day}") * 4), 1),
                 SleepMinutes = 330 + (int)(Unit($"sleep|{day}") * 170),
-                WeightKg = i % 3 == 0 ? Math.Round(78 - (i * 0.01) + (Unit($"weight|{day}") * 0.6), 1) : null,
+                WeightKg = Unit($"weightday|{day}") < 0.33 ? Math.Round(77 + (Unit($"weight|{day}") * 1.5), 1) : null,
                 DistanceKm = Math.Round(steps * 0.00075, 2),
             });
         }

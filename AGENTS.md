@@ -23,7 +23,8 @@ Cockpit is an open source Windows dashboard (.NET 10 + WPF) that gathers finance
 src/Cockpit.App/      WPF: windows, cards, tray, Settings
 src/Cockpit.Core/     UI-free domain: config, scheduler, collectors, rules
 src/Cockpit.Data/     MongoDB: repositories, indexes, field encryption
-tests/Cockpit.Tests/  xUnit v3
+tests/Cockpit.Tests/       xUnit v3, unit tests (Windows, no Docker)
+tests/Cockpit.Data.Tests/  xUnit v3, tests against a real MongoDB via Testcontainers (needs Docker)
 external/MiniInfos/   git submodule, read-only, pinned to a commit
 compose.yaml          local MongoDB, 127.0.0.1 only
 Docs/                 plan and documentation
@@ -49,3 +50,14 @@ dotnet test -c Release
 ```
 
 `dotnet test` uses the Microsoft Testing Platform runner (set in `global.json`), as required by xUnit v3 on the .NET 10 SDK.
+
+`Cockpit.Data.Tests` needs Docker running (Testcontainers starts a throwaway `mongo:8` with disposable credentials). In CI it runs in its own `data-tests` job on `ubuntu-latest`; the Windows job runs only `Cockpit.Tests`, because the Windows runner cannot run Linux containers. Tests never touch the owner's real vault entries (`Cockpit:*`): the Credential Manager test uses a random `Cockpit-Test-<guid>:` prefix and removes what it creates.
+
+## Core contracts (T02)
+
+- Config, vault and environment: only in `Cockpit.Core/Config` (`ISettingsStore`, `ISecretStore`, `SecretKey`). Everything else gets them injected.
+- Time: always `TimeProvider`. Instants are UTC; the *day* is the local date as `yyyy-MM-dd` (`DayKey`).
+- Money: `decimal`, stored as `Decimal128`. Transactions store a positive amount plus a direction.
+- Sensitive text goes through `IFieldProtector` with the context `collection.field`; repositories do it for you.
+- A collector implements `ICollector`, throws `CollectorException` with a safe message (no data, no URL) and is run by `CollectorScheduler`. Screens read only the `I*OverviewQuery` interfaces.
+- Call `DatabaseInitializer.InitializeAsync` once at startup, and again after the database changes (demonstration mode).

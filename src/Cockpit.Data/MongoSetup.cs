@@ -32,6 +32,7 @@ internal static class MongoSetup
             {
                 new CamelCaseElementNameConvention(),
                 new IgnoreExtraElementsConvention(true),
+                new IgnoreIfNullConvention(true),
                 new EnumRepresentationConvention(BsonType.String),
             };
             ConventionRegistry.Register("Cockpit", pack, type => type.Namespace?.StartsWith("Cockpit.Data", StringComparison.Ordinal) == true);
