@@ -1,0 +1,56 @@
+namespace Cockpit.Core.Config;
+
+/// <summary>The catalog of secrets Cockpit knows. Values live in the credential vault or the environment.</summary>
+public enum SecretKey
+{
+    /// <summary>MongoDB connection string. Environment alternative: <c>COCKPIT_MONGO_URI</c>.</summary>
+    MongoConnectionString,
+
+    /// <summary>Pluggy client id. Environment alternative: <c>PLUGGY_CLIENT_ID</c>.</summary>
+    PluggyClientId,
+
+    /// <summary>Pluggy client secret. Environment alternative: <c>PLUGGY_CLIENT_SECRET</c>.</summary>
+    PluggyClientSecret,
+
+    /// <summary>Cloudflare read-only API token. Environment alternative: <c>COCKPIT_CLOUDFLARE_API_TOKEN</c>.</summary>
+    CloudflareApiToken,
+
+    /// <summary>Google OAuth client id. Environment alternative: <c>COCKPIT_GOOGLE_CLIENT_ID</c>.</summary>
+    GoogleClientId,
+
+    /// <summary>Google OAuth client secret. Environment alternative: <c>COCKPIT_GOOGLE_CLIENT_SECRET</c>.</summary>
+    GoogleClientSecret,
+
+    /// <summary>Google OAuth refresh token. Vault only, no environment alternative.</summary>
+    GoogleRefreshToken,
+
+    /// <summary>Base64 of the 32-byte field-encryption key. Vault only, no environment alternative.</summary>
+    DataKey,
+}
+
+/// <summary>Static facts about each <see cref="SecretKey"/>.</summary>
+public static class SecretCatalog
+{
+    /// <summary>Prefix of the Credential Manager target: the full target is <c>Cockpit:&lt;key&gt;</c>.</summary>
+    public const string VaultTargetPrefix = "Cockpit:";
+
+    /// <summary>Every secret in the catalog.</summary>
+    public static IReadOnlyList<SecretKey> All { get; } = Enum.GetValues<SecretKey>();
+
+    /// <summary>The environment variable that can supply the secret, or <c>null</c> when it is vault-only.</summary>
+    public static string? EnvironmentVariable(SecretKey key) => key switch
+    {
+        SecretKey.MongoConnectionString => "COCKPIT_MONGO_URI",
+        SecretKey.PluggyClientId => "PLUGGY_CLIENT_ID",
+        SecretKey.PluggyClientSecret => "PLUGGY_CLIENT_SECRET",
+        SecretKey.CloudflareApiToken => "COCKPIT_CLOUDFLARE_API_TOKEN",
+        SecretKey.GoogleClientId => "COCKPIT_GOOGLE_CLIENT_ID",
+        SecretKey.GoogleClientSecret => "COCKPIT_GOOGLE_CLIENT_SECRET",
+        SecretKey.GoogleRefreshToken => null,
+        SecretKey.DataKey => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(key), key, null),
+    };
+
+    /// <summary>The name under which the vault stores the secret (the vault adds its own prefix).</summary>
+    public static string VaultName(SecretKey key) => key.ToString();
+}
