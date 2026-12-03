@@ -64,14 +64,14 @@ public static class DemoDataGenerator
 
     private static readonly Spend[] DailySpends =
     [
-        new("Mercado Exemplo", "COMPRA MERCADO EXEMPLO", "Alimentação", 35m, 260m),
-        new("Padaria Exemplo", "PADARIA EXEMPLO", "Alimentação", 8m, 45m),
-        new("Restaurante Exemplo", "RESTAURANTE EXEMPLO", "Alimentação", 40m, 140m),
-        new("Posto Exemplo", "POSTO EXEMPLO", "Transporte", 90m, 260m),
-        new("Transporte Exemplo", "APP TRANSPORTE EXEMPLO", "Transporte", 14m, 48m),
-        new("Farmácia Exemplo", "FARMACIA EXEMPLO", "Saúde", 22m, 180m),
-        new("Cinema Exemplo", "CINEMA EXEMPLO", "Lazer", 30m, 90m),
-        new("Livraria Exemplo", "LIVRARIA EXEMPLO", "Lazer", 35m, 150m),
+        new("Mercado Exemplo", "COMPRA MERCADO EXEMPLO", "Groceries", 35m, 260m),
+        new("Padaria Exemplo", "PADARIA EXEMPLO", "Groceries", 8m, 45m),
+        new("Restaurante Exemplo", "RESTAURANTE EXEMPLO", "Eating out", 40m, 140m),
+        new("Posto Exemplo", "POSTO EXEMPLO", "Gas stations", 90m, 260m),
+        new("Transporte Exemplo", "APP TRANSPORTE EXEMPLO", "Taxi and ride-hailing", 14m, 48m),
+        new("Farmácia Exemplo", "FARMACIA EXEMPLO", "Pharmacy", 22m, 180m),
+        new("Cinema Exemplo", "CINEMA EXEMPLO", "Entertainment", 30m, 90m),
+        new("Livraria Exemplo", "LIVRARIA EXEMPLO", "Bookstore", 35m, 150m),
     ];
 
     /// <summary>Generates the data set for the 90 days ending today (local day of <paramref name="time"/>).</summary>
@@ -154,7 +154,8 @@ public static class DemoDataGenerator
             int dom = DayKey.Parse(day).Day;
             int counter = 0;
 
-            void Add(string merchant, string description, string category, decimal amount, FinanceTransactionDirection direction, string account)
+            // Writes the transaction only; the balance of the account is the caller's business.
+            void Record(string merchant, string description, string category, decimal amount, FinanceTransactionDirection direction, string account)
             {
                 bool pending = string.CompareOrdinal(day, recent) >= 0 && direction == FinanceTransactionDirection.Out && Unit($"pending|{day}|{counter}") < 0.3;
                 transactions.Add(new FinanceTransactionData
@@ -169,13 +170,19 @@ public static class DemoDataGenerator
                     Category = category,
                     Status = pending ? FinanceTransactionStatus.Pending : FinanceTransactionStatus.Posted,
                 });
-                if (direction == FinanceTransactionDirection.In)
+            }
+
+            void Add(string merchant, string description, string category, decimal amount, FinanceTransactionDirection direction, string account)
+            {
+                Record(merchant, description, category, amount, direction, account);
+                if (account == CardId)
+                {
+                    // A purchase raises the open bill; a refund lowers it.
+                    cardOpen += direction == FinanceTransactionDirection.Out ? amount : -amount;
+                }
+                else if (direction == FinanceTransactionDirection.In)
                 {
                     checking += amount;
-                }
-                else if (account == CardId)
-                {
-                    cardOpen += amount;
                 }
                 else
                 {
@@ -185,27 +192,49 @@ public static class DemoDataGenerator
 
             if (dom == 5)
             {
-                Add("Empresa Exemplo", "SALARIO EMPRESA EXEMPLO", "Renda", 9200m, FinanceTransactionDirection.In, CheckingId);
+                Add("Empresa Exemplo", "SALARIO EMPRESA EXEMPLO", "Salary", 9200m, FinanceTransactionDirection.In, CheckingId);
             }
 
             if (dom == 8)
             {
-                Add("Aluguel Exemplo", "ALUGUEL EXEMPLO", "Moradia", 1800m, FinanceTransactionDirection.Out, CheckingId);
+                Add("Aluguel Exemplo", "ALUGUEL EXEMPLO", "Rent", 1800m, FinanceTransactionDirection.Out, CheckingId);
             }
 
             if (dom == 12)
             {
-                Add("Streaming Exemplo", "STREAMING EXEMPLO", "Assinaturas", 39.90m, FinanceTransactionDirection.Out, CardId);
+                Add("Streaming Exemplo", "STREAMING EXEMPLO", "Video streaming", 39.90m, FinanceTransactionDirection.Out, CardId);
             }
 
             if (dom == 15)
             {
-                Add("Internet Exemplo", "INTERNET EXEMPLO", "Moradia", 119.90m, FinanceTransactionDirection.Out, CheckingId);
+                Add("Internet Exemplo", "INTERNET EXEMPLO", "Internet", 119.90m, FinanceTransactionDirection.Out, CheckingId);
             }
 
             if (dom == 18)
             {
-                Add("Energia Exemplo", "ENERGIA EXEMPLO", "Moradia", Between($"energy|{day}", 140m, 220m), FinanceTransactionDirection.Out, CheckingId);
+                Add("Energia Exemplo", "ENERGIA EXEMPLO", "Electricity", Between($"energy|{day}", 140m, 220m), FinanceTransactionDirection.Out, CheckingId);
+            }
+
+            if (dom == 20)
+            {
+                // Between the owner's own accounts: a debit on one side, a credit on the other, never spending.
+                Record("Banco Exemplo", "TRANSFERENCIA PARA POUPANCA EXEMPLO", "Same person transfer", 300m, FinanceTransactionDirection.Out, CheckingId);
+                Record("Banco Exemplo", "TRANSFERENCIA DA CONTA CORRENTE EXEMPLO", "Same person transfer", 300m, FinanceTransactionDirection.In, SavingsId);
+                checking -= 300m;
+                savings += 300m;
+            }
+
+            if (dom == 27)
+            {
+                Record("Banco Exemplo", "TRANSFERENCIA DA POUPANCA EXEMPLO", "Same person transfer", 120m, FinanceTransactionDirection.In, CheckingId);
+                Record("Banco Exemplo", "TRANSFERENCIA PARA CONTA CORRENTE EXEMPLO", "Same person transfer", 120m, FinanceTransactionDirection.Out, SavingsId);
+                checking += 120m;
+                savings -= 120m;
+            }
+
+            if (dom == 22)
+            {
+                Add("Loja Exemplo", "ESTORNO LOJA EXEMPLO", "Shopping", 49.90m, FinanceTransactionDirection.In, CardId);
             }
 
             int count = 1 + (int)(Unit($"count|{day}") * 3);
@@ -230,6 +259,13 @@ public static class DemoDataGenerator
 
             if (dom == 10)
             {
+                if (cardClosed > 0m)
+                {
+                    // The same payment twice: out of the account and as the card shows it. Neither is spending.
+                    Record("Banco Exemplo", "PAGAMENTO FATURA CARTAO EXEMPLO", "Credit card payment", cardClosed, FinanceTransactionDirection.Out, CheckingId);
+                    Record("Banco Exemplo", "PAGAMENTO RECEBIDO CARTAO EXEMPLO", "Credit card payment", cardClosed, FinanceTransactionDirection.In, CardId);
+                }
+
                 checking -= cardClosed;
                 cardClosed = 0m;
             }
@@ -245,7 +281,9 @@ public static class DemoDataGenerator
         return (transactions, daily, Math.Round(cardOpen + cardClosed, 2), Math.Round(checking, 2), savings, invested);
     }
 
-    // One bill per closing (day 3, due day 10). A cycle closes on the 3rd: purchases from the 4th to the next 3rd belong to it.
+    // One bill per closing (day 3, due day 10). A cycle closes on the 3rd: purchases from the 4th to the next 3rd belong to it, minus
+    // refunds and without the payments. The cycle still open at the end has a bill with status Open, as the screen and the
+    // upcoming-bills window expect; the query ignores it as the base of the open cycle, as it does for any provider.
     private static List<FinanceBillDocument> Bills(List<FinanceTransactionData> transactions, string today)
     {
         DateOnly todayDate = DayKey.Parse(today);
@@ -259,10 +297,10 @@ public static class DemoDataGenerator
             string from = DayKey.ToText(cycleStart);
             string to = DayKey.ToText(closing);
             decimal total = transactions
-                .Where(t => t.AccountId == CardId && t.Direction == FinanceTransactionDirection.Out
+                .Where(t => t.AccountId == CardId && t.Category != "Credit card payment"
                     && string.CompareOrdinal(t.Date, from) >= 0 && string.CompareOrdinal(t.Date, to) <= 0)
-                .Sum(t => t.Amount);
-            if (total == 0m)
+                .Sum(t => t.Direction == FinanceTransactionDirection.In ? -t.Amount : t.Amount);
+            if (total <= 0m)
             {
                 continue;
             }

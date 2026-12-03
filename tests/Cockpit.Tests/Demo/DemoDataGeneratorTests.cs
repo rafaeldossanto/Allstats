@@ -1,4 +1,5 @@
 using Cockpit.Core.Collection;
+using Cockpit.Core.Overview;
 using Cockpit.Data.Demo;
 using Cockpit.Data.Documents;
 using Cockpit.Data.Repositories;
@@ -101,6 +102,66 @@ public class DemoDataGeneratorTests
         DemoDataSet data = DemoDataGenerator.Generate(At(20));
 
         Assert.Contains(data.Bills, b => b.Status != FinanceBillStatus.Paid && string.CompareOrdinal(b.DueDate, "2026-03-20") >= 0 && string.CompareOrdinal(b.DueDate, "2026-05-19") <= 0);
+    }
+
+    [Fact]
+    public void Transfers_between_own_accounts_come_in_matching_pairs_in_both_directions()
+    {
+        DemoDataSet data = DemoDataGenerator.Generate(At(20));
+
+        var transfers = data.Transactions.Where(t => FinanceCategories.IsOwnTransfer(t.Category)).ToList();
+
+        Assert.NotEmpty(transfers);
+        foreach (var legs in transfers.GroupBy(t => (t.Date, t.Amount)))
+        {
+            Assert.Equal(2, legs.Count());
+            Assert.Single(legs, t => t.Direction == FinanceTransactionDirection.Out);
+            Assert.Single(legs, t => t.Direction == FinanceTransactionDirection.In);
+            Assert.Equal(2, legs.Select(t => t.AccountId).Distinct().Count());
+        }
+
+        Assert.Contains(transfers, t => t.AccountId == "demo-account-checking" && t.Direction == FinanceTransactionDirection.Out);
+        Assert.Contains(transfers, t => t.AccountId == "demo-account-savings" && t.Direction == FinanceTransactionDirection.Out);
+    }
+
+    [Fact]
+    public void A_card_bill_payment_leaves_the_checking_account_and_reaches_the_card()
+    {
+        DemoDataSet data = DemoDataGenerator.Generate(At(20));
+
+        var payments = data.Transactions.Where(t => FinanceCategories.IsCardPayment(t.Category)).ToList();
+
+        Assert.NotEmpty(payments);
+        Assert.All(payments.GroupBy(t => t.Date), legs =>
+        {
+            Assert.Equal(2, legs.Count());
+            Assert.Single(legs, t => t.AccountId == "demo-account-checking" && t.Direction == FinanceTransactionDirection.Out);
+            Assert.Single(legs, t => t.AccountId == "demo-account-card" && t.Direction == FinanceTransactionDirection.In);
+        });
+    }
+
+    [Fact]
+    public void The_card_has_a_refund_and_purchases_inside_the_open_cycle()
+    {
+        DemoDataSet data = DemoDataGenerator.Generate(At(20));
+
+        Assert.Contains(data.Transactions, t => t.AccountId == "demo-account-card" && t.Direction == FinanceTransactionDirection.In && !FinanceCategories.IsCardPayment(t.Category));
+
+        FinanceBillDocument lastClosed = data.Bills.Where(b => b.Status != FinanceBillStatus.Open).OrderBy(b => b.DueDate, StringComparer.Ordinal).Last();
+        Assert.Contains(data.Transactions, t => t.AccountId == "demo-account-card" && t.Direction == FinanceTransactionDirection.Out && string.CompareOrdinal(t.Date, lastClosed.ClosingDate) > 0);
+    }
+
+    [Fact]
+    public void Categories_are_the_provider_names_that_the_labels_translate()
+    {
+        DemoDataSet data = DemoDataGenerator.Generate(At(20));
+
+        foreach (string? category in data.Transactions.Select(t => t.Category).Distinct())
+        {
+            Assert.NotEqual(FinanceCategories.Uncategorized, FinanceCategories.Label(category));
+        }
+
+        Assert.Contains(data.Transactions, t => FinanceCategories.Label(t.Category) == "Mercado");
     }
 
     [Fact]
