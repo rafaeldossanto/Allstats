@@ -26,18 +26,21 @@ src/Cockpit.Data/     MongoDB: repositories, indexes, field encryption
 src/Cockpit.Sources.Ai/    AI usage collector over the MiniInfos code (linked sources, no UI)
 src/Cockpit.Sources.Sites/ Site collectors: uptime probe and Cloudflare analytics (GraphQL)
 src/Cockpit.Sources.Health/ Health collectors: Google Health API and Strava, with their logins (OAuth 2.0, loopback redirect)
+src/Cockpit.Mcp/      read-only remote MCP server over the same MongoDB (ASP.NET Core, Dockerfile)
 tests/Cockpit.Tests/       xUnit v3, unit tests (Windows, no Docker)
 tests/Cockpit.Sources.Ai.Tests/  xUnit v3, AI collector tests (fake providers, temp folders, no Docker)
 tests/Cockpit.Sources.Sites.Tests/  xUnit v3, sites collector tests (fake HTTP handler and probe, loopback server, no Docker)
 tests/Cockpit.Sources.Health.Tests/  xUnit v3, health collector and login tests (fake HTTP handler, fake browser, loopback on an ephemeral port, fake clock, no Docker)
 tests/Cockpit.Data.Tests/  xUnit v3, tests against a real MongoDB via Testcontainers (needs Docker)
+tests/Cockpit.Mcp.Tests/   xUnit v3, MCP server tests: in-process host over a Testcontainers MongoDB (needs Docker)
 external/MiniInfos/   git submodule, read-only, pinned to a commit
 installer/            Inno Setup script (`Cockpit.iss`) and `build.ps1`
 compose.yaml          local MongoDB, 127.0.0.1 only
+compose.mcp.yaml      optional MCP server on top of compose.yaml, 127.0.0.1 only
 Docs/                 plan and documentation
 ```
 
-Project dependencies: `App` → `Core`, `Data`, `Sources.*`; `Sources.*` → `Core`, `Data`; `Data` → `Core`; `Core` references nothing. Screens read only from MongoDB, never directly from a source; collectors write to MongoDB.
+Project dependencies: `App` → `Core`, `Data`, `Sources.*`; `Sources.*` → `Core`, `Data`; `Mcp` → `Core`, `Data`; `Data` → `Core`; `Core` references nothing. Screens read only from MongoDB, never directly from a source; collectors write to MongoDB.
 
 ## Conventions
 
@@ -116,3 +119,12 @@ dotnet test -c Release
 - `.github/workflows/release.yml` runs only on a `v*` tag pushed by the owner, builds the installer and creates the release **as a draft** with the installer and its `.sha256`. Only the `draft-release` job has `contents: write`; the only secret is `GITHUB_TOKEN`; actions are pinned by SHA. **No session creates tags or releases.** How to release: `Docs/Release.md`.
 - Updates live in `Cockpit.Core/Updates`: `GitHubReleases` reads the latest *published* release through the public API (no token, no telemetry; the repository is the public constant `GitHubReleases.DefaultRepository`), `Updater` checks at startup and every 24 h (unless `settings.updates.checkEnabled` is off, and then it never touches the network), downloads only after the user clicks "Atualizar", checks the SHA-256 and only then runs the installer silently. A wrong hash deletes the file and runs nothing.
 - **Tests use a fake `HttpMessageHandler`**: no test calls GitHub, downloads a real installer or runs one.
+
+## MCP server (T13)
+
+- `Cockpit.Mcp` serves `POST /mcp` (stateless streamable HTTP) and `GET /healthz`. Tools, variables, token generation and the security model: `Docs/MCP.md`.
+- **Read-only, always.** Tools read through `ArchiveReader` (Data) and the `I*OverviewQuery` interfaces, never a repository write. Startup calls `DataKeyManager.InitializeReadOnlyAsync`, which refuses to run without the app's mark or with a missing or different key and never generates one. A test checks the database is unchanged after every tool runs.
+- Secrets come only from the environment (`UnsupportedSecretVault`): `COCKPIT_MONGO_URI`, `COCKPIT_DATA_KEY`, `COCKPIT_MCP_TOKEN_SHA256` (the token's hash, never the token). Config is read in `Cockpit.Core/Config/McpServerConfig.cs`.
+- **Logs never carry data.** The MCP SDK logs whole messages at Debug/Trace, so `ModelContextProtocol`, `Microsoft.Extensions.AI`, `Microsoft.AspNetCore` and `MongoDB` are filtered to Warning; the access log (`Cockpit.Mcp.Access`) keeps method, path, JSON-RPC method, tool name, status, duration and client. A test runs every tool at Trace and checks no seeded value reaches the log.
+- Strava answers never carry a place: maps, polylines, start/end coordinates and the `latlng` stream are stripped.
+- A new tool goes in `src/Cockpit.Mcp/Tools`, with `ReadOnly = true`, input checked by `ToolInput` (dates, range, limit), lists capped and flagged `truncated`, and a test with fictitious data.
