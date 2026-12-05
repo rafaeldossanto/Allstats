@@ -1,6 +1,6 @@
 # Servidor MCP (T13)
 
-O `Cockpit.Mcp` é um servidor [MCP](https://modelcontextprotocol.io) remoto e **somente leitura** sobre o mesmo MongoDB do app. Ele deixa um assistente (o Claude, pelo conector personalizado) consultar finanças, uso de IA, sites, saúde e treinos do Strava. O servidor não grava nada no banco, nem cria a chave de dados: se ela não bater com a do banco, ele não sobe.
+O `Allstats.Mcp` é um servidor [MCP](https://modelcontextprotocol.io) remoto e **somente leitura** sobre o mesmo MongoDB do app. Ele deixa um assistente (o Claude, pelo conector personalizado) consultar finanças, uso de IA, sites, saúde e treinos do Strava. O servidor não grava nada no banco, nem cria a chave de dados: se ela não bater com a do banco, ele não sobe.
 
 - Endpoint: `POST /mcp`, transporte HTTP *streamable* sem estado.
 - Liveness: `GET /healthz` responde `ok`, sem token e sem tocar no banco.
@@ -12,7 +12,7 @@ Todas são marcadas como somente leitura e idempotentes. As datas usam `yyyy-MM-
 
 | Ferramenta | O que devolve |
 |---|---|
-| `cockpit_status` | O dia de hoje, o estado de cada fonte (última coleta, último sucesso, tipo do último erro) e o dia mais recente guardado em cada área |
+| `allstats_status` | O dia de hoje, o estado de cada fonte (última coleta, último sucesso, tipo do último erro) e o dia mais recente guardado em cada área |
 | `finance_overview` | O mesmo resumo do cartão de finanças |
 | `finance_accounts` | Contas, com tipo, instituição e saldo |
 | `finance_transactions` | Transações de um período (`from`, `to`, `account_id`, `limit`) |
@@ -38,16 +38,17 @@ Todas são marcadas como somente leitura e idempotentes. As datas usam `yyyy-MM-
 
 ## Variáveis de ambiente
 
-O servidor lê tudo do ambiente, nunca de um cofre, e nenhuma variável tem valor padrão para segredo.
+O servidor lê tudo do ambiente, nunca de um cofre, e nenhuma variável tem valor padrão para segredo. Os nomes de quando o app se chamava Cockpit (`COCKPIT_*`) ainda valem enquanto o `ALLSTATS_*` correspondente não existir.
 
 | Variável | Obrigatória | O que é |
 |---|---|---|
-| `COCKPIT_MONGO_URI` | sim | Connection string do Mongo, com usuário e senha |
-| `COCKPIT_DATA_KEY` | sim | A chave de dados do app, em Base64. É a mesma que está no Gerenciador de Credenciais como `Cockpit:DataKey`: **nunca gere outra** para um banco que já tem dados |
-| `COCKPIT_MCP_TOKEN_SHA256` | sim | SHA-256 do token, em hexadecimal (64 caracteres). O token em si não fica no servidor |
-| `COCKPIT_MCP_TRUST_PROXY` | não | `true` atrás de um balanceador: o IP do cliente passa a vir do `X-Forwarded-For` |
-| `COCKPIT_MCP_REQUESTS_PER_MINUTE` | não | Limite por IP, de 1 a 10000 (padrão 120). Acima dele, 429 |
-| `COCKPIT_SETTINGS_DIR` | não | Pasta do `settings.json`. A imagem usa `/config` |
+| `ALLSTATS_MONGO_URI` | sim | Connection string do Mongo, com usuário e senha |
+| `ALLSTATS_DATA_KEY` | sim | A chave de dados do app, em Base64. É a mesma que está no Gerenciador de Credenciais como `Allstats:DataKey`: **nunca gere outra** para um banco que já tem dados |
+| `ALLSTATS_MCP_TOKEN_SHA256` | sim | SHA-256 do token, em hexadecimal (64 caracteres). O token em si não fica no servidor |
+| `ALLSTATS_MCP_TRUST_PROXY` | não | `true` atrás de um balanceador: o IP do cliente passa a vir do `X-Forwarded-For` |
+| `ALLSTATS_MCP_REQUESTS_PER_MINUTE` | não | Limite por IP, de 1 a 10000 (padrão 120). Acima dele, 429 |
+| `ALLSTATS_SETTINGS_DIR` | não | Pasta do `settings.json`. A imagem usa `/config` |
+| `ALLSTATS_DATABASE` | não | Banco a ler, no lugar do `databaseName` do `settings.json` (padrão `allstats`). Um banco criado quando o app se chamava Cockpit: `cockpit` |
 | `TZ` | não | Fuso do "hoje" nas respostas, por exemplo `America/Sao_Paulo` (padrão UTC) |
 
 ## Gerar o token
@@ -70,13 +71,13 @@ Guarde o token no gerenciador de senhas. Para trocar, gere outro e atualize o ha
 
 ## Rodar localmente
 
-Com o `.env` preenchido (`COCKPIT_MONGO_USER`, `COCKPIT_MONGO_PASSWORD`, `COCKPIT_DATA_KEY`, `COCKPIT_MCP_TOKEN_SHA256`):
+Com o `.env` preenchido (`ALLSTATS_MONGO_USER`, `ALLSTATS_MONGO_PASSWORD`, `ALLSTATS_DATA_KEY`, `ALLSTATS_MCP_TOKEN_SHA256`):
 
 ```powershell
 docker compose -f compose.yaml -f compose.mcp.yaml up -d --build
 ```
 
-O servidor fica só em `127.0.0.1:8080` (ou `COCKPIT_MCP_PORT`). Para testar:
+O servidor fica só em `127.0.0.1:8080` (ou `ALLSTATS_MCP_PORT`). Para testar:
 
 ```powershell
 curl.exe -s http://127.0.0.1:8080/healthz
@@ -100,5 +101,5 @@ As chamadas chegam dos servidores da Anthropic, não do seu PC.
 - **Limite por IP** (120 por minuto por padrão), corpo de no máximo 1 MB e sem cabeçalho `Server`.
 - **Logs sem dados.** O log de acesso registra método, rota, método JSON-RPC, nome da ferramenta, status, duração e IP, nunca argumentos ou respostas. Os logs internos do SDK do MCP, do ASP.NET Core e do driver do Mongo ficam em `Warning`, porque em nível de depuração eles escrevem as mensagens inteiras.
 - **Mongo nunca público.** Só o servidor MCP fala com o banco, pela rede privada.
-- **Na nuvem**, o balanceador termina o HTTPS e deve aceitar só as faixas de IP de saída da Anthropic (publicadas na documentação dela); ligue `COCKPIT_MCP_TRUST_PROXY=true` só quando houver um balanceador na frente.
+- **Na nuvem**, o balanceador termina o HTTPS e deve aceitar só as faixas de IP de saída da Anthropic (publicadas na documentação dela); ligue `ALLSTATS_MCP_TRUST_PROXY=true` só quando houver um balanceador na frente.
 - **A chave de dados nunca é criada aqui.** Sem a marca do app no banco, sem a chave ou com uma chave diferente, o servidor recusa subir.

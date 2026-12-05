@@ -36,7 +36,7 @@ jobs:
           "value=$($Matches[1])" >> $env:GITHUB_OUTPUT
 
       - name: Test
-        run: dotnet test --project tests/Cockpit.Tests/Cockpit.Tests.csproj -c Release
+        run: dotnet test --project tests/Allstats.Tests/Allstats.Tests.csproj -c Release
 
       # Inno Setup is on the runner image; when it is not, it comes from Chocolatey.
       - name: Build the installer
@@ -55,8 +55,8 @@ jobs:
         with:
           name: installer
           path: |
-            installer/dist/Cockpit-Setup.exe
-            installer/dist/Cockpit-Setup.exe.sha256
+            installer/dist/Allstats-Setup.exe
+            installer/dist/Allstats-Setup.exe.sha256
           if-no-files-found: error
 
   draft-release:
@@ -80,6 +80,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          (cd dist && sha256sum --check Cockpit-Setup.exe.sha256)
-          gh release create "$GITHUB_REF_NAME" dist/Cockpit-Setup.exe dist/Cockpit-Setup.exe.sha256 \
-            --draft --verify-tag --title "Cockpit ${GITHUB_REF_NAME}" --generate-notes
+          (cd dist && sha256sum --check Allstats-Setup.exe.sha256)
+          gh release create "$GITHUB_REF_NAME" dist/Allstats-Setup.exe dist/Allstats-Setup.exe.sha256 \
+            --draft --verify-tag --title "Allstats ${GITHUB_REF_NAME}" --generate-notes

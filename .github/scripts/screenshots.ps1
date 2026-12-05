@@ -1,4 +1,4 @@
-# Opens Cockpit in demonstration mode (fictitious data only) and saves one screenshot per page.
+# Opens Allstats in demonstration mode (fictitious data only) and saves one screenshot per page.
 # Runs on a throwaway GitHub Actions Windows runner: isolated settings folder, throwaway vault prefix, local MongoDB.
 param(
     [Parameter(Mandatory)] [string] $Exe,
