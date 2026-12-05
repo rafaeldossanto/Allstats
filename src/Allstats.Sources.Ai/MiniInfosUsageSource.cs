@@ -82,7 +82,7 @@ public sealed class MiniInfosUsageSource : IAiUsageSource
             {
                 throw new CollectorException(
                     CollectorErrorKind.NotConfigured,
-                    "O código de IA já foi iniciado com outra pasta de dados; reinicie o Allstats.");
+                    "O código de IA já foi iniciado com outra pasta de dados; reinicie o app.");
             }
 
             return _providers = UsageProviders.Create();

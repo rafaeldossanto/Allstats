@@ -8,7 +8,10 @@ using Text = System.Drawing.Text;
 
 namespace Allstats.App.Infrastructure;
 
-/// <summary>The app icon, drawn at startup (a rounded blue square with a white "C"), so the repository holds no binary asset.</summary>
+/// <summary>
+/// The app icon for the taskbar and the tray, drawn at startup so the repository holds no binary asset: a rounded blue square
+/// with three white bars. No letter and no name: it is a personal panel. The window itself shows no icon.
+/// </summary>
 public static class AppIcon
 {
     /// <summary>Creates the icon for the tray, with a red dot in the corner when <paramref name="alert"/> is set.</summary>
@@ -63,10 +66,18 @@ public static class AppIcon
         using var fill = new Drawing.SolidBrush(Drawing.ColorTranslator.FromHtml("#3D5AFE"));
         g.FillPath(fill, path);
 
-        using var font = new Drawing.Font("Segoe UI", size * 0.5f, Drawing.FontStyle.Bold, Drawing.GraphicsUnit.Pixel);
+        // Three bars of different heights, standing on a common baseline.
         using var ink = new Drawing.SolidBrush(Drawing.ColorTranslator.FromHtml("#FFFFFF"));
-        using var format = new Drawing.StringFormat { Alignment = Drawing.StringAlignment.Center, LineAlignment = Drawing.StringAlignment.Center };
-        g.DrawString("C", font, ink, new Drawing.RectangleF(0, 0, size, size), format);
+        float bar = Math.Max(2f, size * 0.15f);
+        float gap = Math.Max(1f, size * 0.08f);
+        float left = (size - ((3 * bar) + (2 * gap))) / 2;
+        float baseline = size * 0.76f;
+        float[] heights = [size * 0.30f, size * 0.52f, size * 0.40f];
+        for (int i = 0; i < heights.Length; i++)
+        {
+            g.FillRectangle(ink, left + (i * (bar + gap)), baseline - heights[i], bar, heights[i]);
+        }
+
         if (alert)
         {
             float dot = size * 0.42f;

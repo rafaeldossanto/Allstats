@@ -12,7 +12,7 @@
           <CheckBox IsChecked="{Binding UpdateCheckEnabled}" Content="Procurar versão nova ao abrir e a cada 24 horas (só pergunta ao GitHub; nada é instalado sem o seu clique)" Margin="0,0,0,10" />
           <CheckBox IsChecked="{Binding HideValues}" Content="Ocultar valores (dinheiro e saúde), para compartilhar a tela" Margin="0,0,0,10" />
           <CheckBox IsChecked="{Binding DemoMode}">
-            <TextBlock Text="Modo demonstração (dados fictícios no banco allstats_demo; nenhuma fonte roda)" />
+            <TextBlock Text="Modo demonstração (dados fictícios num banco separado; nenhuma fonte roda)" />
           </CheckBox>
           <TextBlock Text="O modo demonstração vale depois de Salvar." Style="{StaticResource Caption}" Margin="30,2,0,0" />
         </StackPanel>
@@ -109,7 +109,7 @@
         <StackPanel>
           <TextBlock Text="Saúde (Google)" Style="{StaticResource SectionTitle}" />
           <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,10"
-                     Text="Salve antes o Client ID (e o Client Secret) do Google em Segredos, mais abaixo. O login abre o navegador do Windows e pede só permissões de leitura (atividade, sinais vitais e sono). O Allstats guarda no cofre apenas a permissão de acesso contínuo." />
+                     Text="Salve antes o Client ID (e o Client Secret) do Google em Segredos, mais abaixo. O login abre o navegador do Windows e pede só permissões de leitura (atividade, sinais vitais e sono). O app guarda no cofre apenas a permissão de acesso contínuo." />
           <StackPanel Orientation="Horizontal">
             <Button Content="Entrar com Google" Style="{StaticResource AccentButton}" Command="{Binding SignInGoogleCommand}" />
             <Button Content="Sair" Margin="8,0,0,0" Command="{Binding SignOutGoogleCommand}" />
@@ -160,7 +160,7 @@
         <StackPanel>
           <TextBlock Text="Treinos (Strava)" Style="{StaticResource SectionTitle}" />
           <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,10"
-                     Text="Crie um app em strava.com/settings/api (domínio de retorno: localhost), salve o Client ID e o Client Secret do Strava em Segredos, mais abaixo, e entre. O Allstats pede só leitura (perfil, equipamentos e atividades, inclusive as privadas) e guarda no cofre apenas a permissão de acesso contínuo. Os treinos aparecem na aba Saúde." />
+                     Text="Crie um app em strava.com/settings/api (domínio de retorno: localhost), salve o Client ID e o Client Secret do Strava em Segredos, mais abaixo, e entre. O app pede só leitura (perfil, equipamentos e atividades, inclusive as privadas) e guarda no cofre apenas a permissão de acesso contínuo. Os treinos aparecem na aba Saúde." />
           <StackPanel Orientation="Horizontal">
             <Button Content="Entrar com Strava" Style="{StaticResource AccentButton}" Command="{Binding SignInStravaCommand}" />
             <Button Content="Sair" Margin="8,0,0,0" Command="{Binding SignOutStravaCommand}" />

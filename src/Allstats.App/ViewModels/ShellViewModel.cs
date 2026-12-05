@@ -103,7 +103,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
             new NavItem(AppPage.Ai, "IA", ai, "Quanto você usou de cada assistente e quanto falta para o limite."),
             new NavItem(AppPage.Sites, "Sites", sites, "Seus sites no ar, certificados e visitas."),
             new NavItem(AppPage.Health, "Saúde", health, "Sono, atividade e treinos, do Google e do Strava."),
-            new NavItem(AppPage.Settings, "Configurações", settingsPage, "Fontes, segredos e preferências do Allstats."),
+            new NavItem(AppPage.Settings, "Configurações", settingsPage, "Fontes, segredos e preferências."),
         ];
         _selectedNav = NavItems[0];
 

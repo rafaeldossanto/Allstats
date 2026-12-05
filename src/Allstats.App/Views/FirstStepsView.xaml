@@ -3,12 +3,12 @@
     <Border Style="{StaticResource Notice}" MaxWidth="720" Margin="32" VerticalAlignment="Center">
       <StackPanel>
         <TextBlock Text="Primeiros passos" FontSize="26" FontWeight="SemiBold" />
-        <TextBlock Text="O Allstats guarda tudo num MongoDB só seu, que roda no seu PC. Falta ligar o banco."
+        <TextBlock Text="O app guarda tudo num MongoDB só seu, que roda no seu PC. Falta ligar o banco."
                    Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,6,0,20" />
 
         <TextBlock Text="1. Suba o banco" FontWeight="SemiBold" />
         <TextBlock TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,4,0,8"
-                   Text="Na pasta do Allstats, copie .env.example para .env, preencha ALLSTATS_MONGO_USER e ALLSTATS_MONGO_PASSWORD com valores seus e rode o comando abaixo (precisa do Docker)." />
+                   Text="Na pasta do projeto, copie .env.example para .env, preencha ALLSTATS_MONGO_USER e ALLSTATS_MONGO_PASSWORD com valores seus e rode o comando abaixo (precisa do Docker)." />
         <Grid Margin="0,0,0,20">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />

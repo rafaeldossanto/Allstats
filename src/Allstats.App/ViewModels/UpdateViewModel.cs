@@ -67,9 +67,9 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
         ButtonText = stage == UpdateStage.Failed ? "Tentar de novo" : "Atualizar";
         Text = stage switch
         {
-            UpdateStage.Available => $"Há uma versão nova do Allstats: {version}.",
+            UpdateStage.Available => $"Há uma versão nova: {version}.",
             UpdateStage.Downloading => $"Baixando a versão {version}… {(int)(_updater.Progress * 100)}%",
-            UpdateStage.Installing => "Instalando. O Allstats vai fechar e abrir de novo.",
+            UpdateStage.Installing => "Instalando. O app vai fechar e abrir de novo.",
             UpdateStage.Failed => "Não foi possível baixar ou conferir a atualização. Nada foi instalado.",
             _ => string.Empty,
         };

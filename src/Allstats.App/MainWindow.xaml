@@ -24,20 +24,13 @@
           <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- One bar: the app name, the pill navigation (an icon and a label per page) and the eye. -->
+        <!-- One bar: the pill navigation (an icon and a label per page) and the eye. It is a personal panel: no app name or logo. -->
         <Grid Margin="28,18,28,0">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <Border Width="34" Height="34" CornerRadius="17" Background="{StaticResource AccentBrush}">
-              <TextBlock Text="C" FontFamily="{StaticResource DisplayFont}" FontSize="18" FontWeight="Bold" Foreground="White"
-                         HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
-            <TextBlock Text="Allstats" FontFamily="{StaticResource DisplayFont}" FontSize="24" FontWeight="Bold" Margin="12,0,0,0" VerticalAlignment="Center" />
-          </StackPanel>
           <!-- The pill navigation: an icon and a label per page. -->
           <Border Grid.Column="1" Margin="24,0" HorizontalAlignment="Center" CornerRadius="28" Padding="5"
                   Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
@@ -119,7 +112,7 @@
             <StackPanel>
               <TextBlock Text="O banco não respondeu." FontWeight="SemiBold" Foreground="{StaticResource WarnBrush}" />
               <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,8"
-                         Text="Veja se o container está de pé (precisa do Docker). Para subir, rode na pasta do Allstats:" />
+                         Text="Veja se o container está de pé (precisa do Docker). Para subir, rode na pasta do projeto:" />
               <Grid>
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="320" />
@@ -142,8 +135,7 @@
     <!-- Connecting -->
     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
                 Visibility="{Binding Phase, Converter={StaticResource EnumVisible}, ConverterParameter=Connecting}">
-      <TextBlock Text="Allstats" FontSize="34" FontWeight="SemiBold" HorizontalAlignment="Center" />
-      <TextBlock Text="{Binding ConnectingText}" Style="{StaticResource MutedText}" FontSize="15" HorizontalAlignment="Center" Margin="0,12,0,0" />
+      <TextBlock Text="{Binding ConnectingText}" Style="{StaticResource MutedText}" FontSize="15" HorizontalAlignment="Center" />
       <ProgressBar IsIndeterminate="True" Width="220" Height="4" Margin="0,18,0,0" Foreground="{StaticResource AccentBrush}" />
     </StackPanel>
 

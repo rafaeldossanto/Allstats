@@ -5,7 +5,7 @@
       <TextBlock TextWrapping="Wrap" Margin="0,14,0,0"
                  Text="O banco guarda descrições e estabelecimentos cifrados, e a chave que abre esses dados (o segredo DataKey, no cofre do Windows) sumiu ou não é a mesma que cifrou este banco." />
       <TextBlock TextWrapping="Wrap" Margin="0,12,0,0"
-                 Text="O Allstats não gera outra chave: isso deixaria os dados já gravados ilegíveis para sempre. Restaure a chave original (a cópia que você guardou) no Gerenciador de Credenciais, na entrada Allstats:DataKey, e abra o Allstats de novo." />
+                 Text="O app não gera outra chave: isso deixaria os dados já gravados ilegíveis para sempre. Restaure a chave original (a cópia que você guardou) no Gerenciador de Credenciais, na entrada Allstats:DataKey, e abra o app de novo." />
       <Button Content="Tentar de novo" Command="{Binding ConnectCommand}" HorizontalAlignment="Left" Margin="0,20,0,0" />
     </StackPanel>
   </Border>
