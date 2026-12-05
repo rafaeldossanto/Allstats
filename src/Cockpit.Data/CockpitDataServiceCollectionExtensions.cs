@@ -1,6 +1,7 @@
 using Cockpit.Core.Collection;
 using Cockpit.Core.Overview;
 using Cockpit.Core.Security;
+using Cockpit.Data.Archive;
 using Cockpit.Data.Demo;
 using Cockpit.Data.Overview;
 using Cockpit.Data.Repositories;
@@ -51,6 +52,7 @@ public static class CockpitDataServiceCollectionExtensions
         services.TryAddSingleton<IHealthOverviewQuery, HealthOverviewQuery>();
         services.TryAddSingleton<IActivityQuery, ActivityQuery>();
 
+        services.TryAddSingleton<ArchiveReader>();
         services.TryAddSingleton<DemoDataSeeder>();
         return services;
     }
