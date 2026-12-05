@@ -17,6 +17,23 @@ Baixe o `Allstats-Setup.exe` da [última release](https://github.com/rafaeldossa
 
 O Allstats ainda precisa de um MongoDB (veja "MongoDB local" abaixo). Desinstalar não apaga o banco nem as credenciais do Gerenciador de Credenciais do Windows, e a pasta `%LOCALAPPDATA%\Allstats` só é apagada se você responder "Sim" à pergunta do desinstalador (a resposta padrão é "Não").
 
+### Vindo do Cockpit
+
+O app se chamava Cockpit. Uma instalação daquela época passa para o Allstats sozinha:
+
+- O instalador do Allstats substitui o do Cockpit (a mesma entrada em Aplicativos), troca os atalhos do menu Iniciar e de "abrir com o Windows" e apaga a pasta `%LOCALAPPDATA%\Programs\Cockpit`.
+- Na primeira vez que abre, o Allstats **copia** (não move) `%APPDATA%\Cockpit`, `%LOCALAPPDATA%\Cockpit` e as credenciais `Cockpit:*` do Gerenciador de Credenciais para os nomes novos e continua usando o banco `cockpit`, onde estão os dados. Os originais ficam como estavam, como cópia de segurança: dá para apagá-los depois de conferir que está tudo no Allstats.
+- As variáveis `COCKPIT_*` (no `.env` ou no Windows) continuam valendo enquanto a `ALLSTATS_*` correspondente não existir.
+- O MongoDB continua no mesmo volume do Docker (`cockpit_cockpit-mongo`). Como o projeto do Compose mudou de nome, pare uma vez o container antigo, na pasta do repositório, e suba o novo (`down` sem `-v` não apaga o volume):
+
+  ```powershell
+  docker compose -p cockpit down
+  ```
+
+  ```powershell
+  docker compose up -d --wait
+  ```
+
 ### Atualização automática
 
 Ao abrir e a cada 24 horas o app pergunta ao GitHub (API pública, sem conta, sem token e sem telemetria) se há uma release **publicada** mais nova. Rascunhos e pré-lançamentos são ignorados. Se houver, aparece um aviso discreto na janela; nada é baixado nem executado até você clicar em "Atualizar". Aí o instalador é baixado para uma pasta temporária, o SHA-256 dele é conferido com o da release (se não bater, o arquivo é apagado e nada roda) e só então ele roda em modo silencioso, fecha o app e abre a versão nova. Dá para desligar a checagem em Configurações. Detalhes e como gerar uma release: [Docs/Release.md](Docs/Release.md).
@@ -106,7 +123,7 @@ O banco roda num container e só aceita conexões de `127.0.0.1`. Usuário e sen
    docker compose up -d --wait
    ```
 
-Os dados ficam no volume `allstats-mongo`. Para parar: `docker compose down` (acrescente `-v` só se quiser apagar os dados).
+Os dados ficam no volume `cockpit_cockpit-mongo` (o nome de quando o app se chamava Cockpit, mantido para não deixar os dados para trás; `ALLSTATS_MONGO_VOLUME` no `.env` troca). Para parar: `docker compose down` (acrescente `-v` só se quiser apagar os dados).
 
 ## Varredura de segredos
 

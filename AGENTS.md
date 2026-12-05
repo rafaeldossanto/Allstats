@@ -13,9 +13,20 @@ Allstats is an open source Windows dashboard (.NET 10 + WPF) that gathers financ
 - **Secrets live in the Windows Credential Manager**, with environment variables as an alternative: Pluggy credentials, Cloudflare token, Google client and refresh token, MongoDB connection string. Never in a repository file or in `settings.json`.
 - **No secret has a default value** in code, tests, fixtures or `compose.yaml`. `.env.example` has names only. `.env*` stays out of git.
 - **Never log or display** a secret, token, connection string, transaction description or health value. The Settings screen writes to the vault and only shows "configured".
-- **Execution sessions do not read real data**: not the local Mongo, not `%LOCALAPPDATA%\Allstats`, `%LOCALAPPDATA%\MiniInfos`, `~/.claude`, nor the `PLUGGY_*`, `CLOUDFLARE_*`, `GOOGLE_*`, `ALLSTATS_*` or `WALLET_*` variables. Tests use fictitious data and a temp folder.
+- **Execution sessions do not read real data**: not the local Mongo, not `%APPDATA%\Allstats`, `%LOCALAPPDATA%\Allstats`, the former `%APPDATA%\Cockpit` and `%LOCALAPPDATA%\Cockpit`, `%LOCALAPPDATA%\MiniInfos`, `~/.claude`, nor the `PLUGGY_*`, `CLOUDFLARE_*`, `GOOGLE_*`, `ALLSTATS_*`, `COCKPIT_*` or `WALLET_*` variables. Tests use fictitious data and a temp folder.
 - **No port open to the outside.** MongoDB publishes only on `127.0.0.1` and requires a user and password. The Google login opens an ephemeral loopback listener only during login.
 - **Secret scanning:** gitleaks runs in CI and in the pre-commit hook (`git config core.hooksPath .githooks`). GitHub secret scanning and push protection are on.
+
+## Former name (Cockpit)
+
+The app was called **Cockpit** until December 2026. The old names stay in exactly one place, `LegacyNames` in `Allstats.Core/Config/LegacyNameMigration.cs`, and are read only to carry an existing install over:
+
+- `LegacyNameMigration` runs once at app start (before the settings are read; never in an isolated run, i.e. when `ALLSTATS_SETTINGS_DIR`, `ALLSTATS_DATA_DIR` or `ALLSTATS_VAULT_PREFIX` is set). It **copies** `%APPDATA%\Cockpit`, `%LOCALAPPDATA%\Cockpit` and the vault entries `Cockpit:*` to the new names, never overwriting what exists and never deleting the originals, writes `databaseName: "cockpit"` into `settings.json` when it names no database (the data stays in the `cockpit` database; new installs use `allstats`), and leaves `migrated-from-cockpit.done` in the data folder so it never runs again. If it fails the app stops with a message and retries on the next start.
+- `ProcessEnvironmentVariables` falls back from an unset `ALLSTATS_X` to `COCKPIT_X`; `compose.yaml` and `compose.mcp.yaml` do the same, and the Mongo volume keeps its name `cockpit_cockpit-mongo` (`ALLSTATS_MONGO_VOLUME` changes it).
+- `ALLSTATS_DATABASE` (read by `JsonSettingsStore`) names the database for servers without a settings file, such as the MCP image reading a `cockpit` database.
+- The installer keeps the Cockpit `AppId`, so it upgrades a Cockpit install in place, moves it to `Programs\Allstats`, replaces the Start menu and startup shortcuts and removes `Programs\Cockpit`. The app also replaces `Startup\Cockpit.lnk` on its first start.
+- The demo generator's seed keeps its old text on purpose: changing it would change all demo data.
+- On screen the window shows neither the name nor a logo (a personal panel). Only the taskbar, Alt+Tab, the tray and notifications say "Allstats"; the title bar draws no caption or icon (`SetWindowThemeAttribute`) and the icon is three bars, no letter.
 
 ## Layout
 
