@@ -17,12 +17,3 @@ tags = ["mongodb", "credentials"]
   regexes = [
     '''(?i)://[^\s:/@]+:(<[^>\s]*>|\$\{[^}\s]*\}|\{[^}\s]*\}|x{3,}|\*{3,})@''',
   ]
-
-# The app's environment variable names (ALLSTATS_*, and COCKPIT_* from before the rename) are names, not secrets.
-# The generic rule takes a name such as ALLSTATS_MCP_TOKEN_SHA256 for a token value; the old name only escaped it
-# because "cockpit" is on gitleaks' list of common words.
-[[allowlists]]
-description = "Environment variable names of this app"
-targetRules = ["generic-api-key"]
-regexTarget = "secret"
-regexes = ['''^(?:ALLSTATS|COCKPIT)_[A-Z0-9_]+$''']
