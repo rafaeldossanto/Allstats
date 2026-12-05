@@ -14,7 +14,9 @@
           <CheckBox IsChecked="{Binding DemoMode}">
             <TextBlock Text="Modo demonstração (dados fictícios no banco cockpit_demo; nenhuma fonte roda)" />
           </CheckBox>
-          <TextBlock Text="O modo demonstração vale depois de Salvar." Style="{StaticResource Caption}" Margin="30,2,0,0" />
+          <TextBlock Text="O modo demonstração vale depois de Salvar." Style="{StaticResource Caption}" Margin="30,2,0,10" />
+          <CheckBox IsChecked="{Binding RemoteCollection}" Content="Coleta no servidor" />
+          <TextBlock Text="A coleta de finanças, saúde, Strava e sites roda no servidor; este PC coleta só o uso de IA e mostra o status que o servidor gravou." Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="30,2,0,0" />
         </StackPanel>
       </Border>
 
