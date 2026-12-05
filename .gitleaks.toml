@@ -1,4 +1,4 @@
-title = "Cockpit gitleaks config"
+title = "Allstats gitleaks config"
 
 [extend]
 useDefault = true

@@ -1,0 +1,13 @@
+# Keep secrets, build output and local state out of every image build context.
+.env
+.env.*
+.git
+.github
+.claude
+**/bin
+**/obj
+TestResults
+installer
+external
+tests
+Docs

@@ -4,40 +4,54 @@ Instructions for AI agents and contributors working in this repository. The plan
 
 ## What this is
 
-Cockpit is an open source Windows dashboard (.NET 10 + WPF) that gathers finance (Pluggy), AI usage (MiniInfos code), site analytics (Cloudflare) and health (Google Health API). Data is stored in a local MongoDB. **The repository is public and the owner runs the app with real data**, so rule number one is: no secret and no personal data ever enters the repository.
+Allstats is an open source Windows dashboard (.NET 10 + WPF) that gathers finance (Pluggy), AI usage (MiniInfos code), site analytics (Cloudflare) and health (Google Health API). Data is stored in a local MongoDB. **The repository is public and the owner runs the app with real data**, so rule number one is: no secret and no personal data ever enters the repository.
 
 ## Privacy and secrets (non-negotiable)
 
 - **Public repository.** Nothing personal in commits, PRs, docs, fixtures or screenshots. Use fictitious names (`Ana`), invented values, `example.com` domains and fake IDs.
-- **Configuration in one place.** Environment variables and the credential vault are read only in `Cockpit.Core/Config`. Everything else receives injected config.
+- **Configuration in one place.** Environment variables and the credential vault are read only in `Allstats.Core/Config`. Everything else receives injected config.
 - **Secrets live in the Windows Credential Manager**, with environment variables as an alternative: Pluggy credentials, Cloudflare token, Google client and refresh token, MongoDB connection string. Never in a repository file or in `settings.json`.
 - **No secret has a default value** in code, tests, fixtures or `compose.yaml`. `.env.example` has names only. `.env*` stays out of git.
 - **Never log or display** a secret, token, connection string, transaction description or health value. The Settings screen writes to the vault and only shows "configured".
-- **Execution sessions do not read real data**: not the local Mongo, not `%LOCALAPPDATA%\Cockpit`, `%LOCALAPPDATA%\MiniInfos`, `~/.claude`, nor the `PLUGGY_*`, `CLOUDFLARE_*`, `GOOGLE_*`, `COCKPIT_*` or `WALLET_*` variables. Tests use fictitious data and a temp folder.
+- **Execution sessions do not read real data**: not the local Mongo, not `%APPDATA%\Allstats`, `%LOCALAPPDATA%\Allstats`, the former `%APPDATA%\Cockpit` and `%LOCALAPPDATA%\Cockpit`, `%LOCALAPPDATA%\MiniInfos`, `~/.claude`, nor the `PLUGGY_*`, `CLOUDFLARE_*`, `GOOGLE_*`, `ALLSTATS_*`, `COCKPIT_*` or `WALLET_*` variables. Tests use fictitious data and a temp folder.
 - **No port open to the outside.** MongoDB publishes only on `127.0.0.1` and requires a user and password. The Google login opens an ephemeral loopback listener only during login.
 - **Secret scanning:** gitleaks runs in CI and in the pre-commit hook (`git config core.hooksPath .githooks`). GitHub secret scanning and push protection are on.
+
+## Former name (Cockpit)
+
+The app was called **Cockpit** until December 2026. The old names stay in exactly one place, `LegacyNames` in `Allstats.Core/Config/LegacyNameMigration.cs`, and are read only to carry an existing install over:
+
+- `LegacyNameMigration` runs once at app start (before the settings are read; never in an isolated run, i.e. when `ALLSTATS_SETTINGS_DIR`, `ALLSTATS_DATA_DIR` or `ALLSTATS_VAULT_PREFIX` is set). It **copies** `%APPDATA%\Cockpit`, `%LOCALAPPDATA%\Cockpit` and the vault entries `Cockpit:*` to the new names, never overwriting what exists and never deleting the originals, writes `databaseName: "cockpit"` into `settings.json` when it names no database (the data stays in the `cockpit` database; new installs use `allstats`), and leaves `migrated-from-cockpit.done` in the data folder so it never runs again. If it fails the app stops with a message and retries on the next start.
+- `ProcessEnvironmentVariables` falls back from an unset `ALLSTATS_X` to `COCKPIT_X`; `compose.yaml` and `compose.mcp.yaml` do the same, and the Mongo volume keeps its name `cockpit_cockpit-mongo` (`ALLSTATS_MONGO_VOLUME` changes it).
+- `ALLSTATS_DATABASE` (read by `JsonSettingsStore`) names the database for servers without a settings file, such as the MCP image reading a `cockpit` database.
+- The installer keeps the Cockpit `AppId`, so it upgrades a Cockpit install in place, moves it to `Programs\Allstats`, replaces the Start menu and startup shortcuts and removes `Programs\Cockpit`. The app also replaces `Startup\Cockpit.lnk` on its first start.
+- The demo generator's seed keeps its old text on purpose: changing it would change all demo data.
+- On screen the window shows neither the name nor a logo (a personal panel). Only the taskbar, Alt+Tab, the tray and notifications say "Allstats"; the title bar draws no caption or icon (`SetWindowThemeAttribute`) and the icon is three bars, no letter.
 
 ## Layout
 
 ```
-src/Cockpit.App/      WPF: windows, cards, tray, Settings
-src/Cockpit.Core/     UI-free domain: config, scheduler, collectors, rules
-src/Cockpit.Data/     MongoDB: repositories, indexes, field encryption
-src/Cockpit.Sources.Ai/    AI usage collector over the MiniInfos code (linked sources, no UI)
-src/Cockpit.Sources.Sites/ Site collectors: uptime probe and Cloudflare analytics (GraphQL)
-src/Cockpit.Sources.Health/ Health collectors: Google Health API and Strava, with their logins (OAuth 2.0, loopback redirect)
-tests/Cockpit.Tests/       xUnit v3, unit tests (Windows, no Docker)
-tests/Cockpit.Sources.Ai.Tests/  xUnit v3, AI collector tests (fake providers, temp folders, no Docker)
-tests/Cockpit.Sources.Sites.Tests/  xUnit v3, sites collector tests (fake HTTP handler and probe, loopback server, no Docker)
-tests/Cockpit.Sources.Health.Tests/  xUnit v3, health collector and login tests (fake HTTP handler, fake browser, loopback on an ephemeral port, fake clock, no Docker)
-tests/Cockpit.Data.Tests/  xUnit v3, tests against a real MongoDB via Testcontainers (needs Docker)
+src/Allstats.App/      WPF: windows, cards, tray, Settings
+src/Allstats.Core/     UI-free domain: config, scheduler, collectors, rules
+src/Allstats.Data/     MongoDB: repositories, indexes, field encryption
+src/Allstats.Sources.Ai/    AI usage collector over the MiniInfos code (linked sources, no UI)
+src/Allstats.Sources.Sites/ Site collectors: uptime probe and Cloudflare analytics (GraphQL)
+src/Allstats.Sources.Health/ Health collectors: Google Health API and Strava, with their logins (OAuth 2.0, loopback redirect)
+src/Allstats.Mcp/      read-only remote MCP server over the same MongoDB (ASP.NET Core, Dockerfile)
+tests/Allstats.Tests/       xUnit v3, unit tests (Windows, no Docker)
+tests/Allstats.Sources.Ai.Tests/  xUnit v3, AI collector tests (fake providers, temp folders, no Docker)
+tests/Allstats.Sources.Sites.Tests/  xUnit v3, sites collector tests (fake HTTP handler and probe, loopback server, no Docker)
+tests/Allstats.Sources.Health.Tests/  xUnit v3, health collector and login tests (fake HTTP handler, fake browser, loopback on an ephemeral port, fake clock, no Docker)
+tests/Allstats.Data.Tests/  xUnit v3, tests against a real MongoDB via Testcontainers (needs Docker)
+tests/Allstats.Mcp.Tests/   xUnit v3, MCP server tests: in-process host over a Testcontainers MongoDB (needs Docker)
 external/MiniInfos/   git submodule, read-only, pinned to a commit
-installer/            Inno Setup script (`Cockpit.iss`) and `build.ps1`
+installer/            Inno Setup script (`Allstats.iss`) and `build.ps1`
 compose.yaml          local MongoDB, 127.0.0.1 only
+compose.mcp.yaml      optional MCP server on top of compose.yaml, 127.0.0.1 only
 Docs/                 plan and documentation
 ```
 
-Project dependencies: `App` → `Core`, `Data`, `Sources.*`; `Sources.*` → `Core`, `Data`; `Data` → `Core`; `Core` references nothing. Screens read only from MongoDB, never directly from a source; collectors write to MongoDB.
+Project dependencies: `App` → `Core`, `Data`, `Sources.*`; `Sources.*` → `Core`, `Data`; `Mcp` → `Core`, `Data`; `Data` → `Core`; `Core` references nothing. Screens read only from MongoDB, never directly from a source; collectors write to MongoDB.
 
 ## Conventions
 
@@ -59,11 +73,11 @@ dotnet test -c Release
 
 `dotnet test` uses the Microsoft Testing Platform runner (set in `global.json`), as required by xUnit v3 on the .NET 10 SDK.
 
-`Cockpit.Data.Tests` needs Docker running (Testcontainers starts a throwaway `mongo:8` with disposable credentials). In CI it runs in its own `data-tests` job on `ubuntu-latest`; the Windows job runs only `Cockpit.Tests`, because the Windows runner cannot run Linux containers. Tests never touch the owner's real vault entries (`Cockpit:*`): the Credential Manager test uses a random `Cockpit-Test-<guid>:` prefix and removes what it creates.
+`Allstats.Data.Tests` needs Docker running (Testcontainers starts a throwaway `mongo:8` with disposable credentials). In CI it runs in its own `data-tests` job on `ubuntu-latest`; the Windows job runs only `Allstats.Tests`, because the Windows runner cannot run Linux containers. Tests never touch the owner's real vault entries (`Allstats:*`): the Credential Manager test uses a random `Allstats-Test-<guid>:` prefix and removes what it creates.
 
 ## Core contracts (T02)
 
-- Config, vault and environment: only in `Cockpit.Core/Config` (`ISettingsStore`, `ISecretStore`, `SecretKey`). Everything else gets them injected.
+- Config, vault and environment: only in `Allstats.Core/Config` (`ISettingsStore`, `ISecretStore`, `SecretKey`). Everything else gets them injected.
 - Time: always `TimeProvider`. Instants are UTC; the *day* is the local date as `yyyy-MM-dd` (`DayKey`).
 - Money: `decimal`, stored as `Decimal128`. Transactions store a positive amount plus a direction.
 - Sensitive text goes through `IFieldProtector` with the context `collection.field`; repositories do it for you.
@@ -72,47 +86,56 @@ dotnet test -c Release
 
 ## AI source (T04)
 
-- `Cockpit.Sources.Ai` compiles the MiniInfos provider, subscription and storage sources by linked `Compile Include` (as `external/MiniInfos/desktop/MiniInfos.Desktop.csproj` does), without any UI. Only `MiniInfosUsageSource` touches MiniInfos types; the collector depends on `IAiUsageSource`, so tests use fakes.
+- `Allstats.Sources.Ai` compiles the MiniInfos provider, subscription and storage sources by linked `Compile Include` (as `external/MiniInfos/desktop/MiniInfos.Desktop.csproj` does), without any UI. Only `MiniInfosUsageSource` touches MiniInfos types; the collector depends on `IAiUsageSource`, so tests use fakes.
 - **No test creates the real MiniInfos providers**: they read the owner's chat logs from the user profile, which cannot be redirected. Tests use fake `IUsageProvider`s or fake `IAiUsageSource`s, and temp folders.
-- MiniInfos reads `MINIINFOS_DATA_DIR` once into a static. `AddCockpitAiSource()` (and the adapter, before it creates the providers) sets it to `CockpitPaths.AiDataDir` (`%LOCALAPPDATA%\Cockpit\ai`), so Cockpit keeps its own ledgers and never writes into an installed MiniInfos' folder.
-- On the first collection, if `AiDataDir` has no ledger and `CockpitPaths.MiniInfosSourceDirectory` (`%LOCALAPPDATA%\MiniInfos`, `COCKPIT_MINIINFOS_SOURCE_DIR` in tests) exists, `AiDataImporter` **copies** the ledgers and `subscriptions.json` (bytes only, source read-only) and writes `import.done`.
-- Register with `services.AddCockpitAiSource()` after `AddCockpitCore()` and `AddCockpitData()`.
+- MiniInfos reads `MINIINFOS_DATA_DIR` once into a static. `AddAllstatsAiSource()` (and the adapter, before it creates the providers) sets it to `AllstatsPaths.AiDataDir` (`%LOCALAPPDATA%\Allstats\ai`), so Allstats keeps its own ledgers and never writes into an installed MiniInfos' folder.
+- On the first collection, if `AiDataDir` has no ledger and `AllstatsPaths.MiniInfosSourceDirectory` (`%LOCALAPPDATA%\MiniInfos`, `ALLSTATS_MINIINFOS_SOURCE_DIR` in tests) exists, `AiDataImporter` **copies** the ledgers and `subscriptions.json` (bytes only, source read-only) and writes `import.done`.
+- Register with `services.AddAllstatsAiSource()` after `AddAllstatsCore()` and `AddAllstatsData()`.
 
 ## Health source (T10)
 
-- `Cockpit.Sources.Health` has the `health` collector (every 2 hours) and the Google login. Details, the confirmed-vs-assumed split of the API and the OAuth client setup are in `Docs/Saúde - coletor.md`.
+- `Allstats.Sources.Health` has the `health` collector (every 2 hours) and the Google login. Details, the confirmed-vs-assumed split of the API and the OAuth client setup are in `Docs/Saúde - coletor.md`.
 - Login: OAuth 2.0 + PKCE (`S256`) through the system browser, redirect `http://127.0.0.1:<ephemeral port>/` (`Health.LoopbackPort` in `settings.json` fixes the port for a "Web Server" client). The `TcpListener` exists only while a login runs, takes one return, checks `state` and closes. The refresh token goes to the vault (`GoogleRefreshToken`); the access token lives in memory only. Read-only scopes only.
 - It reads every type the three scopes allow (`HealthCatalog`; not nutrition, ECG, IRN or the write-only women's-health types): daily roll-ups into `health_rollups_daily`, 5-minute `rollUp` windows of the minute/second streams (heart rate min/avg/max, steps, calories…) into `health_intraday` (one document per type and day), and the raw `reconcile` points into `health_points`, encrypted (`health_points.points`). `health_daily` (the screen) is derived from the same reads. Each read covers whole local days and replaces them; rollups are chunked to the API's 14/90-day range limits.
 - Sleep: besides `SleepMinutes`, `health_daily` keeps the main night's window, time in bed, stage minutes (deep, light, REM, awake) and time to fall asleep (`HealthMapper.MainSleep`: `metadata.mainSleep`, else the longest; stages from `stagesSummary`, else summed `stages`). The sleep debt (`SleepRules.Debt`, Core) is the sum of `max(0, goal - slept)` over the last 7 days with a record: a night without a record is unknown, a long night does not pay back a short one. The goal is `settings.health.sleepGoalMinutes` (default 480, 180 to 840).
 - An `invalid_grant` answer deletes the refresh token and the source reports `Unauthorized` ("sign in again"); the screens keep showing the stored data.
 - **No test calls Google or opens a browser**: tests use a fake HTTP handler, `IBrowserLauncher` fakes, a fake clock (`TimeProvider`, never `Task.Delay`) and a loopback port picked by the OS. Never log or show a code, a token, the client secret, a URL with `code=` or a health value.
-- Register with `services.AddCockpitHealthSource()` after `AddCockpitCore()` and `AddCockpitData()`.
+- Register with `services.AddAllstatsHealthSource()` after `AddAllstatsCore()` and `AddAllstatsData()`.
 
 ## Strava source
 
-- `Cockpit.Sources.Health/Strava` has the `health.strava` collector (every hour) and the Strava login. It is a **companion** of the health area: `HealthViewModel` shows its data in the "Treinos · Strava" section and its status there, but it does not drive the Saúde status pill. Details: `Docs/Strava - coletor.md`.
+- `Allstats.Sources.Health/Strava` has the `health.strava` collector (every hour) and the Strava login. It is a **companion** of the health area: `HealthViewModel` shows its data in the "Treinos · Strava" section and its status there, but it does not drive the Saúde status pill. Details: `Docs/Strava - coletor.md`.
 - Login: OAuth 2.0 through the system browser, redirect `http://127.0.0.1:<ephemeral port>/` (the Strava app's callback domain is `localhost`), scopes `read,profile:read_all,activity:read_all`; a return without `activity:read_all` stores nothing. Secrets `StravaClientId`, `StravaClientSecret`, and `StravaRefreshToken` (vault only). Strava rotates the refresh token: always store the newest one.
 - It reads the athlete, stats and zones into `strava_athlete`, every activity into `strava_activities` (the whole history on the first run, then the last 30 days again to catch edits and deletions), and the detail and streams of up to 30 pending activities per run, stopping when the read budget (`X-ReadRateLimit-*`) is near the limit. Names, summary and detail JSON, streams (GPS) and the athlete JSON are encrypted (`strava_activities.name|summary|detail`, `strava_streams.streams`, `strava_athlete.athlete|stats|zones`).
 - **No test calls Strava or opens a browser**: tests use `StravaRig` (fake HTTP handler, fake clock, in-memory stores) and `FakeBrowser`. Never log or show a code, a token, the client secret, an activity name or a coordinate.
 
 ## Overview and alerts (T11)
 
-- The rules are pure and live in `Cockpit.Core/Alerts`: `AlertEvaluator.Evaluate(AlertInput, CockpitSettings, TimeProvider)` takes the overview records, the source statuses (their `LastSuccessAt` comes from `sync_runs`) and the effective intervals, and returns `AppAlert`s. The local day comes from the `TimeProvider`. `AlertTracker` tells a new alert from one already known (by `AppAlert.Key`).
-- Thresholds are `CockpitSettings.Alerts` (`AlertSettings`): bills within 3 days, AI limit above 90%, certificate under 14 days, stale after 3 intervals, notifications on. A source that is off, not configured or that never reported raises nothing; in demonstration mode the data rules still read the synthetic data and the collector rules (sign in, stale) stay quiet.
+- The rules are pure and live in `Allstats.Core/Alerts`: `AlertEvaluator.Evaluate(AlertInput, AllstatsSettings, TimeProvider)` takes the overview records, the source statuses (their `LastSuccessAt` comes from `sync_runs`) and the effective intervals, and returns `AppAlert`s. The local day comes from the `TimeProvider`. `AlertTracker` tells a new alert from one already known (by `AppAlert.Key`).
+- Thresholds are `AllstatsSettings.Alerts` (`AlertSettings`): bills within 3 days, AI limit above 90%, certificate under 14 days, stale after 3 intervals, notifications on. A source that is off, not configured or that never reported raises nothing; in demonstration mode the data rules still read the synthetic data and the collector rules (sign in, stale) stay quiet.
 - `AlertsViewModel` (App) reads the last overview of each area view model (`AreaViewModel<T>.Snapshot`, `Refreshed` event) and the hub statuses, shows the list on the overview and drives `IAlertSink` (the tray icon: red dot, count, balloon notification, no new package). It notifies only for keys not seen in the previous evaluation and never in demonstration mode.
 - Every `AppAlert` carries an `Explanation` ("Por que o aviso: … O que fazer: …"): why it is on, with the threshold that fired it, and how it goes away. The overview shows it only after "Ver detalhes" is clicked (`AlertsViewModel.ToggleDetails`, kept per alert key across evaluations). Like the rest of the list it may name an institution, provider or site, never an amount.
 - **The text of a notification names nothing**: no amount, no health value, no merchant, no institution, no site. `AppAlert.NotificationText` is one generic sentence per kind; several new alerts become "N alertas novos". The on-screen list may name an institution, provider or site, but never an amount.
 
 ## Activity calendar
 
-- The overview has a GitHub-style calendar: one rounded square per day of the last 53 weeks, coloured in the app blue by AI tokens or by money spent, picked by two icons. Contract and pure rules (range, quartile intensity) in `Cockpit.Core/Overview/Activity.cs`; `ActivityQuery` (Data) sums `ai_daily` and the transactions that count as spending (`SpendingRules`), reading dates and amounts only, never descriptions.
+- The overview has a GitHub-style calendar: one rounded square per day of the last 53 weeks, coloured in the app blue by AI tokens or by money spent, picked by two icons. Contract and pure rules (range, quartile intensity) in `Allstats.Core/Overview/Activity.cs`; `ActivityQuery` (Data) sums `ai_daily` and the transactions that count as spending (`SpendingRules`), reading dates and amounts only, never descriptions.
 - `ActivityViewModel` reloads after every read of the AI and finance areas. While values are hidden, the spending calendar is replaced by a notice and its tooltips are masked.
 - Beside the calendar, "Destaques" (`ActivityHighlights`, Core) fills the line: active days, current and longest streak, best day, last 30 days against the 30 before, average per active day, strongest weekday. A year with nothing shows one notice instead. Money goes through `DisplayState.Money`.
 - Beside the alerts, "Próximos dias" (`AgendaRules`, Core; `AgendaViewModel`, App) lists the next 30 days from the overviews already read: bills (amount masked while values are hidden), AI weekly resets and plan renewals, certificate expiries, at most 6. With nothing coming the card collapses and the alerts take the whole line.
 
 ## Installer and updates (T12)
 
-- `installer/Cockpit.iss` installs per user (no admin) in `%LOCALAPPDATA%\Programs\Cockpit`. The version is never in the file: `installer/build.ps1 -Version x.y.z` passes `/DAppVersion=`, and the same number is stamped on the app with `-p:Version=`. The uninstaller never deletes `%LOCALAPPDATA%\Cockpit`, the vault or the database by itself: an interactive uninstall asks (default No), a silent one keeps everything.
+- `installer/Allstats.iss` installs per user (no admin) in `%LOCALAPPDATA%\Programs\Allstats`. The version is never in the file: `installer/build.ps1 -Version x.y.z` passes `/DAppVersion=`, and the same number is stamped on the app with `-p:Version=`. The uninstaller never deletes `%LOCALAPPDATA%\Allstats`, the vault or the database by itself: an interactive uninstall asks (default No), a silent one keeps everything.
 - `.github/workflows/release.yml` runs only on a `v*` tag pushed by the owner, builds the installer and creates the release **as a draft** with the installer and its `.sha256`. Only the `draft-release` job has `contents: write`; the only secret is `GITHUB_TOKEN`; actions are pinned by SHA. **No session creates tags or releases.** How to release: `Docs/Release.md`.
-- Updates live in `Cockpit.Core/Updates`: `GitHubReleases` reads the latest *published* release through the public API (no token, no telemetry; the repository is the public constant `GitHubReleases.DefaultRepository`), `Updater` checks at startup and every 24 h (unless `settings.updates.checkEnabled` is off, and then it never touches the network), downloads only after the user clicks "Atualizar", checks the SHA-256 and only then runs the installer silently. A wrong hash deletes the file and runs nothing.
+- Updates live in `Allstats.Core/Updates`: `GitHubReleases` reads the latest *published* release through the public API (no token, no telemetry; the repository is the public constant `GitHubReleases.DefaultRepository`), `Updater` checks at startup and every 24 h (unless `settings.updates.checkEnabled` is off, and then it never touches the network), downloads only after the user clicks "Atualizar", checks the SHA-256 and only then runs the installer silently. A wrong hash deletes the file and runs nothing.
 - **Tests use a fake `HttpMessageHandler`**: no test calls GitHub, downloads a real installer or runs one.
+
+## MCP server (T13)
+
+- `Allstats.Mcp` serves `POST /mcp` (stateless streamable HTTP) and `GET /healthz`. Tools, variables, token generation and the security model: `Docs/MCP.md`.
+- **Read-only, always.** Tools read through `ArchiveReader` (Data) and the `I*OverviewQuery` interfaces, never a repository write. Startup calls `DataKeyManager.InitializeReadOnlyAsync`, which refuses to run without the app's mark or with a missing or different key and never generates one. A test checks the database is unchanged after every tool runs.
+- Secrets come only from the environment (`UnsupportedSecretVault`): `ALLSTATS_MONGO_URI`, `ALLSTATS_DATA_KEY`, `ALLSTATS_MCP_TOKEN_SHA256` (the token's hash, never the token). Config is read in `Allstats.Core/Config/McpServerConfig.cs`.
+- **Logs never carry data.** The MCP SDK logs whole messages at Debug/Trace, so `ModelContextProtocol`, `Microsoft.Extensions.AI`, `Microsoft.AspNetCore` and `MongoDB` are filtered to Warning; the access log (`Allstats.Mcp.Access`) keeps method, path, JSON-RPC method, tool name, status, duration and client. A test runs every tool at Trace and checks no seeded value reaches the log.
+- Strava answers never carry a place: maps, polylines, start/end coordinates and the `latlng` stream are stripped.
+- A new tool goes in `src/Allstats.Mcp/Tools`, with `ReadOnly = true`, input checked by `ToolInput` (dates, range, limit), lists capped and flagged `truncated`, and a test with fictitious data.
