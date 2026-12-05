@@ -88,6 +88,31 @@ public sealed class DataKeyManager : IFieldProtector
         Array.Clear(key);
     }
 
+    /// <summary>
+    /// Loads the key for a reader that must never write (the MCP server): the database must already have a mark and the key
+    /// must match it. Never generates a key and never writes the mark.
+    /// </summary>
+    /// <exception cref="DataKeyException">The database has no mark, or the key is missing or different.</exception>
+    public async Task InitializeReadOnlyAsync(CancellationToken cancellationToken = default)
+    {
+        string? mark = await _marks.GetFingerprintAsync(cancellationToken).ConfigureAwait(false);
+        if (mark is null)
+        {
+            throw new DataKeyException("The database has no data key mark yet. A read-only reader needs a database written by Cockpit.");
+        }
+
+        byte[] key = ReadKeyFromVault()
+            ?? throw new DataKeyException("The data key is not configured (secret DataKey). Cockpit will not generate one for a reader.");
+        if (!string.Equals(Fingerprint(key), mark, StringComparison.Ordinal))
+        {
+            Array.Clear(key);
+            throw new DataKeyException("The configured data key is not the one that encrypted this database.");
+        }
+
+        _protector = new AesGcmFieldProtector(key);
+        Array.Clear(key);
+    }
+
     /// <inheritdoc />
     public string Protect(string plaintext, string context) => Current.Protect(plaintext, context);
 

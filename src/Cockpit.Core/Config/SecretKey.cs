@@ -33,7 +33,10 @@ public enum SecretKey
     /// <summary>Strava OAuth refresh token (it rotates; the newest one is kept). Vault only, no environment alternative.</summary>
     StravaRefreshToken,
 
-    /// <summary>Base64 of the 32-byte field-encryption key. Vault only, no environment alternative.</summary>
+    /// <summary>
+    /// Base64 of the 32-byte field-encryption key. Environment alternative: <c>COCKPIT_DATA_KEY</c>, for servers without a
+    /// credential vault (the MCP server); on the PC it stays in the vault.
+    /// </summary>
     DataKey,
 }
 
@@ -59,7 +62,7 @@ public static class SecretCatalog
         SecretKey.StravaClientId => "COCKPIT_STRAVA_CLIENT_ID",
         SecretKey.StravaClientSecret => "COCKPIT_STRAVA_CLIENT_SECRET",
         SecretKey.StravaRefreshToken => null,
-        SecretKey.DataKey => null,
+        SecretKey.DataKey => "COCKPIT_DATA_KEY",
         _ => throw new ArgumentOutOfRangeException(nameof(key), key, null),
     };
 
