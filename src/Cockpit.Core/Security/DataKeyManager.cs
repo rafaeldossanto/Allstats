@@ -98,7 +98,7 @@ public sealed class DataKeyManager : IFieldProtector
         string? mark = await _marks.GetFingerprintAsync(cancellationToken).ConfigureAwait(false);
         if (mark is null)
         {
-            throw new DataKeyException("The database has no data key mark yet. A read-only reader needs a database written by Cockpit.");
+            throw new DataKeyException("The database has no data key mark yet: it must be created by the Cockpit app first.");
         }
 
         byte[] key = ReadKeyFromVault()

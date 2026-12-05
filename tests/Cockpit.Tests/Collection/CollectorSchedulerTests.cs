@@ -20,6 +20,7 @@ public sealed class CollectorSchedulerTests : IAsyncDisposable
     private readonly List<SourceStatus> _statuses = [];
     private readonly object _gate = new();
     private CollectorScheduler? _scheduler;
+    private FakeLeaseStore? _leases;
 
     public async ValueTask DisposeAsync()
     {
@@ -75,7 +76,7 @@ public sealed class CollectorSchedulerTests : IAsyncDisposable
 
     private CollectorScheduler Create(CollectorSchedulerOptions? options = null, params ICollector[] collectors)
     {
-        _scheduler = new CollectorScheduler(collectors, _settings, _runs, _clock, NullLogger<CollectorScheduler>.Instance, options);
+        _scheduler = new CollectorScheduler(collectors, _settings, _runs, _clock, NullLogger<CollectorScheduler>.Instance, options, _leases);
         _scheduler.StatusChanged += (_, status) =>
         {
             lock (_gate)
@@ -486,6 +487,161 @@ public sealed class CollectorSchedulerTests : IAsyncDisposable
         DateTime deadline = DateTime.UtcNow + Wait;
         while (_runs.Runs.Count < count && DateTime.UtcNow < deadline)
         {
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        }
+    }
+
+    private sealed class FakeLeaseStore : ICollectorLeaseStore
+    {
+        private readonly object _gate = new();
+
+        public Dictionary<string, (string Holder, DateTimeOffset ExpiresAt)> Leases { get; } = new(StringComparer.Ordinal);
+
+        public List<string> Released { get; } = [];
+
+        public bool Fail { get; set; }
+
+        public Task<bool> TryAcquireAsync(string source, string holder, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken = default)
+        {
+            if (Fail)
+            {
+                throw new InvalidOperationException("database down");
+            }
+
+            lock (_gate)
+            {
+                if (Leases.TryGetValue(source, out var lease) && lease.Holder != holder && lease.ExpiresAt > now)
+                {
+                    return Task.FromResult(false);
+                }
+
+                Leases[source] = (holder, expiresAt);
+                return Task.FromResult(true);
+            }
+        }
+
+        public Task ReleaseAsync(string source, string holder, CancellationToken cancellationToken = default)
+        {
+            lock (_gate)
+            {
+                if (Leases.TryGetValue(source, out var lease) && lease.Holder == holder)
+                {
+                    Leases.Remove(source);
+                    Released.Add(source);
+                }
+            }
+
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task Takes_the_lease_records_the_holder_and_releases_it()
+    {
+        _leases = new FakeLeaseStore();
+        var collector = new TestCollector(SourceIds.Finance, TimeSpan.FromHours(1));
+        CollectorScheduler scheduler = Create(null, collector);
+        scheduler.Start();
+
+        await WaitForRunsAsync(collector, 1, SourceState.Ok);
+        await WaitForReleaseAsync(SourceIds.Finance);
+
+        Assert.StartsWith("app:", scheduler.Holder, StringComparison.Ordinal);
+        Assert.Equal(scheduler.Holder, Assert.Single(_runs.Runs).Holder);
+        Assert.Empty(_leases.Leases);
+    }
+
+    [Fact]
+    public async Task Skips_a_source_another_process_holds_without_recording_a_failure()
+    {
+        _leases = new FakeLeaseStore();
+        _leases.Leases[SourceIds.Finance] = ("worker:other", Start + TimeSpan.FromHours(2));
+        var collector = new TestCollector(SourceIds.Finance, TimeSpan.FromHours(1));
+        Create(null, collector).Start();
+
+        SourceStatus status = await WaitForStatusAsync(SourceIds.Finance, s => s.NextRunAt == Start + TimeSpan.FromHours(1));
+        await NothingHappensAsync();
+
+        Assert.Equal(0, collector.Calls);
+        Assert.Empty(_runs.Runs);
+        Assert.Equal(0, status.ConsecutiveFailures);
+        Assert.NotEqual(SourceState.Error, status.State);
+
+        // The other process let go (its lease expired): the next interval collects here.
+        await AdvanceAsync(TimeSpan.FromHours(2));
+        await collector.WaitForCallAsync();
+        await WaitForRunsAsync(collector, 1, SourceState.Ok);
+    }
+
+    [Fact]
+    public async Task A_lease_store_that_fails_is_a_recorded_network_failure()
+    {
+        _leases = new FakeLeaseStore { Fail = true };
+        var collector = new TestCollector(SourceIds.Finance, TimeSpan.FromHours(1));
+        Create(null, collector).Start();
+
+        SourceStatus status = await WaitForStatusAsync(SourceIds.Finance, s => s.State == SourceState.Error);
+
+        Assert.Equal(0, collector.Calls);
+        Assert.Equal(CollectorErrorKind.Network, status.LastErrorKind);
+        Assert.Equal(SyncRunStatus.Error, Assert.Single(_runs.Runs).Status);
+    }
+
+    [Fact]
+    public async Task Remote_mode_runs_only_ai_in_the_app()
+    {
+        await _settings.SaveAsync(new CockpitSettings { Collection = new CollectionSettings { Mode = CollectionMode.Remote } }, TestContext.Current.CancellationToken);
+        var ai = new TestCollector(SourceIds.Ai, TimeSpan.FromHours(1));
+        var finance = new TestCollector(SourceIds.Finance, TimeSpan.FromHours(1));
+        var strava = new TestCollector(SourceIds.Strava, TimeSpan.FromHours(1));
+        Create(null, ai, finance, strava).Start();
+
+        await WaitForRunsAsync(ai, 1, SourceState.Ok);
+        await WaitForStatusAsync(SourceIds.Finance, s => s.State == SourceState.Disabled);
+        await NothingHappensAsync();
+
+        Assert.Equal(0, finance.Calls);
+        Assert.Equal(0, strava.Calls);
+        await _scheduler!.RefreshNowAsync(SourceIds.Finance, TestContext.Current.CancellationToken);
+        Assert.Equal(0, finance.Calls);
+    }
+
+    [Fact]
+    public async Task The_worker_ignores_the_collection_mode()
+    {
+        await _settings.SaveAsync(new CockpitSettings { Collection = new CollectionSettings { Mode = CollectionMode.Remote } }, TestContext.Current.CancellationToken);
+        var finance = new TestCollector(SourceIds.Finance, TimeSpan.FromHours(1));
+        CollectorScheduler scheduler = Create(new CollectorSchedulerOptions { HolderRole = "worker", ApplyCollectionMode = false }, finance);
+        scheduler.Start();
+
+        await WaitForRunsAsync(finance, 1, SourceState.Ok);
+        Assert.StartsWith("worker:", scheduler.Holder, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Switching_back_to_local_mode_collects_again()
+    {
+        await _settings.SaveAsync(new CockpitSettings { Collection = new CollectionSettings { Mode = CollectionMode.Remote } }, TestContext.Current.CancellationToken);
+        var finance = new TestCollector(SourceIds.Finance, TimeSpan.FromHours(1));
+        Create(null, finance).Start();
+        await WaitForStatusAsync(SourceIds.Finance, s => s.State == SourceState.Disabled);
+
+        await _settings.SaveAsync(new CockpitSettings(), TestContext.Current.CancellationToken);
+
+        await finance.WaitForCallAsync();
+        await WaitForRunsAsync(finance, 1, SourceState.Ok);
+    }
+
+    private async Task WaitForReleaseAsync(string source)
+    {
+        DateTime deadline = DateTime.UtcNow + Wait;
+        while (!_leases!.Released.Contains(source))
+        {
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException($"The lease of {source} was never released.");
+            }
+
             await Task.Delay(5, TestContext.Current.CancellationToken);
         }
     }
