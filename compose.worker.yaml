@@ -1,0 +1,29 @@
+# Collection worker (Docs/Servidor.md), on top of compose.yaml (and usually compose.mcp.yaml):
+#   docker compose -f compose.yaml -f compose.mcp.yaml -f compose.worker.yaml up -d --build
+# It publishes no port. Every secret comes from .env or from AWS Secrets Manager (ALLSTATS_VAULT=aws); there are no
+# defaults on purpose. The settings file lives outside the repository and is mounted read only.
+services:
+  worker:
+    build:
+      context: .
+      dockerfile: src/Allstats.Worker/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      ALLSTATS_MONGO_URI: mongodb://${ALLSTATS_MONGO_USER:?Set ALLSTATS_MONGO_USER in .env}:${ALLSTATS_MONGO_PASSWORD:?Set ALLSTATS_MONGO_PASSWORD in .env}@mongo:27017/?authSource=admin
+      ALLSTATS_DATA_KEY: ${ALLSTATS_DATA_KEY:?Set ALLSTATS_DATA_KEY in .env (see Docs/MCP.md)}
+      ALLSTATS_VAULT: ${ALLSTATS_VAULT:-}
+      ALLSTATS_VAULT_AWS_PREFIX: ${ALLSTATS_VAULT_AWS_PREFIX:-}
+      AWS_REGION: ${AWS_REGION:-}
+      PLUGGY_CLIENT_ID: ${PLUGGY_CLIENT_ID:-}
+      PLUGGY_CLIENT_SECRET: ${PLUGGY_CLIENT_SECRET:-}
+      ALLSTATS_CLOUDFLARE_API_TOKEN: ${ALLSTATS_CLOUDFLARE_API_TOKEN:-}
+      ALLSTATS_GOOGLE_CLIENT_ID: ${ALLSTATS_GOOGLE_CLIENT_ID:-}
+      ALLSTATS_GOOGLE_CLIENT_SECRET: ${ALLSTATS_GOOGLE_CLIENT_SECRET:-}
+      ALLSTATS_STRAVA_CLIENT_ID: ${ALLSTATS_STRAVA_CLIENT_ID:-}
+      ALLSTATS_STRAVA_CLIENT_SECRET: ${ALLSTATS_STRAVA_CLIENT_SECRET:-}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ${ALLSTATS_SETTINGS_FILE:?Set ALLSTATS_SETTINGS_FILE in .env (see Docs/Servidor.md)}:/config/settings.json:ro
