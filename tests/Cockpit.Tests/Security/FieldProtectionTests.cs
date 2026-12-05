@@ -124,6 +124,52 @@ public class DataKeyManagerTests
     }
 
     [Fact]
+    public async Task A_reader_loads_the_matching_key_without_writing()
+    {
+        string key = NewKey();
+        (DataKeyManager manager, SecretStore secrets, FakeMarkStore marks) = Create(key, FingerprintOf(key));
+
+        await manager.InitializeReadOnlyAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("data", manager.Unprotect(manager.Protect("data", "ctx"), "ctx"));
+        Assert.Equal(FingerprintOf(key), marks.Fingerprint);
+        Assert.Equal(key, secrets.Get(SecretKey.DataKey)!.Reveal());
+    }
+
+    [Fact]
+    public async Task A_reader_never_creates_a_key_or_a_mark()
+    {
+        (DataKeyManager manager, SecretStore secrets, FakeMarkStore marks) = Create();
+
+        await Assert.ThrowsAsync<DataKeyException>(() => manager.InitializeReadOnlyAsync(TestContext.Current.CancellationToken));
+
+        Assert.Null(secrets.Get(SecretKey.DataKey));
+        Assert.Null(marks.Fingerprint);
+    }
+
+    [Fact]
+    public async Task A_reader_refuses_a_missing_or_different_key()
+    {
+        (DataKeyManager missing, _, _) = Create(null, FingerprintOf(NewKey()));
+        (DataKeyManager different, _, _) = Create(NewKey(), FingerprintOf(NewKey()));
+
+        await Assert.ThrowsAsync<DataKeyException>(() => missing.InitializeReadOnlyAsync(TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<DataKeyException>(() => different.InitializeReadOnlyAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_reader_takes_the_key_from_the_environment_when_the_vault_has_none()
+    {
+        string key = NewKey();
+        var secrets = new SecretStore(new UnsupportedSecretVault(), new FakeEnvironment().Set("COCKPIT_DATA_KEY", key));
+        var manager = new DataKeyManager(secrets, new FakeMarkStore { Fingerprint = FingerprintOf(key) });
+
+        await manager.InitializeReadOnlyAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("data", manager.Unprotect(manager.Protect("data", "ctx"), "ctx"));
+    }
+
+    [Fact]
     public async Task A_database_without_mark_gets_a_new_key_and_a_mark()
     {
         (DataKeyManager manager, SecretStore secrets, FakeMarkStore marks) = Create();

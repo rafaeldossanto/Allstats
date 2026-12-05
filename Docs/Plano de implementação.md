@@ -126,6 +126,17 @@ Com isso, as telas (T03) e os coletores (T04, T05, T08, T10) trabalham em parale
 
 **T12 — Instalador e atualização.** ✅ PR #10, integrada na `dev` em 2026-12-03; o `.iss` ainda não foi compilado fora do CI de release. Instalador Inno Setup como o do MiniInfos, release no GitHub nascendo como draft, atualização automática. Prints só do modo demonstração. Implementado em `installer/` (Inno Setup, por usuário, sem admin, o desinstalador não apaga dados), `.github/workflows/release.yml` (tag `v*`, release como rascunho com instalador e `.sha256`), `Cockpit.Core/Updates` (leitura da última release publicada, download e conferência do SHA-256, a cada 24 h, com chave para desligar) e `Docs/Release.md`. Sem prints.
 
+### Onda 4 — acesso pelo Claude (S)
+
+O Claude (inclusive o Duet) consulta os dados por um servidor MCP remoto, só leitura. Na nuvem ficam o banco, o servidor MCP e um worker que coleta as fontes que não dependem do PC; o uso de IA continua sendo coletado no PC, que passa a ler e gravar no banco da nuvem pela Tailscale.
+
+**T13 — Servidor MCP somente leitura.** `src/Cockpit.Mcp` (ASP.NET Core, SDK oficial `ModelContextProtocol.AspNetCore`), 21 ferramentas sobre finanças, IA, sites, saúde e Strava, lendo o mesmo Mongo e decifrando com a mesma chave de dados (carregada sem nunca gravar: `DataKeyManager.InitializeReadOnlyAsync`). Token bearer guardado só como SHA-256, limite por IP, log de acesso sem dados, Strava sem coordenadas. Imagem Docker sem root e `compose.mcp.yaml` só em loopback. Detalhes em `Docs/MCP.md`.
+*Pronto quando:* os testes cobrem autenticação, limite, recusa de subida (sem marca, chave ausente ou errada), logs sem dados, cada ferramenta com dados fictícios e um banco que não muda depois de chamar todas; a imagem compila no CI.
+
+**T14 — Worker na nuvem** (depois da T13). `Cockpit.Worker` roda os coletores de finanças, saúde, Strava e sites, com segredos no AWS Secrets Manager. O app ganha o modo "Remoto": lê o banco da nuvem e só coleta IA. Pedido completo fora do repositório.
+
+**T15 — Infraestrutura na AWS** (depois da T14). Banco, servidor MCP e worker; HTTPS no balanceador, aberto só para as faixas de IP da Anthropic; Mongo só na rede privada.
+
 ## 6. Ordem
 
 ```
@@ -134,11 +145,15 @@ T00 (D) ─► T01 ─► T02 ─┬─► T03 (telas) ────────�
                        ├─► T05 ─► T06 (finanças) ───┤
 T07 (D) ───────────────┼─► T08 (sites) ─────────────┼─► T11 ─► T12
 T09 (D) ───────────────┴─► T10 (saúde) ─────────────┘
+
+T13 (MCP) ─► T14 (worker) ─► T15 (AWS)
 ```
 
 Depois da T02, telas e coletores andam em paralelo (no máximo 3 sessões ao mesmo tempo), porque todos usam o contrato dela. T08 e T10 podem ser codadas e testadas com dados fictícios antes da T07 e da T09; só o teste com a conta real espera por elas.
 
 ## 7. Banco na nuvem (decisão adiada para depois da T12)
+
+**Decidido em 2026-12-05:** o banco vai para a AWS, com o worker e o servidor MCP (onda 4). O que segue é o raciocínio de antes, que continua valendo como cuidado.
 
 Hoje o Cockpit roda no PC e lê tudo de lá. A nuvem só se paga se aparecer um motivo, como ver o painel no celular ou coletar com o PC desligado. Antes de decidir:
 

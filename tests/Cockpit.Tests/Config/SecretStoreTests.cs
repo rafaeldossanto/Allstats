@@ -60,7 +60,7 @@ public class SecretStoreTests
 
     [Theory]
     [InlineData(SecretKey.GoogleRefreshToken)]
-    [InlineData(SecretKey.DataKey)]
+    [InlineData(SecretKey.StravaRefreshToken)]
     public void Vault_only_secrets_have_no_environment_variable(SecretKey key)
     {
         Assert.Null(SecretCatalog.EnvironmentVariable(key));
@@ -73,6 +73,7 @@ public class SecretStoreTests
     [InlineData(SecretKey.CloudflareApiToken, "COCKPIT_CLOUDFLARE_API_TOKEN")]
     [InlineData(SecretKey.GoogleClientId, "COCKPIT_GOOGLE_CLIENT_ID")]
     [InlineData(SecretKey.GoogleClientSecret, "COCKPIT_GOOGLE_CLIENT_SECRET")]
+    [InlineData(SecretKey.DataKey, "COCKPIT_DATA_KEY")]
     public void The_catalog_names_the_environment_variables(SecretKey key, string variable)
     {
         Assert.Equal(variable, SecretCatalog.EnvironmentVariable(key));
