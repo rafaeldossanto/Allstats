@@ -233,6 +233,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _demoMode;
 
+    /// <summary>Remote collection: a server collects every source but AI (saved at once).</summary>
+    [ObservableProperty]
+    private bool _remoteCollection;
+
     /// <summary>Pluggy Item IDs, one per line.</summary>
     [ObservableProperty]
     private string _pluggyItemIds = string.Empty;
@@ -360,6 +364,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             AllstatsSettings current = _settings.Current;
             DemoMode = current.DemoMode;
             CloseToTray = current.CloseToTray;
+            RemoteCollection = current.Collection.Mode == CollectionMode.Remote;
             NotificationsEnabled = current.Alerts.NotificationsEnabled;
             UpdateCheckEnabled = current.Updates.CheckEnabled;
             StartWithWindows = _startup.IsOn;
@@ -559,6 +564,17 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
 
         _ = _settings.SaveAsync(_settings.Current with { CloseToTray = value });
+    }
+
+    partial void OnRemoteCollectionChanged(bool value)
+    {
+        CollectionMode mode = value ? CollectionMode.Remote : CollectionMode.Local;
+        if (_loading || _settings.Current.Collection.Mode == mode)
+        {
+            return;
+        }
+
+        _ = _settings.SaveAsync(_settings.Current with { Collection = _settings.Current.Collection with { Mode = mode } });
     }
 
     partial void OnNotificationsEnabledChanged(bool value)
