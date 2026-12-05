@@ -6,7 +6,11 @@
 239d176a5aa0ade9db32301237535fd184fa6cc4:tests/Cockpit.Tests/App/AreaViewModelTests.cs:mongodb-connection-string-with-password:206
 239d176a5aa0ade9db32301237535fd184fa6cc4:tests/Cockpit.Tests/App/ShellAndSettingsTests.cs:mongodb-connection-string-with-password:69
 
-# Fake test values (a Base64 "fake-data-key" and mongodb://ana:fake@localhost) in the first worker attempt, which
-# lives only on the stale branch t14-worker (replaced by t14-worker-v2). The full-history scan reads every branch.
+# Fake test values (a Base64 of the words "fake data key" and a connection string for the user "ana" with the password
+# "fake") in the first worker attempt, which lives only on the stale branch t14-worker (replaced by t14-worker-v2).
+# The full-history scan reads every branch.
 ee6ca69e7b2262cbe4b03baff2b416fe82a219ff:tests/Cockpit.Worker.Tests/SecretSeederTests.cs:generic-api-key:13
 ee6ca69e7b2262cbe4b03baff2b416fe82a219ff:tests/Cockpit.Worker.Tests/SecretSeederTests.cs:mongodb-connection-string-with-password:14
+
+# An earlier version of the comment above quoted that connection string, so the scan flags the comment itself.
+87e54eb9b4de5d668411fd8d29cec20e55edea9d:.gitleaksignore:mongodb-connection-string-with-password:9
