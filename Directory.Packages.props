@@ -13,6 +13,8 @@
     <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.15" />
     <!-- MCP server -->
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+    <!-- Server vault -->
+    <PackageVersion Include="AWSSDK.SecretsManager" Version="4.1.1.3" />
     <!-- App (WPF) -->
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />

@@ -8,6 +8,8 @@
     <Project Path="src/Cockpit.Sources.Finance/Cockpit.Sources.Finance.csproj" />
     <Project Path="src/Cockpit.Sources.Health/Cockpit.Sources.Health.csproj" />
     <Project Path="src/Cockpit.Sources.Sites/Cockpit.Sources.Sites.csproj" />
+    <Project Path="src/Cockpit.Vault.Aws/Cockpit.Vault.Aws.csproj" />
+    <Project Path="src/Cockpit.Worker/Cockpit.Worker.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Cockpit.Data.Tests/Cockpit.Data.Tests.csproj" />
@@ -17,5 +19,6 @@
     <Project Path="tests/Cockpit.Sources.Health.Tests/Cockpit.Sources.Health.Tests.csproj" />
     <Project Path="tests/Cockpit.Sources.Sites.Tests/Cockpit.Sources.Sites.Tests.csproj" />
     <Project Path="tests/Cockpit.Tests/Cockpit.Tests.csproj" />
+    <Project Path="tests/Cockpit.Worker.Tests/Cockpit.Worker.Tests.csproj" />
   </Folder>
 </Solution>

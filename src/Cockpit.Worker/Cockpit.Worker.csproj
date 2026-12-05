@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Cockpit.Core\Cockpit.Core.csproj" />
+    <ProjectReference Include="..\Cockpit.Data\Cockpit.Data.csproj" />
+    <ProjectReference Include="..\Cockpit.Sources.Finance\Cockpit.Sources.Finance.csproj" />
+    <ProjectReference Include="..\Cockpit.Sources.Health\Cockpit.Sources.Health.csproj" />
+    <ProjectReference Include="..\Cockpit.Sources.Sites\Cockpit.Sources.Sites.csproj" />
+    <ProjectReference Include="..\Cockpit.Vault.Aws\Cockpit.Vault.Aws.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cockpit.Worker.Tests" />
+  </ItemGroup>
+
+</Project>
