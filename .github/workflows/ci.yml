@@ -52,7 +52,7 @@ jobs:
   data-tests:
     name: Data tests (MongoDB via Testcontainers)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
 
@@ -71,6 +71,13 @@ jobs:
       # The container image must build; it is never pushed from CI.
       - name: Build MCP image
         run: docker build -f src/Cockpit.Mcp/Dockerfile -t cockpit-mcp:ci .
+
+      # The collection worker: AWS vault against a fake client, seeding, and the host over a throwaway MongoDB.
+      - name: Test worker
+        run: dotnet test --project tests/Cockpit.Worker.Tests/Cockpit.Worker.Tests.csproj -c Release
+
+      - name: Build worker image
+        run: docker build -f src/Cockpit.Worker/Dockerfile -t cockpit-worker:ci .
 
   gitleaks:
     name: Secret scan (full history)
