@@ -1,0 +1,20 @@
+# Read-only MCP server (Docs/MCP.md), on top of compose.yaml:
+#   docker compose -f compose.yaml -f compose.mcp.yaml up -d --build
+# Reachable only from this machine; in the cloud a load balancer with HTTPS sits in front of it.
+# Every secret comes from .env (see .env.example); there are no defaults on purpose.
+services:
+  mcp:
+    build:
+      context: .
+      dockerfile: src/Cockpit.Mcp/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      COCKPIT_MONGO_URI: mongodb://${COCKPIT_MONGO_USER:?Set COCKPIT_MONGO_USER in .env}:${COCKPIT_MONGO_PASSWORD:?Set COCKPIT_MONGO_PASSWORD in .env}@mongo:27017/?authSource=admin
+      COCKPIT_DATA_KEY: ${COCKPIT_DATA_KEY:?Set COCKPIT_DATA_KEY in .env (see Docs/MCP.md)}
+      COCKPIT_MCP_TOKEN_SHA256: ${COCKPIT_MCP_TOKEN_SHA256:?Set COCKPIT_MCP_TOKEN_SHA256 in .env (see Docs/MCP.md)}
+      TZ: ${TZ:-UTC}
+    ports:
+      - "127.0.0.1:${COCKPIT_MCP_PORT:-8080}:8080"

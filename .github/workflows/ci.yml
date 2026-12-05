@@ -64,6 +64,14 @@ jobs:
       - name: Test
         run: dotnet test --project tests/Cockpit.Data.Tests/Cockpit.Data.Tests.csproj -c Release
 
+      # The read-only MCP server, hosted in memory over a throwaway MongoDB with fictitious data.
+      - name: Test MCP server
+        run: dotnet test --project tests/Cockpit.Mcp.Tests/Cockpit.Mcp.Tests.csproj -c Release
+
+      # The container image must build; it is never pushed from CI.
+      - name: Build MCP image
+        run: docker build -f src/Cockpit.Mcp/Dockerfile -t cockpit-mcp:ci .
+
   gitleaks:
     name: Secret scan (full history)
     runs-on: ubuntu-latest
