@@ -54,6 +54,9 @@ public static class CollectionNames
     /// <summary>Collector executions (TTL 90 days).</summary>
     public const string SyncRuns = "sync_runs";
 
+    /// <summary>One lease per source, so only one process collects it at a time.</summary>
+    public const string CollectorLeases = "collector_leases";
+
     /// <summary>Database metadata, such as the data key mark.</summary>
     public const string Meta = "meta";
 }

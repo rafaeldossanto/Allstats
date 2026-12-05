@@ -43,6 +43,7 @@ public static class CockpitDataServiceCollectionExtensions
         services.TryAddSingleton<IStravaAthleteRepository, StravaAthleteRepository>();
         services.TryAddSingleton<SyncRunRepository>();
         services.TryAddSingleton<ISyncRunStore>(sp => sp.GetRequiredService<SyncRunRepository>());
+        services.TryAddSingleton<ICollectorLeaseStore, CollectorLeaseRepository>();
         services.TryAddSingleton<MetaRepository>();
         services.TryAddSingleton<IDataKeyMarkStore>(sp => sp.GetRequiredService<MetaRepository>());
 

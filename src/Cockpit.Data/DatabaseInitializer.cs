@@ -28,4 +28,15 @@ public sealed class DatabaseInitializer
         await _database.EnsureIndexesAsync(cancellationToken).ConfigureAwait(false);
         await _dataKey.InitializeAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Startup of a process that writes to a database the app already created (the server worker): creates the indexes and
+    /// loads the data key, which must exist and match the database's mark. It never generates a key or writes a mark.
+    /// </summary>
+    /// <exception cref="DataKeyException">The database has no mark, or the key is missing or different.</exception>
+    public async Task InitializeExistingAsync(CancellationToken cancellationToken = default)
+    {
+        await _dataKey.InitializeReadOnlyAsync(cancellationToken).ConfigureAwait(false);
+        await _database.EnsureIndexesAsync(cancellationToken).ConfigureAwait(false);
+    }
 }
