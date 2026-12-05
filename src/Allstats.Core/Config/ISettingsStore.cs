@@ -33,15 +33,26 @@ public sealed class JsonSettingsStore : ISettingsStore
     };
 
     private readonly AllstatsPaths _paths;
+    private readonly string? _databaseName;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private volatile AllstatsSettings _current;
 
     /// <summary>Creates the store and loads the file if it exists.</summary>
-    public JsonSettingsStore(AllstatsPaths paths)
+    /// <param name="paths">Where <c>settings.json</c> lives.</param>
+    /// <param name="environment">When given, <see cref="DatabaseNameVariable"/> is read from it.</param>
+    public JsonSettingsStore(AllstatsPaths paths, IEnvironmentVariables? environment = null)
     {
         _paths = paths;
+        _databaseName = environment?.Get(DatabaseNameVariable);
         _current = Load();
     }
+
+    /// <summary>
+    /// Environment variable that, when set, names the database instead of <c>databaseName</c> in the file. It is meant for
+    /// servers without a settings file (the MCP server image), for example to read a database created when the app was
+    /// called Cockpit (<see cref="LegacyNames.DatabaseName"/>).
+    /// </summary>
+    public const string DatabaseNameVariable = "ALLSTATS_DATABASE";
 
     /// <inheritdoc />
     public AllstatsSettings Current => _current;
@@ -106,13 +117,13 @@ public sealed class JsonSettingsStore : ISettingsStore
     {
         if (!File.Exists(_paths.SettingsFile))
         {
-            return new AllstatsSettings();
+            return WithDatabaseOverride(new AllstatsSettings());
         }
 
         try
         {
             using FileStream stream = File.OpenRead(_paths.SettingsFile);
-            return JsonSerializer.Deserialize<AllstatsSettings>(stream, JsonOptions) ?? new AllstatsSettings();
+            return WithDatabaseOverride(JsonSerializer.Deserialize<AllstatsSettings>(stream, JsonOptions) ?? new AllstatsSettings());
         }
         catch (JsonException)
         {
@@ -120,4 +131,7 @@ public sealed class JsonSettingsStore : ISettingsStore
             throw new AllstatsConfigurationException($"{AllstatsPaths.SettingsFileName} is not valid JSON. Fix or delete the file.");
         }
     }
+
+    private AllstatsSettings WithDatabaseOverride(AllstatsSettings settings) =>
+        _databaseName is null ? settings : settings with { DatabaseName = _databaseName };
 }

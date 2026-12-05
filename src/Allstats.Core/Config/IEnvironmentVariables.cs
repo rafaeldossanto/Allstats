@@ -10,11 +10,25 @@ public interface IEnvironmentVariables
     string? Get(string name);
 }
 
-/// <summary>Reads the real process environment.</summary>
+/// <summary>
+/// Reads the real process environment. An <c>ALLSTATS_*</c> variable that is unset falls back to its former name
+/// (<c>COCKPIT_*</c>, see <see cref="LegacyNames.EnvironmentVariable"/>), so a setup made before the rename keeps working.
+/// </summary>
 public sealed class ProcessEnvironmentVariables : IEnvironmentVariables
 {
     /// <inheritdoc />
     public string? Get(string name)
+    {
+        string? value = Read(name);
+        if (value is null && LegacyNames.EnvironmentVariable(name) is { } legacy)
+        {
+            value = Read(legacy);
+        }
+
+        return value;
+    }
+
+    private static string? Read(string name)
     {
         string? value = Environment.GetEnvironmentVariable(name);
         return string.IsNullOrEmpty(value) ? null : value;

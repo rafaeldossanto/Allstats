@@ -28,12 +28,23 @@ public partial class App : Application
         base.OnStartup(e);
 
         // The key is the settings folder, so an isolated run (ALLSTATS_SETTINGS_DIR) never collides with the real app.
-        string key = AllstatsPaths.Resolve(new ProcessEnvironmentVariables()).SettingsDirectory;
+        var environment = new ProcessEnvironmentVariables();
+        string key = AllstatsPaths.Resolve(environment).SettingsDirectory;
         _instance = SingleInstance.Acquire(key);
         if (!_instance.IsFirst)
         {
             _instance.SignalFirst();
             _instance.Dispose();
+            Shutdown();
+            return;
+        }
+
+        // Before the settings are read: an install from when the app was called Cockpit is carried over once. If that fails
+        // the app stops, so it never starts on a half-copied setup; the next start tries again.
+        if (!CarryOverLegacyInstall(environment))
+        {
+            _instance.Dispose();
+            _instance = null;
             Shutdown();
             return;
         }
@@ -83,6 +94,39 @@ public partial class App : Application
         IsExiting = true;
         _window?.Close();
         Shutdown();
+    }
+
+    /// <summary>
+    /// Runs <see cref="LegacyNameMigration"/> for the signed-in user (never in an isolated run) and, the first time, moves the
+    /// former "open with Windows" shortcut over. Returns <c>false</c> when it failed and the app must not go on.
+    /// </summary>
+    private static bool CarryOverLegacyInstall(IEnvironmentVariables environment)
+    {
+        LegacyNameMigration? migration = LegacyNameMigration.ForCurrentUser(environment);
+        if (migration is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            if (migration.Run().Ran)
+            {
+                new StartupShortcut(StartupShortcut.DefaultFolder).ReplaceLegacy();
+            }
+
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or AllstatsConfigurationException)
+        {
+            // The message names no path and no value.
+            MessageBox.Show(
+                "Não foi possível trazer as configurações da versão anterior (Cockpit). Feche o Cockpit, se ele estiver aberto, e abra de novo.",
+                "Allstats",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return false;
+        }
     }
 
     private void ShowWindow() => _window?.ShowFromTray();

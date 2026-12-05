@@ -21,7 +21,7 @@ public static class AllstatsCoreServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IEnvironmentVariables, ProcessEnvironmentVariables>();
         services.TryAddSingleton(sp => AllstatsPaths.Resolve(sp.GetRequiredService<IEnvironmentVariables>()));
-        services.TryAddSingleton<ISettingsStore>(sp => new JsonSettingsStore(sp.GetRequiredService<AllstatsPaths>()));
+        services.TryAddSingleton<ISettingsStore>(sp => new JsonSettingsStore(sp.GetRequiredService<AllstatsPaths>(), sp.GetRequiredService<IEnvironmentVariables>()));
         services.TryAddSingleton<ISecretVault>(CreateVault);
         services.TryAddSingleton<ISecretStore, SecretStore>();
         services.TryAddSingleton<DataKeyManager>();

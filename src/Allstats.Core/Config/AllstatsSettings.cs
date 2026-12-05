@@ -107,7 +107,10 @@ public sealed record AllstatsSettings
     /// <summary>Whether money and health numbers are masked on screen (to share the screen). Defaults to <c>false</c>.</summary>
     public bool HideValues { get; init; }
 
-    /// <summary>Name of the real MongoDB database. Defaults to <c>allstats</c>.</summary>
+    /// <summary>
+    /// Name of the real MongoDB database. Defaults to <c>allstats</c>; an install carried over from the former name keeps
+    /// <c>cockpit</c> (written here by <see cref="LegacyNameMigration"/>), so its data never moves.
+    /// </summary>
     public string DatabaseName { get; init; } = "allstats";
 
     /// <summary>Switches by source id (see <see cref="SourceIds"/>). A missing entry means enabled with the default interval.</summary>
@@ -128,7 +131,7 @@ public sealed record AllstatsSettings
     /// <summary>Sites to monitor.</summary>
     public IReadOnlyList<SiteSettings> Sites { get; init; } = [];
 
-    /// <summary>The database the app reads and writes now: <c>allstats</c>, or <c>allstats_demo</c> in demonstration mode.</summary>
+    /// <summary>The database the app reads and writes now: <see cref="DatabaseName"/>, or the same with <c>_demo</c> in demonstration mode.</summary>
     public string EffectiveDatabaseName => DemoMode ? DatabaseName + DemoDatabaseSuffix : DatabaseName;
 
     /// <summary>The sites the Sites area shows now: the configured ones, or the fictitious ones in demonstration mode.</summary>

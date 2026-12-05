@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Allstats.Core.Config;
 
 namespace Allstats.App.Infrastructure;
 
@@ -27,6 +28,33 @@ public sealed class StartupShortcut : IStartupShortcut
     public static string DefaultFolder => Environment.GetFolderPath(Environment.SpecialFolder.Startup);
 
     private string FilePath => Path.Combine(_folder, "Allstats.lnk");
+
+    /// <summary>
+    /// Replaces the shortcut of the former name (<see cref="LegacyNames.StartupShortcutFileName"/>) with this one, so "open with
+    /// Windows" stays on after the rename. The old one is deleted only once the new one exists.
+    /// </summary>
+    public void ReplaceLegacy()
+    {
+        string legacy = Path.Combine(_folder, LegacyNames.StartupShortcutFileName);
+        if (!File.Exists(legacy))
+        {
+            return;
+        }
+
+        IsOn = true;
+        if (!IsOn)
+        {
+            return;
+        }
+
+        try
+        {
+            File.Delete(legacy);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
 
     /// <inheritdoc />
     public bool IsOn

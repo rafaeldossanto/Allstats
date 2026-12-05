@@ -11,6 +11,8 @@
 #endif
 
 [Setup]
+; The AppId of the installer from when the app was called Cockpit: installing Allstats upgrades a Cockpit install in place
+; (one entry in Apps). The code below moves it to the new folder and replaces the old shortcuts.
 AppId={{E88AFA5F-4456-47D3-8A12-0A92141BA2B1}
 AppName={#AppName}
 AppVersion={#AppVersion}
@@ -19,6 +21,8 @@ AppComments={cm:AppDescription}
 ; Per user, no administrator: %LOCALAPPDATA%\Programs\Allstats.
 PrivilegesRequired=lowest
 DefaultDirName={autopf}\{#AppName}
+; Never reuse the folder of an earlier install: a Cockpit install lived in {autopf}\Cockpit.
+UsePreviousAppDir=no
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 OutputDir=dist
@@ -67,6 +71,10 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:OpenNow}"; Flags: nowait postinst
 ; An update from the app runs silently with /RELAUNCH=1: the new version opens when it is done.
 Filename: "{app}\{#AppExe}"; Flags: nowait; Check: IsRelaunch
 
+[InstallDelete]
+; The Start menu shortcut from when the app was called Cockpit.
+Type: files; Name: "{userprograms}\Cockpit.lnk"
+
 [UninstallDelete]
 ; The startup shortcut, also when the app made it rather than this installer.
 Type: files; Name: "{userstartup}\{#AppName}.lnk"
@@ -84,6 +92,8 @@ var
   Code: Integer;
 begin
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe}', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  // The same app under its former name, when this install replaces it.
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Cockpit.App.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Sleep(500);
 end;
 
@@ -91,6 +101,29 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   QuitRunningApp();
   Result := '';
+end;
+
+// After installing over a Cockpit install: keep "open with Windows" on under the new name and remove the old program
+// folder (only when it holds the old app). The settings, data and vault entries are carried over by the app itself on
+// its first start, which copies them and leaves the originals.
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  OldStartup: String;
+  OldApp: String;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    OldStartup := ExpandConstant('{userstartup}\Cockpit.lnk');
+    if FileExists(OldStartup) then
+    begin
+      CreateShellLink(ExpandConstant('{userstartup}\{#AppName}.lnk'), '{#AppName}', ExpandConstant('{app}\{#AppExe}'), '--tray', ExpandConstant('{app}'), '', 0, SW_SHOWNORMAL);
+      DeleteFile(OldStartup);
+    end;
+
+    OldApp := ExpandConstant('{autopf}\Cockpit');
+    if FileExists(OldApp + '\Cockpit.App.exe') then
+      DelTree(OldApp, True, True, True);
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
