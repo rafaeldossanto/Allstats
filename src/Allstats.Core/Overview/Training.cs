@@ -1,0 +1,180 @@
+using Allstats.Core.Collection;
+
+namespace Allstats.Core.Overview;
+
+/// <summary>
+/// The workouts block of the Saúde page, from Strava: what the Google data does not have (sport, pace, elevation, relative
+/// effort, personal records, gear). Activity names are personal text: the screen masks them while values are hidden, and
+/// nothing logs them.
+/// </summary>
+/// <param name="LastSuccessAt">End of the last successful <see cref="SourceIds.Strava"/> run.</param>
+/// <param name="Recent">The latest activities, newest first.</param>
+/// <param name="Weeks">The last <see cref="TrainingRules.WeeksShown"/> weeks (Monday to Sunday), oldest first, the current one last.</param>
+/// <param name="YearTotals">This year's totals per sport group, largest time first.</param>
+/// <param name="Records">The best time ever on each standard running distance that has one, shortest distance first.</param>
+/// <param name="Gear">Shoes and bikes with their distance, active ones first.</param>
+public sealed record TrainingOverview(
+    DateTimeOffset? LastSuccessAt,
+    IReadOnlyList<TrainingActivity> Recent,
+    IReadOnlyList<TrainingWeek> Weeks,
+    IReadOnlyList<TrainingTotal> YearTotals,
+    IReadOnlyList<TrainingRecord> Records,
+    IReadOnlyList<TrainingGear> Gear)
+{
+    /// <summary>Activities stored in all.</summary>
+    public int ActivityCount { get; init; }
+}
+
+/// <summary>One activity.</summary>
+/// <param name="Id">Strava's activity id.</param>
+/// <param name="Day">The local day it started, <c>yyyy-MM-dd</c>.</param>
+/// <param name="Start">When it started (UTC).</param>
+/// <param name="SportType">Strava's sport type (<c>Run</c>, <c>Ride</c>, <c>WeightTraining</c>…).</param>
+/// <param name="Name">The name given on Strava. Personal text.</param>
+public sealed record TrainingActivity(long Id, string Day, DateTimeOffset Start, string SportType, string? Name)
+{
+    /// <summary>Distance in meters.</summary>
+    public double? DistanceMeters { get; init; }
+
+    /// <summary>Time in motion, seconds.</summary>
+    public int? MovingSeconds { get; init; }
+
+    /// <summary>Elevation gain, meters.</summary>
+    public double? ElevationGainMeters { get; init; }
+
+    /// <summary>Average speed, m/s.</summary>
+    public double? AverageSpeed { get; init; }
+
+    /// <summary>Average heart rate, bpm.</summary>
+    public double? AverageHeartRate { get; init; }
+
+    /// <summary>Maximum heart rate, bpm.</summary>
+    public double? MaxHeartRate { get; init; }
+
+    /// <summary>Average power, watts.</summary>
+    public double? AverageWatts { get; init; }
+
+    /// <summary>Calories (from the activity detail).</summary>
+    public double? Calories { get; init; }
+
+    /// <summary>Strava's relative effort (<c>suffer_score</c>).</summary>
+    public double? RelativeEffort { get; init; }
+
+    /// <summary>Personal records set in it.</summary>
+    public int? PrCount { get; init; }
+}
+
+/// <summary>One week of training.</summary>
+/// <param name="WeekStart">The Monday of the week, <c>yyyy-MM-dd</c>.</param>
+/// <param name="Count">Activities.</param>
+/// <param name="DistanceMeters">Distance, meters.</param>
+/// <param name="MovingSeconds">Time in motion, seconds.</param>
+/// <param name="ElevationGainMeters">Elevation gain, meters.</param>
+/// <param name="RelativeEffort">Sum of relative effort.</param>
+public sealed record TrainingWeek(string WeekStart, int Count, double DistanceMeters, int MovingSeconds, double ElevationGainMeters, double RelativeEffort);
+
+/// <summary>This year's total of one sport group.</summary>
+/// <param name="Group">The group (<see cref="TrainingRules.Group"/>).</param>
+/// <param name="Count">Activities.</param>
+/// <param name="DistanceMeters">Distance, meters.</param>
+/// <param name="MovingSeconds">Time in motion, seconds.</param>
+/// <param name="ElevationGainMeters">Elevation gain, meters.</param>
+public sealed record TrainingTotal(string Group, int Count, double DistanceMeters, int MovingSeconds, double ElevationGainMeters);
+
+/// <summary>A running best effort.</summary>
+/// <param name="Name">Strava's name of the distance (<c>5k</c>, <c>Half-Marathon</c>…).</param>
+/// <param name="DistanceMeters">The distance, meters.</param>
+/// <param name="ElapsedSeconds">The best time, seconds.</param>
+/// <param name="Day">The local day it was set.</param>
+public sealed record TrainingRecord(string Name, double DistanceMeters, int ElapsedSeconds, string Day);
+
+/// <summary>A pair of shoes or a bike.</summary>
+/// <param name="Name">The name given on Strava.</param>
+/// <param name="DistanceMeters">The distance logged with it, meters.</param>
+/// <param name="IsShoe">Whether it is a pair of shoes (otherwise a bike).</param>
+/// <param name="Retired">Whether it was retired on Strava.</param>
+public sealed record TrainingGear(string Name, double DistanceMeters, bool IsShoe, bool Retired);
+
+/// <summary>The pure rules of the workouts block.</summary>
+public static class TrainingRules
+{
+    /// <summary>Weeks in the weekly chart, the current one included.</summary>
+    public const int WeeksShown = 12;
+
+    /// <summary>Activities in the recent list.</summary>
+    public const int RecentShown = 8;
+
+    /// <summary>The Monday of the week <paramref name="day"/> is in.</summary>
+    public static string WeekStart(string day)
+    {
+        DateOnly date = DayKey.Parse(day);
+        int back = ((int)date.DayOfWeek + 6) % 7;
+        return DayKey.ToText(date.AddDays(-back));
+    }
+
+    /// <summary>The weeks of the chart ending with the week of <paramref name="today"/>, oldest first, zero where there was nothing.</summary>
+    public static IReadOnlyList<TrainingWeek> Weeks(IEnumerable<TrainingActivity> activities, string today, int weeks = WeeksShown)
+    {
+        ArgumentNullException.ThrowIfNull(activities);
+        string last = WeekStart(today);
+        string first = DayKey.AddDays(last, -7 * (weeks - 1));
+        Dictionary<string, List<TrainingActivity>> byWeek = activities
+            .Where(a => string.CompareOrdinal(a.Day, first) >= 0 && string.CompareOrdinal(a.Day, DayKey.AddDays(last, 6)) <= 0)
+            .GroupBy(a => WeekStart(a.Day), StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+
+        var result = new List<TrainingWeek>(weeks);
+        for (int i = 0; i < weeks; i++)
+        {
+            string start = DayKey.AddDays(first, 7 * i);
+            List<TrainingActivity> list = byWeek.TryGetValue(start, out List<TrainingActivity>? found) ? found : [];
+            result.Add(new TrainingWeek(
+                start,
+                list.Count,
+                list.Sum(a => a.DistanceMeters ?? 0),
+                list.Sum(a => a.MovingSeconds ?? 0),
+                list.Sum(a => a.ElevationGainMeters ?? 0),
+                list.Sum(a => a.RelativeEffort ?? 0)));
+        }
+
+        return result;
+    }
+
+    /// <summary>The sport group of a Strava sport type: <c>run</c>, <c>ride</c>, <c>swim</c>, <c>walk</c> or <c>other</c>.</summary>
+    public static string Group(string sportType) => sportType switch
+    {
+        "Run" or "TrailRun" or "VirtualRun" => "run",
+        "Ride" or "MountainBikeRide" or "GravelRide" or "EBikeRide" or "EMountainBikeRide" or "VirtualRide" or "Velomobile" or "Handcycle" => "ride",
+        "Swim" => "swim",
+        "Walk" or "Hike" => "walk",
+        _ => "other",
+    };
+
+    /// <summary>Whether a sport type counts for the running records.</summary>
+    public static bool IsRun(string sportType) => Group(sportType) == "run";
+
+    /// <summary>The standard running distances shown as records, in order: Strava's best-effort name and the distance in meters.</summary>
+    public static IReadOnlyList<(string Name, double Meters)> RecordDistances { get; } =
+    [
+        ("1k", 1000),
+        ("1 mile", 1609.34),
+        ("5k", 5000),
+        ("10k", 10000),
+        ("Half-Marathon", 21097.5),
+        ("Marathon", 42195),
+    ];
+
+    /// <summary>The best (shortest) time per standard distance among the efforts, in <see cref="RecordDistances"/> order.</summary>
+    public static IReadOnlyList<TrainingRecord> Records(IEnumerable<TrainingRecord> efforts)
+    {
+        ArgumentNullException.ThrowIfNull(efforts);
+        Dictionary<string, TrainingRecord> best = efforts
+            .Where(e => e.ElapsedSeconds > 0)
+            .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.OrderBy(e => e.ElapsedSeconds).ThenBy(e => e.Day, StringComparer.Ordinal).First(), StringComparer.OrdinalIgnoreCase);
+        return RecordDistances
+            .Where(d => best.ContainsKey(d.Name))
+            .Select(d => best[d.Name] with { Name = d.Name })
+            .ToList();
+    }
+}

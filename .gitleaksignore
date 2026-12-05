@@ -1,6 +1,7 @@
 # These three findings are placeholder connection strings in help text and in unit tests,
 # not credentials. The current tree no longer contains them; the ignore entries keep the
 # full-history scan green without rewriting history.
+# They name the files by their paths in those commits, from when the app was called Cockpit: keep them so.
 8aeb787730e1a5239a70d91ad7f9c004daada2b2:src/Cockpit.App/Views/FirstStepsView.xaml:mongodb-connection-string-with-password:23
 239d176a5aa0ade9db32301237535fd184fa6cc4:tests/Cockpit.Tests/App/AreaViewModelTests.cs:mongodb-connection-string-with-password:206
 239d176a5aa0ade9db32301237535fd184fa6cc4:tests/Cockpit.Tests/App/ShellAndSettingsTests.cs:mongodb-connection-string-with-password:69

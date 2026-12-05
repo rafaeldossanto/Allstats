@@ -6,15 +6,15 @@ services:
   mcp:
     build:
       context: .
-      dockerfile: src/Cockpit.Mcp/Dockerfile
+      dockerfile: src/Allstats.Mcp/Dockerfile
     restart: unless-stopped
     depends_on:
       mongo:
         condition: service_healthy
     environment:
-      COCKPIT_MONGO_URI: mongodb://${COCKPIT_MONGO_USER:?Set COCKPIT_MONGO_USER in .env}:${COCKPIT_MONGO_PASSWORD:?Set COCKPIT_MONGO_PASSWORD in .env}@mongo:27017/?authSource=admin
-      COCKPIT_DATA_KEY: ${COCKPIT_DATA_KEY:?Set COCKPIT_DATA_KEY in .env (see Docs/MCP.md)}
-      COCKPIT_MCP_TOKEN_SHA256: ${COCKPIT_MCP_TOKEN_SHA256:?Set COCKPIT_MCP_TOKEN_SHA256 in .env (see Docs/MCP.md)}
+      ALLSTATS_MONGO_URI: mongodb://${ALLSTATS_MONGO_USER:?Set ALLSTATS_MONGO_USER in .env}:${ALLSTATS_MONGO_PASSWORD:?Set ALLSTATS_MONGO_PASSWORD in .env}@mongo:27017/?authSource=admin
+      ALLSTATS_DATA_KEY: ${ALLSTATS_DATA_KEY:?Set ALLSTATS_DATA_KEY in .env (see Docs/MCP.md)}
+      ALLSTATS_MCP_TOKEN_SHA256: ${ALLSTATS_MCP_TOKEN_SHA256:?Set ALLSTATS_MCP_TOKEN_SHA256 in .env (see Docs/MCP.md)}
       TZ: ${TZ:-UTC}
     ports:
-      - "127.0.0.1:${COCKPIT_MCP_PORT:-8080}:8080"
+      - "127.0.0.1:${ALLSTATS_MCP_PORT:-8080}:8080"

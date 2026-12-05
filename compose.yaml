@@ -1,18 +1,18 @@
-# Local MongoDB for Cockpit. Reachable only from this machine (127.0.0.1).
+# Local MongoDB for Allstats. Reachable only from this machine (127.0.0.1).
 # Credentials come from .env (see .env.example); there are no defaults on purpose.
-name: cockpit
+name: allstats
 
 services:
   mongo:
     image: mongo:8
     restart: unless-stopped
     environment:
-      MONGO_INITDB_ROOT_USERNAME: ${COCKPIT_MONGO_USER:?Set COCKPIT_MONGO_USER in .env (see .env.example)}
-      MONGO_INITDB_ROOT_PASSWORD: ${COCKPIT_MONGO_PASSWORD:?Set COCKPIT_MONGO_PASSWORD in .env (see .env.example)}
+      MONGO_INITDB_ROOT_USERNAME: ${ALLSTATS_MONGO_USER:?Set ALLSTATS_MONGO_USER in .env (see .env.example)}
+      MONGO_INITDB_ROOT_PASSWORD: ${ALLSTATS_MONGO_PASSWORD:?Set ALLSTATS_MONGO_PASSWORD in .env (see .env.example)}
     ports:
-      - "127.0.0.1:${COCKPIT_MONGO_PORT:-27017}:27017"
+      - "127.0.0.1:${ALLSTATS_MONGO_PORT:-27017}:27017"
     volumes:
-      - cockpit-mongo:/data/db
+      - allstats-mongo:/data/db
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 10s
@@ -21,4 +21,4 @@ services:
       start_period: 20s
 
 volumes:
-  cockpit-mongo:
+  allstats-mongo:

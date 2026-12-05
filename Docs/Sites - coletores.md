@@ -1,6 +1,6 @@
 # Sites — coletores (T08)
 
-Projeto `src/Cockpit.Sources.Sites`, testes em `tests/Cockpit.Sources.Sites.Tests`. Liga-se no host com `services.AddCockpitSitesSource()` (depois de `AddCockpitCore` e `AddCockpitData`): registra **dois** coletores como `ICollector`, a sonda HTTP e o cliente tipado da Cloudflare. Os dois leem os sites de `settings.json` (`sites`).
+Projeto `src/Allstats.Sources.Sites`, testes em `tests/Allstats.Sources.Sites.Tests`. Liga-se no host com `services.AddAllstatsSitesSource()` (depois de `AddAllstatsCore` e `AddAllstatsData`): registra **dois** coletores como `ICollector`, a sonda HTTP e o cliente tipado da Cloudflare. Os dois leem os sites de `settings.json` (`sites`).
 
 ## Configuração
 
@@ -28,17 +28,17 @@ Cada site em `settings.json` pode ter estes campos (todos são identificadores, 
 | `cloudflareZoneId` | site **com proxy** (nuvem laranja): números da zona |
 | `webAnalyticsSiteTag` + `cloudflareAccountId` | site **sem proxy**, com o Web Analytics: visitas e páginas vistas. A consulta é por conta, então os dois são obrigatórios |
 
-Um site pode ter os dois conjuntos. O token da Cloudflare **não** fica no arquivo: vai no Gerenciador de Credenciais (`Cockpit:CloudflareApiToken`, pela tela de Configurações) ou na variável `COCKPIT_CLOUDFLARE_API_TOKEN`.
+Um site pode ter os dois conjuntos. O token da Cloudflare **não** fica no arquivo: vai no Gerenciador de Credenciais (`Allstats:CloudflareApiToken`, pela tela de Configurações) ou na variável `ALLSTATS_CLOUDFLARE_API_TOKEN`.
 
 ### Token da Cloudflare, só leitura (passo a passo)
 
 1. No painel da Cloudflare, abra **My Profile → API Tokens → Create Token → Create Custom Token**.
-2. Dê um nome (por exemplo, `Cockpit (leitura)`).
+2. Dê um nome (por exemplo, `Allstats (leitura)`).
 3. Em **Permissions**, acrescente:
    - **Zone → Analytics → Read** (zonas com proxy);
    - **Account → Account Analytics → Read** (Web Analytics).
 4. Em **Zone Resources**, escolha *Include → Specific zone* (ou todas as zonas da conta) e, em **Account Resources**, *Include →* a sua conta. Não dê escrita a nada.
-5. Crie o token e copie o valor **uma vez**: a Cloudflare não o mostra de novo. Cole-o na tela de Configurações do Cockpit (ele só mostra "configurado").
+5. Crie o token e copie o valor **uma vez**: a Cloudflare não o mostra de novo. Cole-o na tela de Configurações do Allstats (ele só mostra "configurado").
 
 Onde achar os identificadores:
 
@@ -114,7 +114,7 @@ As mensagens são fixas, em português, e nunca levam domínio, zona, conta, tok
 ## Limites e pendências
 
 - **Os nomes do Web Analytics (`rumPageloadEventsAdaptiveGroups`, `siteTag`, `sum { visits }`, `count`, a dimensão `date`) não estão na documentação pública da Cloudflare.** Vêm de relatos e códigos de terceiros. A página oficial sobre o GraphQL (`developers.cloudflare.com/analytics/graphql-api/`) confirma o endpoint, o `Authorization: Bearer`, o formato `viewer { zones / accounts }`, o filtro `zoneTag`/`accountTag` e a forma do array `errors`. Ela **não cita** `httpRequests1dGroups`, mas descreve o conjunto vizinho `httpRequests1mGroups` com `sum { pageViews requests bytes }`, `uniq { uniques }`, `date_geq`/`date_leq` e uma dimensão `date`. Por isso a primeira coleta com a conta real é a prova final: se uma consulta falhar, o sintoma é o `ProviderError` do último item da tabela acima.
-- A retenção do `httpRequests1dGroups` por plano não está na documentação lida; a janela de 30 dias é pequena de propósito. O Web Analytics guarda eventos brutos por pouco tempo e amostra os mais antigos, então o histórico do Cockpit (o snapshot diário) é a cópia que importa.
+- A retenção do `httpRequests1dGroups` por plano não está na documentação lida; a janela de 30 dias é pequena de propósito. O Web Analytics guarda eventos brutos por pouco tempo e amostra os mais antigos, então o histórico do Allstats (o snapshot diário) é a cópia que importa.
 - A documentação não cita o `Retry-After`; o coletor repassa o `Retry-After` ao agendador quando ele vier.
-- O Web Analytics devolve números amostrados em sites pequenos (`sampleInterval`); o Cockpit grava o que vem, sem corrigir.
+- O Web Analytics devolve números amostrados em sites pequenos (`sampleInterval`); o Allstats grava o que vem, sem corrigir.
 - Fora desta tarefa: downloads das releases do GitHub (item opcional da T08) e o cartão da tela de Sites (T03).
