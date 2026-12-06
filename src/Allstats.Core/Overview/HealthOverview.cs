@@ -46,6 +46,9 @@ public sealed record HealthOverview(DateTimeOffset? LastSuccessAt, IReadOnlyList
     /// <summary>The minutes asleep of the last <see cref="SleepRules.WeekNights"/> days, today included, ascending; <c>null</c> where nothing was recorded.</summary>
     public IReadOnlyList<DailyPoint<int?>> SleepWeek { get; init; } = [];
 
+    /// <summary>The nights of <see cref="SleepWeek"/> that have a record, with their details, ascending.</summary>
+    public IReadOnlyList<SleepSummary> SleepNights { get; init; } = [];
+
     /// <summary>The workouts from Strava, or <c>null</c> when none were ever collected.</summary>
     public TrainingOverview? Training { get; init; }
 }

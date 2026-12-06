@@ -109,6 +109,9 @@ internal sealed class FakeStravaActivityRepository : IStravaActivityRepository
     public Task<IReadOnlyList<TrainingActivity>> GetLatestAsync(int count, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
+    public Task<IReadOnlyList<TrainingDaySport>> GetDaySportsAsync(CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
     public Task<IReadOnlyList<TrainingRecord>> GetRunBestEffortsAsync(CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 

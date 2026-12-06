@@ -1,6 +1,7 @@
 using Allstats.App.Formatting;
 using Allstats.Core.Collection;
 using Allstats.Core.Overview;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Allstats.App.ViewModels;
@@ -49,6 +50,18 @@ public sealed record TrainingTotalItem(string SportText, string CountText, strin
 /// <param name="ShowWear">Whether the wear bar shows.</param>
 /// <param name="IsWorn">Whether the shoes passed the typical life.</param>
 public sealed record TrainingGearItem(string Name, string DistanceText, string Caption, double Wear, bool ShowWear, bool IsWorn);
+
+/// <summary>One day of this week in the streak row.</summary>
+/// <param name="Letter">The weekday initial: <c>S T Q Q S S D</c>.</param>
+/// <param name="DayNumber">The day of the month.</param>
+/// <param name="Icon">The sport's icon on a 16 x 16 grid, <c>null</c> without an activity.</param>
+/// <param name="IsToday">Whether it is today (drawn with a ring when there is no activity yet).</param>
+/// <param name="IsFuture">Whether it is still to come (muted).</param>
+public sealed record StreakDayItem(string Letter, string DayNumber, Geometry? Icon, bool IsToday, bool IsFuture)
+{
+    /// <summary>Whether the day had an activity.</summary>
+    public bool HasActivity => Icon is not null;
+}
 
 /// <summary>
 /// The workouts block of the Saúde page, from Strava: this week against the last four, the last 12 weeks, the latest activities,
@@ -126,6 +139,22 @@ public sealed partial class TrainingViewModel : ObservableObject
     [ObservableProperty]
     private bool _hasGear;
 
+    /// <summary>Whether the streak block shows (there is something from Strava).</summary>
+    [ObservableProperty]
+    private bool _hasStreak;
+
+    /// <summary>Weeks in a row with an activity.</summary>
+    [ObservableProperty]
+    private string _streakWeeksText = "0";
+
+    /// <summary><c>semana</c> or <c>semanas</c>.</summary>
+    [ObservableProperty]
+    private string _streakWeeksCaption = "semanas";
+
+    /// <summary>Monday to Sunday of this week.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<StreakDayItem> _streakDays = [];
+
     /// <summary>Rebuilds every text from the overview.</summary>
     public void Project(TrainingOverview? overview, DisplayState display, string today, AreaStatus status)
     {
@@ -137,6 +166,7 @@ public sealed partial class TrainingViewModel : ObservableObject
         EmptyText = status.Kind == AreaStatusKind.Error
             ? status.Text
             : "Conecte o Strava em Configurações → Treinos (Strava) para ver treinos, recordes e equipamentos aqui.";
+        ProjectStreak(overview?.Streak);
         if (overview is null)
         {
             WeekBars = [];
@@ -227,6 +257,50 @@ public sealed partial class TrainingViewModel : ObservableObject
                 wear && g.DistanceMeters >= ShoeLifeMeters);
         }).ToList();
         HasGear = Gear.Count > 0;
+    }
+
+    private void ProjectStreak(TrainingStreak? streak)
+    {
+        HasStreak = streak is not null;
+        StreakWeeksText = (streak?.Weeks ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        StreakWeeksCaption = streak?.Weeks == 1 ? "semana" : "semanas";
+        StreakDays = streak is null
+            ? []
+            : streak.Days.Select((d, i) => new StreakDayItem(
+                WeekLetters[i],
+                DayKey.Parse(d.Day).Day.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                d.SportType is { } sport ? SportIcon(sport) : null,
+                d.IsToday,
+                d.IsFuture)).ToList();
+    }
+
+    private static readonly string[] WeekLetters = ["S", "T", "Q", "Q", "S", "S", "D"];
+
+    // Line icons on a 16 x 16 grid, drawn with a stroke: a sneaker, a bicycle, waves, a dumbbell and a check.
+    private static readonly Geometry Shoe = Frozen("M1.5,11.5 H14.5 V10.6 C14.5,9.3 13.6,8.4 12.4,8.1 L9.6,7.3 L8.4,4.2 H6.6 C6.6,5.3 5.7,6 4.6,6 H2.8 C2.1,6 1.5,6.6 1.5,7.3 Z M8.8,5.6 L7.6,6.3 M9.3,6.7 L8.1,7.4");
+    private static readonly Geometry Bike = Frozen("M4,11.3 m-2.8,0 a2.8,2.8 0 1,0 5.6,0 a2.8,2.8 0 1,0 -5.6,0 M12,11.3 m-2.8,0 a2.8,2.8 0 1,0 5.6,0 a2.8,2.8 0 1,0 -5.6,0 M4,11.3 L6.6,6.6 H11 L12,11.3 M6.6,6.6 L8.3,11.3 L11,6.6 M5.6,4.8 H7.6");
+    private static readonly Geometry Swim = Frozen("M1,6.5 Q2.9,4.8 4.8,6.5 T8.6,6.5 T12.4,6.5 T16,6.5 M1,10.5 Q2.9,8.8 4.8,10.5 T8.6,10.5 T12.4,10.5 T16,10.5");
+    private static readonly Geometry Weights = Frozen("M1.5,6.5 V9.5 M3.8,4.5 V11.5 M12.2,4.5 V11.5 M14.5,6.5 V9.5 M3.8,8 H12.2");
+    private static readonly Geometry Done = Frozen("M3.2,8.4 L6.5,11.6 L12.8,4.6");
+
+    /// <summary>The icon of a Strava sport type in the streak row.</summary>
+    public static Geometry SportIcon(string sportType) => sportType switch
+    {
+        "WeightTraining" or "Crossfit" or "Workout" or "HighIntensityIntervalTraining" => Weights,
+        _ => TrainingRules.Group(sportType) switch
+        {
+            "run" or "walk" => Shoe,
+            "ride" => Bike,
+            "swim" => Swim,
+            _ => Done,
+        },
+    };
+
+    private static Geometry Frozen(string data)
+    {
+        Geometry geometry = Geometry.Parse(data);
+        geometry.Freeze();
+        return geometry;
     }
 
     private static string Count(int count) => count == 1 ? "1 atividade" : $"{count} atividades";

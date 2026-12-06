@@ -61,4 +61,48 @@ public class TrainingRulesTests
         Assert.Equal(1420, records[0].ElapsedSeconds);
         Assert.Equal("2026-06-01", records[0].Day);
     }
+
+    private static TrainingDaySport Day(string day, string sport = "Run", int seconds = 1800) => new(day, sport, seconds);
+
+    [Fact]
+    public void The_streak_counts_weeks_in_a_row_up_to_this_week()
+    {
+        // Today is Wednesday 2026-12-02: this week and the two before have workouts, the one before that does not.
+        TrainingStreak streak = TrainingRules.Streak(
+            [Day("2026-12-01"), Day("2026-11-27"), Day("2026-11-16"), Day("2026-11-03")],
+            "2026-12-02");
+
+        Assert.Equal(3, streak.Weeks);
+    }
+
+    [Fact]
+    public void A_week_without_a_workout_yet_does_not_break_the_streak()
+    {
+        TrainingStreak streak = TrainingRules.Streak([Day("2026-11-27"), Day("2026-11-20")], "2026-12-02");
+
+        Assert.Equal(2, streak.Weeks);
+    }
+
+    [Fact]
+    public void A_whole_week_without_a_workout_ends_the_streak()
+    {
+        Assert.Equal(0, TrainingRules.Streak([Day("2026-11-18")], "2026-12-02").Weeks);
+        Assert.Equal(0, TrainingRules.Streak([], "2026-12-02").Weeks);
+    }
+
+    [Fact]
+    public void The_week_shows_each_day_with_its_longest_sport_today_and_the_days_to_come()
+    {
+        TrainingStreak streak = TrainingRules.Streak(
+            [Day("2026-11-30", "Walk", 600), Day("2026-11-30", "WeightTraining", 3000), Day("2026-12-02", "Ride"), Day("2026-12-04", "Run")],
+            "2026-12-02");
+
+        Assert.Equal(DayKeys("2026-11-30", 7), streak.Days.Select(d => d.Day));
+        Assert.Equal(["WeightTraining", null, "Ride", null, null, null, null], streak.Days.Select(d => d.SportType));
+        Assert.True(streak.Days[2].IsToday);
+        Assert.Equal([false, false, false, true, true, true, true], streak.Days.Select(d => d.IsFuture));
+    }
+
+    private static IEnumerable<string> DayKeys(string from, int count) =>
+        Enumerable.Range(0, count).Select(i => Allstats.Core.Collection.DayKey.AddDays(from, i));
 }

@@ -77,24 +77,31 @@ public sealed class HealthOverviewQuery : IHealthOverviewQuery
 
         string sleepFrom = DayKey.AddDays(today, -(SleepLookbackDays - 1));
         HealthDailyDocument? night = documents.LastOrDefault(d => d.SleepMinutes.HasValue && string.CompareOrdinal(d.Day, sleepFrom) >= 0);
-        SleepSummary? sleep = night is null ? null : new SleepSummary(night.Day, night.SleepMinutes!.Value)
-        {
-            Start = night.SleepStart,
-            End = night.SleepEnd,
-            InBedMinutes = night.SleepInBedMinutes,
-            DeepMinutes = night.SleepDeepMinutes,
-            LightMinutes = night.SleepLightMinutes,
-            RemMinutes = night.SleepRemMinutes,
-            AwakeMinutes = night.SleepAwakeMinutes,
-            MinutesToFallAsleep = night.SleepToFallAsleepMinutes,
-        };
+        SleepSummary? sleep = night is null ? null : ToSleep(night);
         IReadOnlyList<DailyPoint<int?>> week = DayKey.Range(DayKey.AddDays(today, -(SleepRules.WeekNights - 1)), today)
             .Select(d => new DailyPoint<int?>(d, byDay.TryGetValue(d, out HealthDailyDocument? doc) ? doc.SleepMinutes : null))
             .ToList();
 
+        List<SleepSummary> nights = week
+            .Where(p => p.Value.HasValue)
+            .Select(p => ToSleep(byDay[p.Day]))
+            .ToList();
+
         TrainingOverview? training = await GetTrainingAsync(today, cancellationToken).ConfigureAwait(false);
-        return new HealthOverview(lastSuccess, metrics, sleep) { SleepWeek = week, Training = training };
+        return new HealthOverview(lastSuccess, metrics, sleep) { SleepWeek = week, SleepNights = nights, Training = training };
     }
+
+    private static SleepSummary ToSleep(HealthDailyDocument night) => new(night.Day, night.SleepMinutes!.Value)
+    {
+        Start = night.SleepStart,
+        End = night.SleepEnd,
+        InBedMinutes = night.SleepInBedMinutes,
+        DeepMinutes = night.SleepDeepMinutes,
+        LightMinutes = night.SleepLightMinutes,
+        RemMinutes = night.SleepRemMinutes,
+        AwakeMinutes = night.SleepAwakeMinutes,
+        MinutesToFallAsleep = night.SleepToFallAsleepMinutes,
+    };
 
     /// <summary>The workouts block, or <c>null</c> when Strava never gave anything.</summary>
     private async Task<TrainingOverview?> GetTrainingAsync(string today, CancellationToken cancellationToken)
@@ -129,6 +136,7 @@ public sealed class HealthOverviewQuery : IHealthOverviewQuery
             .ToList();
 
         IReadOnlyList<TrainingRecord> records = TrainingRules.Records(await _activities.GetRunBestEffortsAsync(cancellationToken).ConfigureAwait(false));
+        TrainingStreak streak = TrainingRules.Streak(await _activities.GetDaySportsAsync(cancellationToken).ConfigureAwait(false), today);
 
         return new TrainingOverview(
             lastSuccess,
@@ -139,6 +147,7 @@ public sealed class HealthOverviewQuery : IHealthOverviewQuery
             athlete is null ? [] : ReadGear(athlete.AthleteJson))
         {
             ActivityCount = count,
+            Streak = streak,
         };
     }
 

@@ -23,6 +23,9 @@ public sealed record TrainingOverview(
 {
     /// <summary>Activities stored in all.</summary>
     public int ActivityCount { get; init; }
+
+    /// <summary>The activity streak and this week day by day; <c>null</c> when it was not read.</summary>
+    public TrainingStreak? Streak { get; init; }
 }
 
 /// <summary>One activity.</summary>
@@ -63,6 +66,24 @@ public sealed record TrainingActivity(long Id, string Day, DateTimeOffset Start,
     /// <summary>Personal records set in it.</summary>
     public int? PrCount { get; init; }
 }
+
+/// <summary>One activity reduced to its day and sport, for the streak (no name, no route).</summary>
+/// <param name="Day">The local day it started, <c>yyyy-MM-dd</c>.</param>
+/// <param name="SportType">Strava's sport type.</param>
+/// <param name="MovingSeconds">Time in motion, seconds.</param>
+public sealed record TrainingDaySport(string Day, string SportType, int? MovingSeconds);
+
+/// <summary>The activity streak, as Strava shows it: weeks in a row with an activity, and this week day by day.</summary>
+/// <param name="Weeks">Weeks in a row, up to this one, with at least one activity. This week counts once it has one; until then the streak runs to last week.</param>
+/// <param name="Days">Monday to Sunday of this week.</param>
+public sealed record TrainingStreak(int Weeks, IReadOnlyList<TrainingStreakDay> Days);
+
+/// <summary>One day of this week in the streak.</summary>
+/// <param name="Day">The local day, <c>yyyy-MM-dd</c>.</param>
+/// <param name="SportType">The sport of the day's longest activity, <c>null</c> without one.</param>
+/// <param name="IsToday">Whether it is today.</param>
+/// <param name="IsFuture">Whether it is still to come.</param>
+public sealed record TrainingStreakDay(string Day, string? SportType, bool IsToday, bool IsFuture);
 
 /// <summary>One week of training.</summary>
 /// <param name="WeekStart">The Monday of the week, <c>yyyy-MM-dd</c>.</param>
@@ -138,6 +159,41 @@ public static class TrainingRules
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// The streak at <paramref name="today"/>: the weeks in a row with an activity, ending this week when it has one,
+    /// otherwise last week (the week is not over yet), and this week's days with the sport of each day's longest activity.
+    /// </summary>
+    public static TrainingStreak Streak(IEnumerable<TrainingDaySport> activities, string today)
+    {
+        ArgumentNullException.ThrowIfNull(activities);
+        List<TrainingDaySport> past = activities.Where(a => string.CompareOrdinal(a.Day, today) <= 0).ToList();
+        var activeWeeks = new HashSet<string>(past.Select(a => WeekStart(a.Day)), StringComparer.Ordinal);
+
+        string thisWeek = WeekStart(today);
+        string week = activeWeeks.Contains(thisWeek) ? thisWeek : DayKey.AddDays(thisWeek, -7);
+        int weeks = 0;
+        while (activeWeeks.Contains(week))
+        {
+            weeks++;
+            week = DayKey.AddDays(week, -7);
+        }
+
+        Dictionary<string, string> sportByDay = past
+            .Where(a => string.CompareOrdinal(a.Day, thisWeek) >= 0)
+            .GroupBy(a => a.Day, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.MovingSeconds ?? 0).First().SportType, StringComparer.Ordinal);
+
+        var days = new List<TrainingStreakDay>(7);
+        for (int i = 0; i < 7; i++)
+        {
+            string day = DayKey.AddDays(thisWeek, i);
+            int order = string.CompareOrdinal(day, today);
+            days.Add(new TrainingStreakDay(day, sportByDay.GetValueOrDefault(day), order == 0, order > 0));
+        }
+
+        return new TrainingStreak(weeks, days);
     }
 
     /// <summary>The sport group of a Strava sport type: <c>run</c>, <c>ride</c>, <c>swim</c>, <c>walk</c> or <c>other</c>.</summary>
