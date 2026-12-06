@@ -145,6 +145,44 @@ public class AreaViewModelTests
     }
 
     [Fact]
+    public async Task Ai_shows_thirty_days_per_ai_in_a_chart_a_table_and_a_summary()
+    {
+        static IReadOnlyList<DailyPoint<long>> Month(Func<int, long> value) =>
+            Enumerable.Range(0, 30).Select(i => new DailyPoint<long>(DayKey.AddDays("2026-11-03", i), value(i))).ToList();
+
+        // Claude every day (1 000, and 5 000 on 2026-11-20); Codex only the last 3 days (2 000 each).
+        IReadOnlyList<DailyPoint<long>> claudeDays = Month(i => i == 17 ? 5_000 : 1_000);
+        IReadOnlyList<DailyPoint<long>> codexDays = Month(i => i >= 27 ? 2_000 : 0);
+        IReadOnlyList<DailyPoint<long>> total = Month(i => claudeDays[i].Value + codexDays[i].Value);
+        AiOverview sample = Samples.Ai();
+        AiOverview overview = sample with
+        {
+            Total = sample.Total with { Last30Days = total },
+            Providers = [sample.Providers[0] with { Last30Days = claudeDays }, sample.Providers[1] with { Last30Days = codexDays }],
+        };
+        var h = new Harness();
+        var vm = new AiViewModel(new FakeQuery<AiOverview>(overview), h.Context);
+        await vm.RefreshAsync();
+
+        Assert.Equal(["Claude", "Codex"], vm.UsageChart.Series.Select(s => s.Name));
+        Assert.Equal(30, vm.UsageChart.Labels.Count);
+        Assert.Equal(vm.UsageRows.Select(r => r.Color), vm.UsageChart.Series.Select(s => s.Color));
+
+        AiUsageRow claude = vm.UsageRows[0];
+        Assert.Equal("34 mil", claude.MonthText);
+        Assert.Equal("30 de 30", claude.ActiveDaysText);
+        Assert.StartsWith("5 mil · ", claude.PeakText, StringComparison.Ordinal);
+        AiUsageRow codex = vm.UsageRows[1];
+        Assert.Equal("3 de 30", codex.ActiveDaysText);
+        Assert.Equal("2 mil", codex.AverageText);
+        Assert.Equal(1, claude.Share + codex.Share, 6);
+
+        Assert.Equal(["Hoje", "Últimos 7 dias", "Últimos 30 dias", "Maior dia", "Dias com uso"], vm.Summary.Select(s => s.Label));
+        Assert.Equal("30 de 30", vm.Summary[4].Value);
+        Assert.Equal("30 dias seguidos", vm.Summary[4].Caption);
+    }
+
+    [Fact]
     public async Task Sites_count_up_down_and_warn_about_the_certificate()
     {
         var h = new Harness();
@@ -197,6 +235,47 @@ public class AreaViewModelTests
         vm.SelectMetricCommand.Execute(vm.Metrics.Single(m => m.Metric == HealthMetric.Steps));
 
         Assert.Equal(HealthMetric.Steps, vm.SelectedMetric?.Metric);
+    }
+
+    [Fact]
+    public async Task Health_tiles_leave_out_oxygen_and_weight_and_split_in_two_lines()
+    {
+        var h = new Harness();
+        var vm = new HealthViewModel(new FakeQuery<HealthOverview>(Samples.Health()), h.Context);
+        await vm.RefreshAsync();
+
+        Assert.DoesNotContain(vm.Tiles, t => t.Metric is HealthMetric.Spo2 or HealthMetric.Weight);
+        Assert.Equal(4, vm.TilesTop.Count);
+        Assert.Equal([HealthMetric.SleepMinutes, HealthMetric.Distance], vm.TilesBottom.Select(t => t.Metric));
+    }
+
+    [Fact]
+    public void The_streak_shows_the_weeks_and_each_day_of_this_week()
+    {
+        var vm = new TrainingViewModel();
+        var streak = new TrainingStreak(3,
+        [
+            new TrainingStreakDay("2026-11-30", "Run", false, false),
+            new TrainingStreakDay("2026-12-01", null, false, false),
+            new TrainingStreakDay("2026-12-02", "WeightTraining", true, false),
+            new TrainingStreakDay("2026-12-03", null, false, true),
+            new TrainingStreakDay("2026-12-04", null, false, true),
+            new TrainingStreakDay("2026-12-05", null, false, true),
+            new TrainingStreakDay("2026-12-06", null, false, true),
+        ]);
+        var overview = new TrainingOverview(null, [], [], [], [], []) { ActivityCount = 2, Streak = streak };
+        var h = new Harness();
+
+        vm.Project(overview, h.Display, "2026-12-02", new AreaStatus(AreaStatusKind.Ok, "atualizado"));
+
+        Assert.True(vm.HasStreak);
+        Assert.Equal("3", vm.StreakWeeksText);
+        Assert.Equal("semanas", vm.StreakWeeksCaption);
+        Assert.Equal(["S", "T", "Q", "Q", "S", "S", "D"], vm.StreakDays.Select(d => d.Letter));
+        Assert.Equal(["30", "1", "2", "3", "4", "5", "6"], vm.StreakDays.Select(d => d.DayNumber));
+        Assert.Equal([true, false, true, false, false, false, false], vm.StreakDays.Select(d => d.HasActivity));
+        Assert.Same(TrainingViewModel.SportIcon("WeightTraining"), vm.StreakDays[2].Icon);
+        Assert.NotSame(TrainingViewModel.SportIcon("Run"), TrainingViewModel.SportIcon("Ride"));
     }
 
     [Fact]

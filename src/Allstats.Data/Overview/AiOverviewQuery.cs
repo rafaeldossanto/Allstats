@@ -29,10 +29,11 @@ public sealed class AiOverviewQuery : IAiOverviewQuery
     {
         string today = DayKey.Today(_time);
         IReadOnlyList<string> days = DayKey.Range(DayKey.AddDays(today, -(SeriesDays - 1)), today);
+        IReadOnlyList<string> month = DayKey.Range(DayKey.AddDays(today, -(AiOverview.HistoryDays - 1)), today);
         DateTimeOffset? lastSuccess = await _runs.GetLastSuccessAsync(SourceIds.Ai, cancellationToken).ConfigureAwait(false);
         IReadOnlyList<AiDailyDocument> history = await _daily
             .GetRangeAsync(DayKey.AddDays(today, -AiProviderOrder.LookbackDays), today, cancellationToken).ConfigureAwait(false);
-        List<AiDailyDocument> usage = history.Where(u => string.CompareOrdinal(u.Day, days[0]) >= 0).ToList();
+        List<AiDailyDocument> usage = history.Where(u => string.CompareOrdinal(u.Day, month[0]) >= 0).ToList();
         Dictionary<string, string> lastUsedDay = history.Where(u => u.TotalTokens > 0)
             .GroupBy(u => u.Provider, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Select(u => u.Day).Max(StringComparer.Ordinal)!, StringComparer.Ordinal);
@@ -63,16 +64,23 @@ public sealed class AiOverviewQuery : IAiOverviewQuery
                 s?.Currency,
                 s?.CycleStart,
                 s?.CycleEnd,
-                s?.CostPerMillionTokens));
+                s?.CostPerMillionTokens)
+            {
+                Last30Days = month.Select(d => new DailyPoint<long>(d, byDay.GetValueOrDefault(d))).ToList(),
+            });
         }
 
-        List<DailyPoint<long>> totalSeries = days
+        List<DailyPoint<long>> totalMonth = month
             .Select(d => new DailyPoint<long>(d, usage.Where(u => u.Day == d).Sum(u => u.TotalTokens))).ToList();
+        List<DailyPoint<long>> totalSeries = totalMonth.TakeLast(SeriesDays).ToList();
         var total = new AiTotalOverview(
             totalSeries[^1].Value,
             totalSeries,
             SumOrNull(overviews.Select(o => o.WeekTokens)),
-            SumOrNull(overviews.Select(o => o.CycleTokens)));
+            SumOrNull(overviews.Select(o => o.CycleTokens)))
+        {
+            Last30Days = totalMonth,
+        };
 
         return new AiOverview(lastSuccess, total, AiProviderOrder.ByLastUse(overviews, lastUsedDay));
     }
