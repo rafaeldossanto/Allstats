@@ -132,6 +132,12 @@ public sealed record AllstatsSettings
     /// <summary>Whether money and health numbers are masked on screen (to share the screen). Defaults to <c>false</c>.</summary>
     public bool HideValues { get; init; }
 
+    /// <summary>The window zoom (Ctrl + mouse wheel), 1 = normal size. Read through <see cref="EffectiveZoom"/>.</summary>
+    public double Zoom { get; init; } = ZoomSteps.Default;
+
+    /// <summary><see cref="Zoom"/> snapped to one of the <see cref="ZoomSteps.Levels"/>.</summary>
+    public double EffectiveZoom => ZoomSteps.Nearest(Zoom);
+
     /// <summary>
     /// Name of the real MongoDB database. Defaults to <c>allstats</c>; an install carried over from the former name keeps
     /// <c>cockpit</c> (written here by <see cref="LegacyNameMigration"/>), so its data never moves.

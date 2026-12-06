@@ -66,6 +66,7 @@ Project dependencies: `App` → `Core`, `Data`, `Sources.*`; `Sources.*` → `Co
 ## Conventions
 
 - Code, identifiers, commit messages and PRs in **English**; on-screen text in **Portuguese**.
+- Zoom: Ctrl + mouse wheel (and Ctrl + "+" / "-" / "0") scales the whole window between 50% and 200% (`ZoomSteps`, Core) with a `LayoutTransform`, so the layout reflows and the font icons scale; the level is kept in `settings.zoom`, and a change of the zoom alone does not re-read the pages.
 - Look: night-blue backdrop, frosted cards with large corners (`Card`, `SolidCard` in `Themes/Theme.xaml`), big bold figures, a pill navigation bar. Colour stays in small marks: each area has one accent and an icon (`Controls/AreaLook.cs`) used in round badges, sparklines and bars.
 - Small commits in conventional style (`feat:`, `fix:`, `chore:`, `ci:`, `docs:`, `test:`, `refactor:`).
 - Branches: work on a branch, open the PR against `dev`. `main` receives only reviewed merges from `dev`.
@@ -123,8 +124,8 @@ dotnet test -c Release
 
 - The rules are pure and live in `Allstats.Core/Alerts`: `AlertEvaluator.Evaluate(AlertInput, AllstatsSettings, TimeProvider)` takes the overview records, the source statuses (their `LastSuccessAt` comes from `sync_runs`) and the effective intervals, and returns `AppAlert`s. The local day comes from the `TimeProvider`. `AlertTracker` tells a new alert from one already known (by `AppAlert.Key`).
 - Thresholds are `AllstatsSettings.Alerts` (`AlertSettings`): bills within 3 days, AI limit above 90%, certificate under 14 days, stale after 3 intervals, notifications on. A source that is off, not configured or that never reported raises nothing; in demonstration mode the data rules still read the synthetic data and the collector rules (sign in, stale) stay quiet.
-- `AlertsViewModel` (App) reads the last overview of each area view model (`AreaViewModel<T>.Snapshot`, `Refreshed` event) and the hub statuses, shows the list on the overview and drives `IAlertSink` (the tray icon: red dot, count, balloon notification, no new package). It notifies only for keys not seen in the previous evaluation and never in demonstration mode.
-- Every `AppAlert` carries an `Explanation` ("Por que o aviso: … O que fazer: …"): why it is on, with the threshold that fired it, and how it goes away. The overview shows it only after "Ver detalhes" is clicked (`AlertsViewModel.ToggleDetails`, kept per alert key across evaluations). Like the rest of the list it may name an institution, provider or site, never an amount.
+- `AlertsViewModel` (App) reads the last overview of each area view model (`AreaViewModel<T>.Snapshot`, `Refreshed` event) and the hub statuses, shows the list in the bell beside the eye at the top right (a panel that also shows how each source is doing; the bell carries the count) and drives `IAlertSink` (the tray icon: red dot, count, balloon notification, no new package). It notifies only for keys not seen in the previous evaluation and never in demonstration mode.
+- Every `AppAlert` carries an `Explanation` ("Por que o aviso: … O que fazer: …"): why it is on, with the threshold that fired it, and how it goes away. The bell panel shows it only after "Ver detalhes" is clicked (`AlertsViewModel.ToggleDetails`, kept per alert key across evaluations). Like the rest of the list it may name an institution, provider or site, never an amount.
 - **The text of a notification names nothing**: no amount, no health value, no merchant, no institution, no site. `AppAlert.NotificationText` is one generic sentence per kind; several new alerts become "N alertas novos". The on-screen list may name an institution, provider or site, but never an amount.
 
 ## Activity calendar
@@ -132,7 +133,7 @@ dotnet test -c Release
 - The overview has a GitHub-style calendar: one rounded square per day of the last 53 weeks, coloured in the app blue by AI tokens or by money spent, picked by two icons. Contract and pure rules (range, quartile intensity) in `Allstats.Core/Overview/Activity.cs`; `ActivityQuery` (Data) sums `ai_daily` and the transactions that count as spending (`SpendingRules`), reading dates and amounts only, never descriptions.
 - `ActivityViewModel` reloads after every read of the AI and finance areas. While values are hidden, the spending calendar is replaced by a notice and its tooltips are masked.
 - Beside the calendar, "Destaques" (`ActivityHighlights`, Core) fills the line: active days, current and longest streak, best day, last 30 days against the 30 before, average per active day, strongest weekday. A year with nothing shows one notice instead. Money goes through `DisplayState.Money`.
-- Beside the alerts, "Próximos dias" (`AgendaRules`, Core; `AgendaViewModel`, App) lists the next 30 days from the overviews already read: bills (amount masked while values are hidden), AI weekly resets and plan renewals, certificate expiries, at most 6. With nothing coming the card collapses and the alerts take the whole line.
+- Under the strip, "Próximos dias" (`AgendaRules`, Core; `AgendaViewModel`, App) lists the next 30 days from the overviews already read, on the whole line: bills (amount masked while values are hidden), AI weekly resets and plan renewals, certificate expiries, at most 6. With nothing coming the card collapses.
 
 ## Installer and updates (T12)
 
