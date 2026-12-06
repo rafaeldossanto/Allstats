@@ -44,6 +44,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
     public static readonly TimeSpan RefreshPeriod = TimeSpan.FromSeconds(60);
 
     private readonly ISettingsStore _settings;
+    private AllstatsSettings? _lastSettings;
     private readonly ISecretStore _secrets;
     private readonly IDatabaseConnector _connector;
     private readonly ICollectionControl _control;
@@ -80,6 +81,7 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
         UpdateViewModel? updates = null)
     {
         _settings = settings;
+        _lastSettings = settings.Current;
         _secrets = secrets;
         _connector = connector;
         _control = control;
@@ -368,6 +370,14 @@ public sealed partial class ShellViewModel : ObservableObject, IAsyncDisposable
     private void OnSettingsChanged()
     {
         AllstatsSettings settings = _settings.Current;
+        AllstatsSettings? previous = _lastSettings;
+        _lastSettings = settings;
+        if (previous is not null && (settings with { Zoom = previous.Zoom }) == previous)
+        {
+            // Only the window zoom changed (Ctrl + mouse wheel): nothing to re-read.
+            return;
+        }
+
         bool databaseChanged = !string.Equals(settings.EffectiveDatabaseName, _connectedDatabase, StringComparison.Ordinal)
             || settings.DemoMode != _connectedDemo;
         if (databaseChanged && Phase == AppPhase.Ready)
