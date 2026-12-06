@@ -37,7 +37,7 @@ Sem `ALLSTATS_VAULT=aws`, os segredos das fontes vêm só do ambiente (`PLUGGY_C
 
 ## O arquivo de configurações
 
-O worker lê um `settings.json` no mesmo formato do app (`%APPDATA%\Allstats\settings.json`), só para leitura, e percebe quando ele muda (a cada 30 segundos). Ele traz a lista de sites e os Item IDs da Pluggy, por isso **fica fora do repositório** e nunca entra em commit. Com `demoMode` ligado, o worker se recusa a subir. O campo `collection.mode` não vale para ele: o worker roda todas as fontes que tem.
+O worker lê um `settings.json` no mesmo formato do app (`%APPDATA%\Allstats\settings.json`), só para leitura, e percebe quando ele muda (a cada 30 segundos). Ele traz a lista de sites e os Item IDs da Pluggy, por isso **fica fora do repositório** e nunca entra em commit. Com `demoMode` ligado, o worker se recusa a subir. O campo `collection.mode` não vale para ele: o worker roda todas as fontes que tem. O `databaseName` precisa ser o mesmo do app: com dados de quando o app se chamava Cockpit, ele é `cockpit`, e o `settings.json` do PC já diz isso.
 
 ## Segredos no AWS Secrets Manager
 
@@ -59,7 +59,7 @@ Permissões IAM, restritas a `arn:aws:secretsmanager:<região>:<conta>:secret:al
    $env:AWS_PROFILE = "<seu-perfil>"; $env:AWS_REGION = "<sua-região>"; dotnet run --project src/Allstats.Worker -c Release -- seed-secrets
    ```
 
-   Ele mostra só o nome de cada chave e se foi `copiado` ou está `ausente`, nunca os valores. O que já existe na AWS é mantido, porque o worker pode ter trocado o token; `--overwrite` substitui. Depois de entrar de novo no Google pelo app, copie só aquela chave: `seed-secrets --overwrite --only GoogleRefreshToken`.
+   Ele lê as entradas `Allstats:*` do Gerenciador de Credenciais. Se o app veio do Cockpit, abra-o uma vez antes: é na primeira abertura que ele copia os segredos para os nomes novos. Ele mostra só o nome de cada chave e se foi `copiado` ou está `ausente`, nunca os valores. O que já existe na AWS é mantido, porque o worker pode ter trocado o token; `--overwrite` substitui. Depois de entrar de novo no Google pelo app, copie só aquela chave: `seed-secrets --overwrite --only GoogleRefreshToken`.
 3. **Leve as configurações:** copie o seu `settings.json` para o servidor, fora do repositório, e aponte `ALLSTATS_SETTINGS_PATH` para ele.
 4. **Leve o banco com a mesma chave:** `mongodump` do Mongo local e `mongorestore` no da nuvem. Os campos sensíveis já estão cifrados e continuam assim; a marca da chave vai junto, por isso o worker e o MCP precisam da **mesma** `ALLSTATS_DATA_KEY` do PC.
 
@@ -71,12 +71,14 @@ Permissões IAM, restritas a `arn:aws:secretsmanager:<região>:<conta>:secret:al
    mongorestore --uri "<uri do Mongo da nuvem>" --archive=allstats.archive
    ```
 
-   Apague o `allstats.archive` depois.
+   Troque `--db allstats` pelo `databaseName` do seu `settings.json` (`cockpit` com dados de quando o app se chamava Cockpit). Apague o `allstats.archive` depois.
 5. **Suba o worker e o MCP** (na nuvem, pela T15; localmente, para testar):
 
    ```powershell
    docker compose -f compose.yaml -f compose.mcp.yaml -f compose.worker.yaml up -d --build
    ```
+
+   O MCP não tem `settings.json`: com o banco `cockpit`, ponha `ALLSTATS_DATABASE=cockpit` no `.env`.
 
 6. **No app do PC:** aponte a connection string do Mongo para o banco da nuvem (pela Tailscale) e ligue "Coleta no servidor" em Configurações → Geral. A partir daí, o PC coleta só o uso de IA.
 
