@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="Allstats.App.Views.AiView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:Allstats.App.Controls">
+<UserControl x:Class="Allstats.App.Views.AiView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:Allstats.App.Controls">
   <UserControl.Resources>
     <!-- One limit: label, percent, bar (blue up to 70%, yellow up to 90%, red above) and the reset time. -->
     <DataTemplate x:Key="MeterTemplate">

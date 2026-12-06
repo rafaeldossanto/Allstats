@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using Allstats.App.Formatting;
 using Allstats.Core.Collection;
 using Allstats.Core.Overview;

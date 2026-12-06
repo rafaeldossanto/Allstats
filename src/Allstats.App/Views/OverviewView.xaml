@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="Allstats.App.Views.OverviewView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:Allstats.App.Controls">
+<UserControl x:Class="Allstats.App.Views.OverviewView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:Allstats.App.Controls">
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="28,0,28,28">
       <!-- The strip: the main figure of each area, one line. -->
