@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Allstats.App.Formatting;
 using Allstats.Core.Collection;
 using Allstats.Core.Overview;
@@ -14,6 +14,9 @@ public enum ActivityMetric
 
     /// <summary>Money spent per day.</summary>
     Spending,
+
+    /// <summary>Both at once: each square split diagonally, tokens on the top left, spending on the bottom right.</summary>
+    Both,
 }
 
 /// <summary>One square of the calendar.</summary>
@@ -22,7 +25,11 @@ public enum ActivityMetric
 /// <param name="Metric">Which metric the square belongs to (picks the colour).</param>
 /// <param name="Tooltip">The value and the date, masked for money while values are hidden.</param>
 /// <param name="IsVisible">False for the days after today in the last column (the square is left empty).</param>
-public sealed record ActivityCell(string Day, int Level, ActivityMetric Metric, string Tooltip, bool IsVisible = true);
+public sealed record ActivityCell(string Day, int Level, ActivityMetric Metric, string Tooltip, bool IsVisible = true)
+{
+    /// <summary>With <see cref="ActivityMetric.Both"/>, the spending intensity (<see cref="Level"/> is then the tokens').</summary>
+    public int SpendingLevel { get; init; }
+}
 
 /// <summary>One fact of the "Destaques" panel beside the calendar.</summary>
 /// <param name="Label">What it is: <c>Sequência atual</c>.</param>
@@ -73,7 +80,7 @@ public sealed partial class ActivityViewModel : ObservableObject
 
     /// <summary>The metric shown.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsTokens), nameof(IsSpending))]
+    [NotifyPropertyChangedFor(nameof(IsTokens), nameof(IsSpending), nameof(IsBoth))]
     private ActivityMetric _metric = ActivityMetric.Tokens;
 
     /// <summary>The columns of the calendar, oldest first.</summary>
@@ -126,6 +133,19 @@ public sealed partial class ActivityViewModel : ObservableObject
         }
     }
 
+    /// <summary>Whether both are shown together (the third icon is selected).</summary>
+    public bool IsBoth
+    {
+        get => Metric == ActivityMetric.Both;
+        set
+        {
+            if (value)
+            {
+                Metric = ActivityMetric.Both;
+            }
+        }
+    }
+
     partial void OnMetricChanged(ActivityMetric value) => Project();
 
     /// <summary>Reads the query again. Overlapping calls are merged into one more read; a failure keeps what was shown.</summary>
@@ -170,28 +190,39 @@ public sealed partial class ActivityViewModel : ObservableObject
 
         ActivityMetric metric = Metric;
         bool hide = _display.HideValues;
-        IsMasked = hide && metric == ActivityMetric.Spending;
+        IsMasked = hide && metric != ActivityMetric.Tokens;
         HasData = true;
 
-        List<decimal> values = metric == ActivityMetric.Tokens
-            ? _last.Tokens.Select(p => (decimal)p.Value).ToList()
-            : _last.Spending.Select(p => p.Value).ToList();
+        List<decimal> tokens = _last.Tokens.Select(p => (decimal)p.Value).ToList();
+        List<decimal> spending = _last.Spending.Select(p => p.Value).ToList();
+        List<decimal> values = metric == ActivityMetric.Spending ? spending : tokens;
         IReadOnlyList<int> levels = ActivityCalendar.Intensity(values);
+        IReadOnlyList<int> spendingLevels = ActivityCalendar.Intensity(spending);
 
-        decimal total = values.Sum();
-        Summary = metric == ActivityMetric.Tokens
-            ? $"{PtBr.Tokens((long)total)} tokens no último ano"
-            : $"{_display.Money(total)} gastos no último ano";
+        string tokensTotal = $"{PtBr.Tokens((long)tokens.Sum())} tokens";
+        string spendingTotal = $"{_display.Money(spending.Sum())} gastos";
+        Summary = metric switch
+        {
+            ActivityMetric.Tokens => tokensTotal + " no último ano",
+            ActivityMetric.Spending => spendingTotal + " no último ano",
+            _ => $"{tokensTotal} e {spendingTotal} no último ano",
+        };
 
         var cells = new List<ActivityCell>(values.Count);
         for (int i = 0; i < values.Count; i++)
         {
             string day = _last.Tokens[i].Day;
             string date = DayKey.Parse(day).ToString("ddd, dd/MM/yyyy", Culture);
-            string value = metric == ActivityMetric.Tokens
-                ? $"{PtBr.Tokens((long)values[i])} tokens"
-                : _display.Money(values[i]);
-            cells.Add(new ActivityCell(day, levels[i], metric, $"{value} · {date}"));
+            string value = metric switch
+            {
+                ActivityMetric.Tokens => $"{PtBr.Tokens((long)tokens[i])} tokens",
+                ActivityMetric.Spending => _display.Money(spending[i]),
+                _ => $"{PtBr.Tokens((long)tokens[i])} tokens · {_display.Money(spending[i])}",
+            };
+            cells.Add(new ActivityCell(day, levels[i], metric, $"{value} · {date}")
+            {
+                SpendingLevel = metric == ActivityMetric.Both ? spendingLevels[i] : 0,
+            });
         }
 
         // Pad the last week after today, so every column has seven squares.
@@ -218,7 +249,10 @@ public sealed partial class ActivityViewModel : ObservableObject
         }
 
         Weeks = weeks;
-        Highlights = Facts(ActivityHighlights.From(_last.Tokens.Select(p => p.Day).ToList(), values), metric);
+        List<string> dayKeys = _last.Tokens.Select(p => p.Day).ToList();
+        Highlights = metric == ActivityMetric.Both
+            ? BothFacts(ActivityHighlights.From(dayKeys, tokens), ActivityHighlights.From(dayKeys, spending), tokens, spending)
+            : Facts(ActivityHighlights.From(dayKeys, values), metric);
         Legend = Enumerable.Range(0, ActivityCalendar.Levels + 1).Select(l => new ActivityLegendCell(l, metric)).ToList();
     }
 
@@ -256,6 +290,22 @@ public sealed partial class ActivityViewModel : ObservableObject
             new ActivityFact("Últimos 30 dias", Amount(h.Last30), Change(h.Last30, h.Previous30)),
             new ActivityFact("Média diária", Amount(h.AveragePerActiveDay), tokens ? "nos dias com uso" : "nos dias com gasto"),
             new ActivityFact("Dia mais forte", weekday, tokens ? "mais tokens" : "mais gastos"),
+        ];
+    }
+
+    /// <summary>The facts beside the calendar when both are shown: each one's days and last 30 days, and the days with both.</summary>
+    private IReadOnlyList<ActivityFact> BothFacts(ActivityHighlights ai, ActivityHighlights money, IReadOnlyList<decimal> tokens, IReadOnlyList<decimal> spending)
+    {
+        int together = tokens.Zip(spending).Count(p => p.First > 0 && p.Second > 0);
+        static string Days(int count) => count == 1 ? "1 dia" : $"{count} dias";
+        return
+        [
+            new ActivityFact("Dias com IA", ai.ActiveDays.ToString(Culture), $"de {ai.Days} dias"),
+            new ActivityFact("Dias com gasto", money.ActiveDays.ToString(Culture), $"de {money.Days} dias"),
+            new ActivityFact("Tokens · 30 dias", PtBr.Tokens((long)ai.Last30), Change(ai.Last30, ai.Previous30)),
+            new ActivityFact("Gastos · 30 dias", _display.Money(money.Last30), Change(money.Last30, money.Previous30)),
+            new ActivityFact("Dias com os dois", Days(together), "no mesmo dia"),
+            new ActivityFact("Sequência de IA", Days(ai.CurrentStreak), $"recorde {Days(ai.LongestStreak)}"),
         ];
     }
 

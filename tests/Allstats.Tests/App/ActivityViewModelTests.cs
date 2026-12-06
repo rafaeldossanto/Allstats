@@ -80,6 +80,32 @@ public class ActivityViewModelTests
     }
 
     [Fact]
+    public async Task The_third_icon_shows_tokens_and_spending_together_in_split_squares()
+    {
+        (Harness h, _, AiViewModel ai, ActivityViewModel activity) = Rig();
+        await ai.RefreshAsync();
+
+        activity.IsBoth = true;
+
+        Assert.Equal(ActivityMetric.Both, activity.Metric);
+        Assert.False(activity.IsTokens || activity.IsSpending);
+        List<ActivityCell> cells = activity.Weeks.SelectMany(w => w.Days).Where(c => c.IsVisible).ToList();
+        Assert.All(cells, c => Assert.Equal(ActivityMetric.Both, c.Metric));
+        Assert.Contains(cells, c => c.Level == 0 && c.SpendingLevel > 0); // spending on a day without AI
+        Assert.Contains(cells, c => c.Level > 0 && c.SpendingLevel == 0); // AI on a day without spending
+        Assert.All(cells, c => Assert.Contains(" tokens · R$", c.Tooltip, StringComparison.Ordinal));
+        Assert.Contains("tokens e R$", activity.Summary, StringComparison.Ordinal);
+        Assert.Equal(["Dias com IA", "Dias com gasto", "Tokens · 30 dias", "Gastos · 30 dias", "Dias com os dois", "Sequência de IA"],
+            activity.Highlights.Select(f => f.Label));
+
+        h.Display.HideValues = true;
+
+        Assert.True(activity.IsMasked);
+        Assert.DoesNotContain(activity.Weeks.SelectMany(w => w.Days), c => c.Tooltip.Contains("R$", StringComparison.Ordinal));
+        Assert.DoesNotContain(activity.Highlights, f => f.Value.Contains("R$", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task The_highlights_follow_the_metric_and_hide_money()
     {
         (Harness h, _, AiViewModel ai, ActivityViewModel activity) = Rig();

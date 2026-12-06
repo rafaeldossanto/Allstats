@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Media;
@@ -114,11 +114,23 @@ public sealed class ActivityBrushConverter : IValueConverter
 {
     private static readonly byte[] Alphas = [0x48, 0x80, 0xB8, 0xFF];
     private static readonly Brush Empty = Freeze(new SolidColorBrush(Color.FromRgb(0x1E, 0x2A, 0x3C)));
-    private static readonly Brush[] Blue = Scale(Color.FromRgb(0x3D, 0x5A, 0xFE));
+    private static readonly Color BlueColor = Color.FromRgb(0x3D, 0x5A, 0xFE);
+    private static readonly Color SpendingColor = Color.FromRgb(0xEF, 0x44, 0x44); // red, fuller than the alert red so spending does not read as a warning
+    private static readonly Brush[] Blue = Scale(BlueColor);
+    private static readonly Dictionary<(int, int), Brush> Split = [];
 
     /// <inheritdoc />
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
+        // Both at once: the square is cut on the diagonal, tokens (blue) top left, spending (red) bottom right.
+        switch (value)
+        {
+            case ActivityCell { Metric: ActivityMetric.Both } both:
+                return SplitBrush(both.Level, both.SpendingLevel);
+            case ActivityLegendCell { Metric: ActivityMetric.Both } key:
+                return SplitBrush(key.Level, key.Level);
+        }
+
         int level = value switch
         {
             ActivityCell cell => cell.Level,
@@ -135,6 +147,31 @@ public sealed class ActivityBrushConverter : IValueConverter
 
     /// <inheritdoc />
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+
+    private static Brush SplitBrush(int tokens, int spending)
+    {
+        if (tokens <= 0 && spending <= 0)
+        {
+            return Empty;
+        }
+
+        if (!Split.TryGetValue((tokens, spending), out Brush? brush))
+        {
+            Color top = Shade(BlueColor, tokens);
+            Color bottom = Shade(SpendingColor, spending);
+            brush = Freeze(new LinearGradientBrush(
+                [new GradientStop(top, 0), new GradientStop(top, 0.5), new GradientStop(bottom, 0.5), new GradientStop(bottom, 1)],
+                new Point(0, 0),
+                new Point(1, 1)));
+            Split[(tokens, spending)] = brush;
+        }
+
+        return brush;
+    }
+
+    private static Color Shade(Color color, int level) => level <= 0
+        ? ((SolidColorBrush)Empty).Color
+        : Color.FromArgb(Alphas[Math.Min(level, Alphas.Length) - 1], color.R, color.G, color.B);
 
     private static Brush[] Scale(Color color) =>
         Alphas.Select(a => Freeze(new SolidColorBrush(Color.FromArgb(a, color.R, color.G, color.B)))).ToArray();
