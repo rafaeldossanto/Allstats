@@ -92,6 +92,25 @@ public class AiOverviewTests(MongoFixture mongo)
         Assert.Equal(5100, overview.Total.WeekTokens);
         Assert.Equal(20_000, overview.Total.CycleTokens);
     }
+
+    [Fact]
+    public async Task Providers_come_in_order_of_last_use_even_beyond_the_seven_days()
+    {
+        await using TestHost host = await new TestHost(mongo).InitializedAsync();
+        await host.AiDaily.UpsertAsync(
+        [
+            new AiDailyDocument { Provider = "alpha", Day = "2026-03-15", TotalTokens = 50 },
+            new AiDailyDocument { Provider = "beta", Day = "2026-03-20", TotalTokens = 10 },
+            new AiDailyDocument { Provider = "gamma", Day = "2026-01-05", TotalTokens = 70 },
+            new AiDailyDocument { Provider = "gamma", Day = "2026-03-20", TotalTokens = 0 },
+            new AiDailyDocument { Provider = "delta", Day = "2026-02-01", TotalTokens = 80 },
+        ], Ct);
+        await host.AiStatus.UpsertAsync([new AiStatusDocument { Provider = "epsilon", UpdatedAt = TestHost.Now }], Ct);
+
+        AiOverview overview = await host.AiQuery.GetAsync(Ct);
+
+        Assert.Equal(["beta", "alpha", "gamma", "epsilon"], overview.Providers.Select(p => p.Provider));
+    }
 }
 
 public class SitesOverviewTests(MongoFixture mongo)

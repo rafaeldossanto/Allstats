@@ -12,7 +12,7 @@ public interface IAiOverviewQuery
 /// <summary>The AI usage card and tab.</summary>
 /// <param name="LastSuccessAt">End of the last successful <see cref="SourceIds.Ai"/> run.</param>
 /// <param name="Total">Sums over all providers.</param>
-/// <param name="Providers">One entry per provider, by name.</param>
+/// <param name="Providers">One entry per provider, the one used last first (<see cref="AiProviderOrder"/>).</param>
 public sealed record AiOverview(DateTimeOffset? LastSuccessAt, AiTotalOverview Total, IReadOnlyList<AiProviderOverview> Providers);
 
 /// <summary>Usage summed over every provider.</summary>
@@ -56,3 +56,31 @@ public sealed record AiProviderOverview(
     DateTimeOffset? CycleStart,
     DateTimeOffset? CycleEnd,
     decimal? CostPerMillionTokens);
+
+/// <summary>The order of the AI providers on screen: the one used last comes first.</summary>
+public static class AiProviderOrder
+{
+    /// <summary>How far back <see cref="ByLastUse"/> looks for a provider's last day of use.</summary>
+    public const int LookbackDays = 366;
+
+    /// <summary>
+    /// Orders <paramref name="providers"/> by their last day with tokens, newest first. On the same day the one with more
+    /// tokens in the last 5 hours (the most recent use), then more tokens today, comes first; providers never used go last;
+    /// the name breaks any remaining tie, so the order is stable.
+    /// </summary>
+    /// <param name="providers">The providers to order.</param>
+    /// <param name="lastUsedDay">Each provider's last local day (<c>yyyy-MM-dd</c>) with tokens; missing when never used.</param>
+    public static IReadOnlyList<AiProviderOverview> ByLastUse(
+        IEnumerable<AiProviderOverview> providers,
+        IReadOnlyDictionary<string, string> lastUsedDay)
+    {
+        ArgumentNullException.ThrowIfNull(providers);
+        ArgumentNullException.ThrowIfNull(lastUsedDay);
+        return providers
+            .OrderByDescending(p => lastUsedDay.GetValueOrDefault(p.Provider) ?? string.Empty, StringComparer.Ordinal)
+            .ThenByDescending(p => p.FiveHourTokens ?? 0)
+            .ThenByDescending(p => p.TokensToday)
+            .ThenBy(p => p.Provider, StringComparer.Ordinal)
+            .ToList();
+    }
+}

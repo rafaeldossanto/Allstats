@@ -5,7 +5,7 @@ using Allstats.Data.Repositories;
 
 namespace Allstats.Data.Overview;
 
-/// <summary><see cref="IAiOverviewQuery"/> over <c>ai_daily</c> and <c>ai_status</c>.</summary>
+/// <summary><see cref="IAiOverviewQuery"/> over <c>ai_daily</c> and <c>ai_status</c>. Providers come in <see cref="AiProviderOrder"/>.</summary>
 public sealed class AiOverviewQuery : IAiOverviewQuery
 {
     private const int SeriesDays = 7;
@@ -30,12 +30,16 @@ public sealed class AiOverviewQuery : IAiOverviewQuery
         string today = DayKey.Today(_time);
         IReadOnlyList<string> days = DayKey.Range(DayKey.AddDays(today, -(SeriesDays - 1)), today);
         DateTimeOffset? lastSuccess = await _runs.GetLastSuccessAsync(SourceIds.Ai, cancellationToken).ConfigureAwait(false);
-        IReadOnlyList<AiDailyDocument> usage = await _daily.GetRangeAsync(days[0], today, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<AiDailyDocument> history = await _daily
+            .GetRangeAsync(DayKey.AddDays(today, -AiProviderOrder.LookbackDays), today, cancellationToken).ConfigureAwait(false);
+        List<AiDailyDocument> usage = history.Where(u => string.CompareOrdinal(u.Day, days[0]) >= 0).ToList();
+        Dictionary<string, string> lastUsedDay = history.Where(u => u.TotalTokens > 0)
+            .GroupBy(u => u.Provider, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Select(u => u.Day).Max(StringComparer.Ordinal)!, StringComparer.Ordinal);
         Dictionary<string, AiStatusDocument> status = (await _status.GetAllAsync(cancellationToken).ConfigureAwait(false))
             .ToDictionary(s => s.Provider, StringComparer.Ordinal);
 
-        List<string> providers = usage.Select(u => u.Provider).Concat(status.Keys).Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal).ToList();
+        List<string> providers = usage.Select(u => u.Provider).Concat(status.Keys).Distinct(StringComparer.Ordinal).ToList();
 
         var overviews = new List<AiProviderOverview>();
         foreach (string provider in providers)
@@ -70,7 +74,7 @@ public sealed class AiOverviewQuery : IAiOverviewQuery
             SumOrNull(overviews.Select(o => o.WeekTokens)),
             SumOrNull(overviews.Select(o => o.CycleTokens)));
 
-        return new AiOverview(lastSuccess, total, overviews);
+        return new AiOverview(lastSuccess, total, AiProviderOrder.ByLastUse(overviews, lastUsedDay));
     }
 
     private static long? SumOrNull(IEnumerable<long?> values)
