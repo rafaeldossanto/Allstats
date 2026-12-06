@@ -60,3 +60,16 @@ public sealed record ChartModel(
     /// <summary>Whether there is at least one value to draw.</summary>
     public bool HasValues => Series.Any(s => s.Values.Any(v => v.HasValue));
 }
+
+/// <summary>The small mark beside a step that takes a while: nothing, a spinner, or a green check once done.</summary>
+public enum WorkMark
+{
+    /// <summary>No mark.</summary>
+    None,
+
+    /// <summary>A spinner: the step is running.</summary>
+    Working,
+
+    /// <summary>A green check in a circle: the step finished well.</summary>
+    Done,
+}

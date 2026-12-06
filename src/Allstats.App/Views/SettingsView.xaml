@@ -128,19 +128,26 @@
               </TextBlock.Style>
             </TextBlock>
           </StackPanel>
-          <TextBlock Text="{Binding HealthMessage}" TextWrapping="Wrap" Margin="0,8,0,0"
-                     Visibility="{Binding HealthMessage, Converter={StaticResource TextVisible}}">
-            <TextBlock.Style>
-              <Style TargetType="TextBlock">
-                <Setter Property="Foreground" Value="{StaticResource GoodBrush}" />
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding HealthMessageIsError}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource BadBrush}" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </TextBlock.Style>
-          </TextBlock>
+          <!-- The result of the login, with a spinner while it runs and a green check once the first fetch is done. -->
+          <Grid Margin="0,8,0,0" Visibility="{Binding HealthMessage, Converter={StaticResource TextVisible}}">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <c:StatusMark Mark="{Binding HealthMark}" Margin="0,0,8,0" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding HealthMessage}" TextWrapping="Wrap" Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Foreground" Value="{StaticResource GoodBrush}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding HealthMessageIsError}" Value="True">
+                      <Setter Property="Foreground" Value="{StaticResource BadBrush}" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </Grid>
           <StackPanel Margin="0,12,0,0">
             <TextBlock Text="Porta fixa do login (opcional)" Style="{StaticResource Caption}" />
             <TextBox Text="{Binding HealthLoopbackPort, UpdateSourceTrigger=PropertyChanged}" MaxWidth="160" HorizontalAlignment="Left" />
@@ -179,19 +186,26 @@
               </TextBlock.Style>
             </TextBlock>
           </StackPanel>
-          <TextBlock Text="{Binding StravaMessage}" TextWrapping="Wrap" Margin="0,8,0,0"
-                     Visibility="{Binding StravaMessage, Converter={StaticResource TextVisible}}">
-            <TextBlock.Style>
-              <Style TargetType="TextBlock">
-                <Setter Property="Foreground" Value="{StaticResource GoodBrush}" />
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding StravaMessageIsError}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource BadBrush}" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </TextBlock.Style>
-          </TextBlock>
+          <!-- The result of the login, with a spinner while it runs and a green check once the first fetch is done. -->
+          <Grid Margin="0,8,0,0" Visibility="{Binding StravaMessage, Converter={StaticResource TextVisible}}">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <c:StatusMark Mark="{Binding StravaMark}" Margin="0,0,8,0" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding StravaMessage}" TextWrapping="Wrap" Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Foreground" Value="{StaticResource GoodBrush}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding StravaMessageIsError}" Value="True">
+                      <Setter Property="Foreground" Value="{StaticResource BadBrush}" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </Grid>
         </StackPanel>
       </Border>
 

@@ -262,6 +262,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool _healthMessageIsError;
 
+    /// <summary>The mark beside <see cref="HealthMessage"/>: a spinner while the login and the first fetch run, a check once done.</summary>
+    [ObservableProperty]
+    private WorkMark _healthMark;
+
     /// <summary>Whether a Strava login is stored.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SignInStravaCommand))]
@@ -281,6 +285,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Whether <see cref="StravaMessage"/> is an error.</summary>
     [ObservableProperty]
     private bool _stravaMessageIsError;
+
+    /// <summary>The mark beside <see cref="StravaMessage"/>: a spinner while the login and the first fetch run, a check once done.</summary>
+    [ObservableProperty]
+    private WorkMark _stravaMark;
 
     /// <summary>A fixed loopback port for the login redirect; empty means an ephemeral one (Desktop app clients).</summary>
     [ObservableProperty]
@@ -423,6 +431,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         HealthBusy = true;
         HealthMessage = "Aguardando o login no navegador…";
         HealthMessageIsError = false;
+        HealthMark = WorkMark.Working;
         try
         {
             HealthSignInResult result = await _health.SignInAsync();
@@ -435,10 +444,17 @@ public sealed partial class SettingsViewModel : ObservableObject
                 HealthMessage = "Login concluído. Buscando o histórico dos últimos 90 dias…";
                 await _control.RefreshNowAsync(SourceIds.Health);
                 HealthMessage = "Login concluído.";
+                HealthMark = WorkMark.Done;
             }
         }
         finally
         {
+            // A failed or interrupted login leaves no mark: the message says what happened.
+            if (HealthMark == WorkMark.Working)
+            {
+                HealthMark = WorkMark.None;
+            }
+
             HealthBusy = false;
         }
     }
@@ -455,6 +471,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             await _health.SignOutAsync();
             HealthSignedIn = _health.IsSignedIn;
             StravaSignedIn = _strava.IsSignedIn;
+            HealthMark = WorkMark.None;
             HealthMessage = "Você saiu da conta do Google. Os dados já coletados continuam no painel.";
             HealthMessageIsError = false;
             await _control.RefreshNowAsync(SourceIds.Health);
@@ -474,6 +491,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         StravaBusy = true;
         StravaMessage = "Aguardando o login no navegador…";
         StravaMessageIsError = false;
+        StravaMark = WorkMark.Working;
         try
         {
             HealthSignInResult result = await _strava.SignInAsync();
@@ -485,10 +503,17 @@ public sealed partial class SettingsViewModel : ObservableObject
                 StravaMessage = "Login concluído. Buscando os treinos (o histórico completo chega aos poucos)…";
                 await _control.RefreshNowAsync(SourceIds.Strava);
                 StravaMessage = "Login concluído.";
+                StravaMark = WorkMark.Done;
             }
         }
         finally
         {
+            // A failed or interrupted login leaves no mark: the message says what happened.
+            if (StravaMark == WorkMark.Working)
+            {
+                StravaMark = WorkMark.None;
+            }
+
             StravaBusy = false;
         }
     }
@@ -504,6 +529,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             await _strava.SignOutAsync();
             StravaSignedIn = _strava.IsSignedIn;
+            StravaMark = WorkMark.None;
             StravaMessage = "Você saiu da conta do Strava. Os treinos já coletados continuam no painel.";
             StravaMessageIsError = false;
             await _control.RefreshNowAsync(SourceIds.Strava);
