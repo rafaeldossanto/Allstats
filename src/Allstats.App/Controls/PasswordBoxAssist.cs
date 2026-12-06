@@ -9,19 +9,22 @@ namespace Allstats.App.Controls;
 /// </summary>
 public static class PasswordBoxAssist
 {
-    /// <summary>The bound text.</summary>
+    /// <summary>
+    /// The bound text. The default is <c>null</c>, not empty: the box starts listening to typing when the bound value
+    /// first arrives, and the view models start with an empty string, which would not count as a change from an empty default.
+    /// </summary>
     public static readonly DependencyProperty BoundPasswordProperty = DependencyProperty.RegisterAttached(
         "BoundPassword", typeof(string), typeof(PasswordBoxAssist),
-        new FrameworkPropertyMetadata(string.Empty, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnBoundPasswordChanged));
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnBoundPasswordChanged));
 
     private static readonly DependencyProperty UpdatingProperty = DependencyProperty.RegisterAttached(
         "Updating", typeof(bool), typeof(PasswordBoxAssist), new PropertyMetadata(false));
 
     /// <summary>Gets the bound text.</summary>
-    public static string GetBoundPassword(DependencyObject element) => (string)element.GetValue(BoundPasswordProperty);
+    public static string GetBoundPassword(DependencyObject element) => (string?)element.GetValue(BoundPasswordProperty) ?? string.Empty;
 
     /// <summary>Sets the bound text.</summary>
-    public static void SetBoundPassword(DependencyObject element, string value) => element.SetValue(BoundPasswordProperty, value);
+    public static void SetBoundPassword(DependencyObject element, string? value) => element.SetValue(BoundPasswordProperty, value);
 
     private static void OnBoundPasswordChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
