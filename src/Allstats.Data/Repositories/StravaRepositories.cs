@@ -135,6 +135,9 @@ public interface IStravaActivityRepository
     /// <summary>The latest <paramref name="count"/> activities, newest first.</summary>
     Task<IReadOnlyList<TrainingActivity>> GetLatestAsync(int count, CancellationToken cancellationToken = default);
 
+    /// <summary>Every activity's day, sport and time in motion, for the streak (nothing encrypted is read).</summary>
+    Task<IReadOnlyList<TrainingDaySport>> GetDaySportsAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Every best effort of every run (no names, no routes).</summary>
     Task<IReadOnlyList<TrainingRecord>> GetRunBestEffortsAsync(CancellationToken cancellationToken = default);
 
@@ -302,6 +305,15 @@ public sealed class StravaActivityRepository : RepositoryBase<StravaActivityDocu
         List<StravaActivityDocument> documents = await Collection.Find(F.Empty)
             .SortByDescending(d => d.Start).Limit(count).ToListAsync(cancellationToken).ConfigureAwait(false);
         return documents.Select(ToActivity).ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<TrainingDaySport>> GetDaySportsAsync(CancellationToken cancellationToken = default)
+    {
+        var rows = await Collection.Find(F.Empty)
+            .Project(d => new { d.Day, d.SportType, d.MovingSeconds })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return rows.Select(r => new TrainingDaySport(r.Day, r.SportType, r.MovingSeconds)).ToList();
     }
 
     /// <inheritdoc />

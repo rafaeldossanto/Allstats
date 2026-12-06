@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Media;
 using Allstats.App.Formatting;
 using Allstats.Core.Collection;
 using Allstats.Core.Overview;
@@ -40,7 +41,48 @@ public sealed record SleepStageItem(string Name, string Text, string Color, doub
 /// <param name="IsBelowGoal">Whether the night fell short of the goal (drawn in the warning color).</param>
 /// <param name="HasData">Whether the night has a record.</param>
 /// <param name="Tooltip">Day, duration and what it missed.</param>
-public sealed record SleepNightBar(string Label, double Height, bool IsBelowGoal, bool HasData, string Tooltip);
+public sealed record SleepNightBar(string Label, double Height, bool IsBelowGoal, bool HasData, string Tooltip)
+{
+    /// <summary>The night's day, <c>yyyy-MM-dd</c>.</summary>
+    public string Day { get; init; } = string.Empty;
+
+    /// <summary>Whether this night was clicked: the bar is split by stage and the side column shows it.</summary>
+    public bool IsSelected { get; init; }
+
+    /// <summary>Whether another night is selected (the bar fades).</summary>
+    public bool IsDimmed { get; init; }
+
+    /// <summary>The stage slices of the selected bar, top to bottom (empty when not selected or without stages).</summary>
+    public IReadOnlyList<SleepBarSegment> Segments { get; init; } = [];
+
+    /// <summary>Whether the bar is drawn split by stage.</summary>
+    public bool ShowsSegments => Segments.Count > 0;
+
+    /// <summary>The selected bar's fill: the stage colors stacked top to bottom with hard edges, so it stays one bar with no gaps.</summary>
+    public Brush? StagesBrush => Segments.Count == 0 ? null : StackedBrush(Segments);
+
+    private static LinearGradientBrush StackedBrush(IReadOnlyList<SleepBarSegment> segments)
+    {
+        double total = segments.Sum(s => s.Height);
+        var brush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+        double at = 0;
+        foreach (SleepBarSegment segment in segments)
+        {
+            Color color = (Color)ColorConverter.ConvertFromString(segment.Color);
+            brush.GradientStops.Add(new GradientStop(color, at / total));
+            at += segment.Height;
+            brush.GradientStops.Add(new GradientStop(color, at / total));
+        }
+
+        brush.Freeze();
+        return brush;
+    }
+}
+
+/// <summary>One stage slice of a selected night's bar.</summary>
+/// <param name="Color">The stage color.</param>
+/// <param name="Height">The slice height in pixels.</param>
+public sealed record SleepBarSegment(string Color, double Height);
 
 /// <summary>The Health area.</summary>
 public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
@@ -54,6 +96,7 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
     private IReadOnlyList<HealthMetricBlock> _metrics = [];
     private string _lastNightText = PtBr.Missing;
     private string _lastNightCaption = string.Empty;
+    private string? _selectedNight;
 
     /// <summary>Creates the area.</summary>
     public HealthViewModel(IHealthOverviewQuery query, AreaContext context)
@@ -102,8 +145,24 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
     public IReadOnlyList<HealthMetricBlock> Metrics
     {
         get => _metrics;
-        private set => SetProperty(ref _metrics, value);
+        private set
+        {
+            if (SetProperty(ref _metrics, value))
+            {
+                OnPropertyChanged(nameof(TilesTop));
+                OnPropertyChanged(nameof(TilesBottom));
+            }
+        }
     }
+
+    /// <summary>The metrics shown as tiles: all but oxygen and weight, which the activity streak replaces on screen.</summary>
+    public IReadOnlyList<HealthMetricBlock> Tiles => Metrics.Where(m => m.Metric is not (HealthMetric.Spo2 or HealthMetric.Weight)).ToList();
+
+    /// <summary>The first line of tiles (four).</summary>
+    public IReadOnlyList<HealthMetricBlock> TilesTop => Tiles.Take(4).ToList();
+
+    /// <summary>The second line of tiles, beside the activity streak.</summary>
+    public IReadOnlyList<HealthMetricBlock> TilesBottom => Tiles.Skip(4).ToList();
 
     /// <summary>The sleep of the last night.</summary>
     public string LastNightText
@@ -166,6 +225,37 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
 
     /// <summary>Average of the 30 nights before today.</summary>
     public string SleepAverage30Text { get; private set; } = PtBr.Missing;
+
+    /// <summary>Whether a night of the debt chart is selected: the side column shows its stages instead of the averages.</summary>
+    public bool HasSelectedNight { get; private set; }
+
+    /// <summary>The selected night: <c>noite de sex 05/12</c>.</summary>
+    public string SelectedNightTitle { get; private set; } = string.Empty;
+
+    /// <summary>The selected night's time asleep.</summary>
+    public string SelectedNightText { get; private set; } = string.Empty;
+
+    /// <summary>The selected night's stages in time (empty without stages).</summary>
+    public IReadOnlyList<SleepStageItem> SelectedNightStages { get; private set; } = [];
+
+    /// <summary>Whether the selected night has no stages to show.</summary>
+    public bool SelectedNightHasNoStages => HasSelectedNight && SelectedNightStages.Count == 0;
+
+    /// <summary>Selects a night of the debt chart; clicking the selected night again goes back to the averages.</summary>
+    [RelayCommand]
+    private void ToggleNight(SleepNightBar? bar)
+    {
+        if (bar is not { HasData: true })
+        {
+            return;
+        }
+
+        _selectedNight = string.Equals(_selectedNight, bar.Day, StringComparison.Ordinal) ? null : bar.Day;
+        if (_last is not null)
+        {
+            Project(_last);
+        }
+    }
 
     /// <summary>The metric drawn in the 30-day chart.</summary>
     public HealthMetricBlock? SelectedMetric => Metrics.FirstOrDefault(m => m.IsSelected);
@@ -299,27 +389,9 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
         SleepEfficiencyText = night?.Efficiency is { } efficiency ? Display.Sensitive(PtBr.Percent(Math.Round(efficiency))) : PtBr.Missing;
         SleepFallAsleepText = night?.MinutesToFallAsleep is { } fall ? Display.Sensitive(PtBr.Hours(fall)) : PtBr.Missing;
 
-        var stages = new List<SleepStageItem>();
-        if (!hide && night is { HasStages: true })
-        {
-            (string Name, int? Minutes, string Color)[] parts =
-            [
-                ("Profundo", night.DeepMinutes, "#3D5AFE"),
-                ("Leve", night.LightMinutes, "#93A5FF"),
-                ("REM", night.RemMinutes, "#C084FC"),
-                ("Acordado", night.AwakeMinutes, "#FBBF24"),
-            ];
-            double total = parts.Sum(p => p.Minutes ?? 0);
-            foreach ((string name, int? minutes, string color) in parts)
-            {
-                if (minutes is { } value && value > 0 && total > 0)
-                {
-                    stages.Add(new SleepStageItem(name, $"{PtBr.Hours(value)} · {PtBr.Percent(Math.Round(value * 100 / total))}", color, value));
-                }
-            }
-        }
-
-        SleepStages = stages;
+        SleepStages = hide || night is null
+            ? []
+            : StageParts(night).Select(p => new SleepStageItem(p.Name, $"{PtBr.Hours(p.Minutes)} · {PtBr.Percent(Math.Round(p.Minutes * 100.0 / p.Total))}", p.Color, p.Minutes)).ToList();
 
         // The debt: the last 7 nights against the goal.
         int goal = Settings.Health.EffectiveSleepGoalMinutes;
@@ -352,6 +424,15 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
 
         double scale = Math.Max(goal * 1.25, overview.SleepWeek.Select(p => p.Value ?? 0).DefaultIfEmpty(0).Max());
         SleepGoalLineMargin = new Thickness(0, 0, 0, Math.Round(goal / scale * SleepChartHeight));
+        Dictionary<string, SleepSummary> nightsByDay = overview.SleepNights.ToDictionary(n => n.Day, StringComparer.Ordinal);
+        SleepSummary? selected = !hide && _selectedNight is { } selectedDay && nightsByDay.TryGetValue(selectedDay, out SleepSummary? found) ? found : null;
+        HasSelectedNight = selected is not null;
+        SelectedNightTitle = selected is null ? string.Empty : "Noite de " + DayKey.Parse(selected.Day).ToString("ddd dd/MM", PtBr.Culture);
+        SelectedNightText = selected is null ? string.Empty : PtBr.Hours(selected.Minutes);
+        SelectedNightStages = selected is null
+            ? []
+            : StageParts(selected).Select(p => new SleepStageItem(p.Name, PtBr.Hours(p.Minutes), p.Color, p.Minutes)).ToList();
+
         SleepWeekBars = hide
             ? []
             : overview.SleepWeek.Select(p =>
@@ -361,11 +442,20 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
                 string when = date.ToString("ddd dd/MM", PtBr.Culture);
                 if (p.Value is not { } minutes)
                 {
-                    return new SleepNightBar(label, 0, false, false, $"{when}: sem registro");
+                    return new SleepNightBar(label, 0, false, false, $"{when}: sem registro") { Day = p.Day, IsDimmed = selected is not null };
                 }
 
                 string missing = minutes < goal ? $" (faltaram {PtBr.Hours(goal - minutes)})" : " (meta cumprida)";
-                return new SleepNightBar(label, Math.Max(2, Math.Round(minutes / scale * SleepChartHeight)), minutes < goal, true, $"{when}: {PtBr.Hours(minutes)}{missing}");
+                double height = Math.Max(2, Math.Round(minutes / scale * SleepChartHeight));
+                bool isSelected = selected is not null && string.Equals(selected.Day, p.Day, StringComparison.Ordinal);
+                IReadOnlyList<SleepBarSegment> segments = isSelected ? Segments(StageParts(selected!).Reverse().ToList(), height) : [];
+                return new SleepNightBar(label, height, minutes < goal, true, $"{when}: {PtBr.Hours(minutes)}{missing} · clique para ver as fases")
+                {
+                    Day = p.Day,
+                    IsSelected = isSelected,
+                    IsDimmed = selected is not null && !isSelected,
+                    Segments = segments,
+                };
             }).ToList();
 
         foreach (string name in new[]
@@ -373,10 +463,38 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
             nameof(SleepWindowText), nameof(SleepStages), nameof(HasSleepStages), nameof(SleepEfficiencyText), nameof(SleepFallAsleepText),
             nameof(SleepDebtText), nameof(SleepDebtCaption), nameof(SleepDebtTone), nameof(SleepWeekBars), nameof(SleepGoalLineMargin),
             nameof(SleepGoalText), nameof(SleepGoalValueText), nameof(SleepAverage7Text), nameof(SleepAverage30Text),
-            nameof(SleepGoalShare), nameof(SleepGoalShareText),
+            nameof(SleepGoalShare), nameof(SleepGoalShareText), nameof(HasSelectedNight), nameof(SelectedNightTitle),
+            nameof(SelectedNightText), nameof(SelectedNightStages), nameof(SelectedNightHasNoStages),
         })
         {
             OnPropertyChanged(name);
         }
+    }
+
+    /// <summary>The smallest slice of a selected bar, in pixels, so a short stage still shows.</summary>
+    private const double MinSegmentHeight = 5;
+
+    /// <summary>Splits a bar of <paramref name="height"/> pixels by stage: each slice gets the minimum, the rest is shared by minutes.</summary>
+    private static List<SleepBarSegment> Segments(IReadOnlyList<(string Name, int Minutes, string Color, double Total)> parts, double height)
+    {
+        double floor = height >= MinSegmentHeight * parts.Count ? MinSegmentHeight : 0;
+        double rest = height - (floor * parts.Count);
+        return parts.Select(p => new SleepBarSegment(p.Color, floor + (rest * p.Minutes / p.Total))).ToList();
+    }
+
+    /// <summary>The known stages of a night with their minutes (more than zero), deep sleep first, and the sum of them all.</summary>
+    private static IEnumerable<(string Name, int Minutes, string Color, double Total)> StageParts(SleepSummary night)
+    {
+        (string Name, int? Minutes, string Color)[] parts =
+        [
+            ("Profundo", night.DeepMinutes, "#3D5AFE"),
+            ("Leve", night.LightMinutes, "#93A5FF"),
+            ("REM", night.RemMinutes, "#C084FC"),
+            ("Acordado", night.AwakeMinutes, "#FBBF24"),
+        ];
+        double total = parts.Sum(p => p.Minutes ?? 0);
+        return total <= 0
+            ? []
+            : parts.Where(p => p.Minutes > 0).Select(p => (p.Name, p.Minutes!.Value, p.Color, total)).ToList();
     }
 }

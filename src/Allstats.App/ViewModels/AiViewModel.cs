@@ -36,6 +36,35 @@ public sealed record AiProviderBlock(
     string SubscriptionText,
     string CostPerMillionText);
 
+/// <summary>A figure of the AI page's summary strip.</summary>
+/// <param name="Label">What it is: "Hoje", "Últimos 30 dias"…</param>
+/// <param name="Value">The figure.</param>
+/// <param name="Caption">A line under it.</param>
+public sealed record AiStat(string Label, string Value, string Caption);
+
+/// <summary>One AI in the 30-day table; its color matches its line in the chart.</summary>
+/// <param name="Name">Display name.</param>
+/// <param name="Color">The color of its line.</param>
+/// <param name="TodayText">Tokens today.</param>
+/// <param name="WeekText">Tokens in the last 7 days.</param>
+/// <param name="MonthText">Tokens in the last 30 days.</param>
+/// <param name="AverageText">Average per active day over the 30 days.</param>
+/// <param name="PeakText">The best day: tokens and date.</param>
+/// <param name="ActiveDaysText">Days with use out of 30.</param>
+/// <param name="ShareText">Its share of the 30 days' tokens.</param>
+/// <param name="Share">The same share, 0 to 1, for the bar.</param>
+public sealed record AiUsageRow(
+    string Name,
+    string Color,
+    string TodayText,
+    string WeekText,
+    string MonthText,
+    string AverageText,
+    string PeakText,
+    string ActiveDaysText,
+    string ShareText,
+    double Share);
+
 /// <summary>The AI usage area.</summary>
 public sealed class AiViewModel : AreaViewModel<AiOverview>
 {
@@ -49,6 +78,9 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
     private IReadOnlyList<AiProviderBlock> _providers = [];
     private string _tokensTodayText = PtBr.Missing;
     private ChartModel _totalChart = ChartModel.Empty;
+    private ChartModel _usageChart = ChartModel.Empty;
+    private IReadOnlyList<AiUsageRow> _usageRows = [];
+    private IReadOnlyList<AiStat> _summary = [];
 
     /// <summary>Creates the area.</summary>
     public AiViewModel(IAiOverviewQuery query, AreaContext context)
@@ -82,6 +114,27 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
         private set => SetProperty(ref _totalChart, value);
     }
 
+    /// <summary>Tokens per day of each AI over the last 30 days, one line per AI.</summary>
+    public ChartModel UsageChart
+    {
+        get => _usageChart;
+        private set => SetProperty(ref _usageChart, value);
+    }
+
+    /// <summary>Each AI over the last 30 days, in the order of the page.</summary>
+    public IReadOnlyList<AiUsageRow> UsageRows
+    {
+        get => _usageRows;
+        private set => SetProperty(ref _usageRows, value);
+    }
+
+    /// <summary>The summary strip at the top of the page.</summary>
+    public IReadOnlyList<AiStat> Summary
+    {
+        get => _summary;
+        private set => SetProperty(ref _summary, value);
+    }
+
     /// <summary>The tone of a limit: blue up to 70%, yellow up to 90%, red above.</summary>
     public static Tone ToneFor(double percent) =>
         percent <= AccentLimit ? Tone.Accent : percent <= WarningLimit ? Tone.Warning : Tone.Bad;
@@ -97,6 +150,7 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
         TokensTodayText = PtBr.Tokens(overview.Total.TokensToday);
         TotalChart = TokensChart("Tokens", overview.Total.Last7Days);
         Providers = overview.Providers.Select(p => Block(p, now)).ToList();
+        ProjectMonth(overview);
 
         CardHeadline = TokensTodayText;
         List<CardLine> lines = [];
@@ -152,6 +206,82 @@ public sealed class AiViewModel : AreaViewModel<AiOverview>
             CardTrend = string.Empty;
             CardTrendTone = Tone.Neutral;
         }
+    }
+
+    private void ProjectMonth(AiOverview overview)
+    {
+        IReadOnlyList<DailyPoint<long>> month = overview.Total.Last30Days;
+        IReadOnlyList<string> labels = month.Select(p => PtBr.ShortDay(p.Day)).ToList();
+        UsageChart = month.Count == 0
+            ? ChartModel.Empty
+            : new ChartModel(
+                labels,
+                overview.Providers.Select((p, i) => new ChartSeries(
+                    ProviderName(p.Provider),
+                    Align(month, p.Last30Days).Select(v => (double?)v).ToList(),
+                    Palette.At(i))).ToList(),
+                v => PtBr.Compact(v),
+                v => PtBr.Tokens((long)Math.Round(v)));
+
+        long monthTotal = month.Sum(p => p.Value);
+        UsageRows = overview.Providers.Select((p, i) =>
+        {
+            IReadOnlyList<DailyPoint<long>> days = p.Last30Days;
+            long sum = days.Sum(d => d.Value);
+            int active = days.Count(d => d.Value > 0);
+            DailyPoint<long>? peak = days.Where(d => d.Value > 0).OrderByDescending(d => d.Value).ThenByDescending(d => d.Day, StringComparer.Ordinal).FirstOrDefault();
+            double share = monthTotal > 0 ? (double)sum / monthTotal : 0;
+            return new AiUsageRow(
+                ProviderName(p.Provider),
+                Palette.At(i),
+                PtBr.Tokens(p.TokensToday),
+                PtBr.Tokens(days.TakeLast(7).Sum(d => d.Value)),
+                PtBr.Tokens(sum),
+                active > 0 ? PtBr.Tokens(sum / active) : PtBr.Missing,
+                peak is null ? PtBr.Missing : $"{PtBr.Tokens(peak.Value)} · {PtBr.ShortDay(peak.Day)}",
+                $"{active} de {days.Count}",
+                monthTotal > 0 ? PtBr.Percent(Math.Round(share * 100)) : PtBr.Missing,
+                share);
+        }).ToList();
+
+        Summary = month.Count == 0 ? [] : Stats(month);
+    }
+
+    /// <summary>The summary strip: today, the last 7 and 30 days, the best day and the days in use.</summary>
+    private static List<AiStat> Stats(IReadOnlyList<DailyPoint<long>> month)
+    {
+        long today = month[^1].Value;
+        IReadOnlyList<DailyPoint<long>> week = month.TakeLast(7).ToList();
+        long weekSum = week.Sum(d => d.Value);
+        long monthSum = month.Sum(d => d.Value);
+        int active = month.Count(d => d.Value > 0);
+        double before = week.Count > 1 ? week.Take(week.Count - 1).Average(d => (double)d.Value) : 0;
+        string todayCaption = before > 0 ? PtBr.SignedPercent((today - before) / before * 100) + " vs. média de 6 dias" : "sem uso nos 6 dias antes";
+        DailyPoint<long>? peak = month.Where(d => d.Value > 0).OrderByDescending(d => d.Value).ThenByDescending(d => d.Day, StringComparer.Ordinal).FirstOrDefault();
+
+        // Days in a row with use, up to today (or yesterday, when today has nothing yet).
+        int streak = 0;
+        int last = today > 0 ? month.Count - 1 : month.Count - 2;
+        for (int i = last; i >= 0 && month[i].Value > 0; i--)
+        {
+            streak++;
+        }
+
+        return
+        [
+            new AiStat("Hoje", PtBr.Tokens(today), todayCaption),
+            new AiStat("Últimos 7 dias", PtBr.Tokens(weekSum), PtBr.Tokens(weekSum / 7) + " por dia"),
+            new AiStat("Últimos 30 dias", PtBr.Tokens(monthSum), PtBr.Tokens(monthSum / Math.Max(1, month.Count)) + " por dia"),
+            new AiStat("Maior dia", peak is null ? PtBr.Missing : PtBr.Tokens(peak.Value), peak is null ? "nos últimos 30 dias" : PtBr.ShortDay(peak.Day)),
+            new AiStat("Dias com uso", $"{active} de {month.Count}", streak == 1 ? "1 dia seguido" : $"{streak} dias seguidos"),
+        ];
+    }
+
+    /// <summary>A provider's values on the days of <paramref name="days"/> (zero where it has none).</summary>
+    private static IEnumerable<long> Align(IReadOnlyList<DailyPoint<long>> days, IReadOnlyList<DailyPoint<long>> values)
+    {
+        Dictionary<string, long> byDay = values.ToDictionary(v => v.Day, v => v.Value, StringComparer.Ordinal);
+        return days.Select(d => byDay.GetValueOrDefault(d.Day));
     }
 
     private static (string Provider, string Window, double Percent, DateTimeOffset? Reset)? Worst(IReadOnlyList<AiProviderOverview> providers)

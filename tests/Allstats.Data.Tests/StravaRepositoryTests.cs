@@ -164,6 +164,10 @@ public class StravaRepositoryTests(MongoFixture mongo)
         Assert.Equal(1450, training.Records[1].ElapsedSeconds);
         Assert.Equal("2026-03-16", training.Records[1].Day);
 
+        TrainingStreak streak = Assert.IsType<TrainingStreak>(training.Streak);
+        Assert.Equal(2, streak.Weeks); // this week and the week of 2026-03-09
+        Assert.Equal(["Run", null, null, "Ride", "WeightTraining", null, null], streak.Days.Select(d => d.SportType));
+
         Assert.Equal(["Bicicleta Exemplo", "Tênis Novo", "Tênis Velho"], training.Gear.Select(g => g.Name)); // active first, then distance
         Assert.False(training.Gear[0].IsShoe);
         Assert.True(training.Gear[1].IsShoe);
