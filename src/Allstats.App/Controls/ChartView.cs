@@ -31,18 +31,27 @@ public sealed class ChartView : UserControl
     public static readonly DependencyProperty IsMaskedProperty = DependencyProperty.Register(
         nameof(IsMasked), typeof(bool), typeof(ChartView), new PropertyMetadata(false, (d, _) => ((ChartView)d).ApplyMask()));
 
+    /// <summary>Whether a chart with several series shows its legend (off where the page names the series itself, such as a table).</summary>
+    public static readonly DependencyProperty ShowsLegendProperty = DependencyProperty.Register(
+        nameof(ShowsLegend), typeof(bool), typeof(ChartView), new PropertyMetadata(true, (d, _) => ((ChartView)d).Rebuild()));
+
     private readonly CartesianChart _chart = new()
     {
         LegendPosition = LiveChartsCore.Measure.LegendPosition.Hidden,
         AnimationsSpeed = TimeSpan.FromMilliseconds(250),
     };
 
+    /// <summary>
+    /// 190 px is the default height, not a value set in the constructor: a local value would beat the height a template
+    /// gives the chart (the per-AI cards, the health metric chart), and they would all stay at 190.
+    /// </summary>
+    static ChartView() => HeightProperty.OverrideMetadata(typeof(ChartView), new FrameworkPropertyMetadata(190.0));
+
     /// <summary>Creates the chart.</summary>
     public ChartView()
     {
         _chart.Background = System.Windows.Media.Brushes.Transparent; // the card behind shows through
         Content = _chart;
-        Height = 190;
     }
 
     /// <summary>Whether to show a "values hidden" notice instead of the chart.</summary>
@@ -64,6 +73,13 @@ public sealed class ChartView : UserControl
     {
         get => (bool)GetValue(IsColumnsProperty);
         set => SetValue(IsColumnsProperty, value);
+    }
+
+    /// <summary>Whether a chart with several series shows its legend.</summary>
+    public bool ShowsLegend
+    {
+        get => (bool)GetValue(ShowsLegendProperty);
+        set => SetValue(ShowsLegendProperty, value);
     }
 
     private void ApplyMask()
@@ -91,7 +107,7 @@ public sealed class ChartView : UserControl
         Func<double, string> axisFormat = model.Format;
         Func<double, string> tipFormat = model.FormatDetail ?? model.Format;
         bool columns = IsColumns;
-        bool legend = model.Series.Count > 1;
+        bool legend = ShowsLegend && model.Series.Count > 1;
 
         // Without a single value the chart library picks an arbitrary range and draws the day labels out of place:
         // pin the axis to the labels so an empty chart still reads left to right, oldest to newest.

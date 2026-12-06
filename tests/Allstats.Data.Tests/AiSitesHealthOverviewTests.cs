@@ -91,6 +91,12 @@ public class AiOverviewTests(MongoFixture mongo)
         Assert.Equal([700L, 0, 0, 0, 0, 500, 1200], overview.Total.Last7Days.Select(p => p.Value));
         Assert.Equal(5100, overview.Total.WeekTokens);
         Assert.Equal(20_000, overview.Total.CycleTokens);
+
+        // The 30-day series reach the day 7 days back that the short one leaves out.
+        Assert.Equal(DayKey.Range("2026-02-19", "2026-03-20"), claude.Last30Days.Select(p => p.Day));
+        Assert.Equal(9999 + 700 + 500 + 1000, claude.Last30Days.Sum(p => p.Value));
+        Assert.Equal(9999 + 700 + 500 + 1200, overview.Total.Last30Days.Sum(p => p.Value));
+        Assert.Equal(30, overview.Total.Last30Days.Count);
     }
 
     [Fact]
@@ -346,5 +352,7 @@ public class HealthOverviewTests(MongoFixture mongo)
 
         Assert.Equal(DayKey.Range("2026-03-14", "2026-03-20"), overview.SleepWeek.Select(n => n.Day));
         Assert.Equal(new int?[] { null, null, null, null, 360, null, 420 }, overview.SleepWeek.Select(n => n.Value));
+        Assert.Equal(["2026-03-18", "2026-03-20"], overview.SleepNights.Select(n => n.Day));
+        Assert.Equal(night, overview.SleepNights[^1]);
     }
 }

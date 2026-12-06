@@ -10,20 +10,27 @@ public class SleepViewModelTests
 {
     private static readonly int?[] Week = [420, 480, null, 450, 500, 390, 452];
 
+    private static readonly SleepSummary LastNight = new("2026-12-02", 452)
+    {
+        Start = new DateTimeOffset(2026, 12, 1, 23, 10, 0, TimeSpan.Zero),
+        End = new DateTimeOffset(2026, 12, 2, 7, 0, 0, TimeSpan.Zero),
+        InBedMinutes = 470,
+        DeepMinutes = 80,
+        LightMinutes = 260,
+        RemMinutes = 112,
+        AwakeMinutes = 18,
+        MinutesToFallAsleep = 12,
+    };
+
     private static HealthOverview WithSleep() => Samples.Health() with
     {
-        LastNightSleep = new SleepSummary("2026-12-02", 452)
-        {
-            Start = new DateTimeOffset(2026, 12, 1, 23, 10, 0, TimeSpan.Zero),
-            End = new DateTimeOffset(2026, 12, 2, 7, 0, 0, TimeSpan.Zero),
-            InBedMinutes = 470,
-            DeepMinutes = 80,
-            LightMinutes = 260,
-            RemMinutes = 112,
-            AwakeMinutes = 18,
-            MinutesToFallAsleep = 12,
-        },
+        LastNightSleep = LastNight,
         SleepWeek = Week.Select((v, i) => new DailyPoint<int?>(DayKey.AddDays("2026-11-26", i), v)).ToList(),
+        SleepNights = Week
+            .Select((v, i) => (Day: DayKey.AddDays("2026-11-26", i), Minutes: v))
+            .Where(n => n.Minutes.HasValue)
+            .Select(n => n.Day == LastNight.Day ? LastNight : new SleepSummary(n.Day, n.Minutes!.Value))
+            .ToList(),
     };
 
     private static async Task<(Harness H, HealthViewModel Vm)> Load(AllstatsSettings? settings = null)
@@ -117,5 +124,59 @@ public class SleepViewModelTests
         Assert.Equal(PtBr.Missing, vm.SleepDebtText);
         Assert.Equal(Tone.Neutral, vm.SleepDebtTone);
         Assert.False(vm.HasSleepStages);
+    }
+
+    [Fact]
+    public async Task Clicking_a_night_splits_its_bar_by_stage_and_shows_its_times_and_a_second_click_goes_back()
+    {
+        (_, HealthViewModel vm) = await Load();
+        Assert.False(vm.HasSelectedNight);
+
+        vm.ToggleNightCommand.Execute(vm.SleepWeekBars[6]);
+
+        Assert.True(vm.HasSelectedNight);
+        Assert.Equal("7 h 32 min", vm.SelectedNightText);
+        Assert.StartsWith("Noite de ", vm.SelectedNightTitle, StringComparison.Ordinal);
+        Assert.Equal(["Profundo", "Leve", "REM", "Acordado"], vm.SelectedNightStages.Select(s => s.Name));
+        Assert.Equal("1 h 20 min", vm.SelectedNightStages[0].Text);
+        SleepNightBar bar = vm.SleepWeekBars[6];
+        Assert.True(bar.IsSelected);
+        Assert.Equal(["#FBBF24", "#C084FC", "#93A5FF", "#3D5AFE"], bar.Segments.Select(s => s.Color)); // awake on top, deep at the bottom
+        Assert.Equal(bar.Height, bar.Segments.Sum(s => s.Height), 3);
+        Assert.True(vm.SleepWeekBars[0].IsDimmed);
+        Assert.IsType<System.Windows.Media.LinearGradientBrush>(bar.StagesBrush);
+
+        vm.ToggleNightCommand.Execute(vm.SleepWeekBars[6]);
+
+        Assert.False(vm.HasSelectedNight);
+        Assert.All(vm.SleepWeekBars, b => Assert.False(b.IsSelected || b.IsDimmed));
+    }
+
+    [Fact]
+    public async Task A_night_without_stages_shows_its_time_only_and_an_empty_night_cannot_be_picked()
+    {
+        (_, HealthViewModel vm) = await Load();
+
+        vm.ToggleNightCommand.Execute(vm.SleepWeekBars[2]); // no record
+        Assert.False(vm.HasSelectedNight);
+
+        vm.ToggleNightCommand.Execute(vm.SleepWeekBars[0]);
+        Assert.True(vm.HasSelectedNight);
+        Assert.Equal("7 h", vm.SelectedNightText);
+        Assert.Empty(vm.SelectedNightStages);
+        Assert.True(vm.SelectedNightHasNoStages);
+        Assert.False(vm.SleepWeekBars[0].ShowsSegments);
+    }
+
+    [Fact]
+    public async Task Hidden_values_drop_the_selected_night()
+    {
+        (Harness h, HealthViewModel vm) = await Load();
+        vm.ToggleNightCommand.Execute(vm.SleepWeekBars[6]);
+
+        await h.Display.SetAsync(true);
+
+        Assert.False(vm.HasSelectedNight);
+        Assert.Empty(vm.SelectedNightStages);
     }
 }

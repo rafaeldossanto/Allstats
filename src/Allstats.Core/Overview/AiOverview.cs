@@ -13,14 +13,22 @@ public interface IAiOverviewQuery
 /// <param name="LastSuccessAt">End of the last successful <see cref="SourceIds.Ai"/> run.</param>
 /// <param name="Total">Sums over all providers.</param>
 /// <param name="Providers">One entry per provider, the one used last first (<see cref="AiProviderOrder"/>).</param>
-public sealed record AiOverview(DateTimeOffset? LastSuccessAt, AiTotalOverview Total, IReadOnlyList<AiProviderOverview> Providers);
+public sealed record AiOverview(DateTimeOffset? LastSuccessAt, AiTotalOverview Total, IReadOnlyList<AiProviderOverview> Providers)
+{
+    /// <summary>How many days the long series cover (the 30-day chart and table of the AI page).</summary>
+    public const int HistoryDays = 30;
+}
 
 /// <summary>Usage summed over every provider.</summary>
 /// <param name="TokensToday">Total tokens today.</param>
 /// <param name="Last7Days">Total tokens per day for the last 7 days including today, ascending, zero where nothing was recorded.</param>
 /// <param name="WeekTokens">Sum of the providers' weekly tokens, <c>null</c> when none reports it.</param>
 /// <param name="CycleTokens">Sum of the providers' cycle tokens, <c>null</c> when none reports it.</param>
-public sealed record AiTotalOverview(long TokensToday, IReadOnlyList<DailyPoint<long>> Last7Days, long? WeekTokens, long? CycleTokens);
+public sealed record AiTotalOverview(long TokensToday, IReadOnlyList<DailyPoint<long>> Last7Days, long? WeekTokens, long? CycleTokens)
+{
+    /// <summary>Total tokens per day for the last <see cref="AiOverview.HistoryDays"/> days including today, ascending, zero where nothing was recorded.</summary>
+    public IReadOnlyList<DailyPoint<long>> Last30Days { get; init; } = [];
+}
 
 /// <summary>One AI provider.</summary>
 /// <param name="Provider">Provider id as stored by the AI collector.</param>
@@ -55,7 +63,11 @@ public sealed record AiProviderOverview(
     string? Currency,
     DateTimeOffset? CycleStart,
     DateTimeOffset? CycleEnd,
-    decimal? CostPerMillionTokens);
+    decimal? CostPerMillionTokens)
+{
+    /// <summary>Tokens per day for the last <see cref="AiOverview.HistoryDays"/> days including today, ascending, zero where nothing was recorded.</summary>
+    public IReadOnlyList<DailyPoint<long>> Last30Days { get; init; } = [];
+}
 
 /// <summary>The order of the AI providers on screen: the one used last comes first.</summary>
 public static class AiProviderOrder
