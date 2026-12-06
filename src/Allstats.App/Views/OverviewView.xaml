@@ -34,79 +34,9 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
 
-      <!-- The alerts and, beside them, what comes in the next days. Without anything coming, the alerts take the whole line. -->
-      <UniformGrid Rows="1" Margin="0,0,-12,0">
-      <Border Style="{StaticResource Card}" Margin="0,0,12,12">
-        <DockPanel LastChildFill="True">
-          <!-- How each source is doing, at the bottom of the card: it fills the room the agenda beside it takes. -->
-          <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
-            <Border Height="1" Background="{StaticResource Surface3Brush}" Margin="0,0,0,10" />
-            <TextBlock Text="Coleta de dados" Style="{StaticResource Caption}" FontSize="12" Margin="0,0,0,6" />
-            <ItemsControl ItemsSource="{Binding Areas}">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <UniformGrid Columns="2" />
-                </ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                  <StackPanel Orientation="Horizontal" Margin="0,3,12,3" ToolTip="{Binding Status.Text}">
-                    <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,8,0"
-                             Fill="{Binding Status.Kind, Converter={StaticResource StatusBrush}}" />
-                    <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding Status.Text, StringFormat=' · {0}'}" Style="{StaticResource Caption}" FontSize="12.5" TextTrimming="CharacterEllipsis" />
-                  </StackPanel>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </StackPanel>
-        <StackPanel>
-          <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-            <Border Style="{StaticResource IconBadge}" Width="28" Height="28" CornerRadius="14" Tag="{StaticResource WarnBrush}">
-              <TextBlock Text="&#xEA8F;" Style="{StaticResource Icon}" FontSize="13" />
-            </Border>
-            <TextBlock Text="{Binding Alerts.Summary}" Style="{StaticResource SectionTitle}" Margin="10,0,0,0" VerticalAlignment="Center" />
-          </StackPanel>
-          <StackPanel Visibility="{Binding Alerts.HasNoAlerts, Converter={StaticResource BoolVisible}}">
-            <TextBlock Text="Tudo em dia" FontSize="17" FontWeight="Bold" />
-            <TextBlock Text="Nenhuma fatura vencendo, limites de IA folgados e sites no ar." Style="{StaticResource Caption}" TextWrapping="Wrap" />
-          </StackPanel>
-          <ItemsControl ItemsSource="{Binding Alerts.Items}" Visibility="{Binding Alerts.HasAlerts, Converter={StaticResource BoolVisible}}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <Grid Margin="0,3">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                  </Grid.ColumnDefinitions>
-                  <Ellipse Width="10" Height="10" Margin="0,4,12,0" VerticalAlignment="Top"
-                           Fill="{Binding Tone, Converter={StaticResource ToneBrush}}" />
-                  <StackPanel Grid.Column="1">
-                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
-                    <Button Content="{Binding ToggleText}" Style="{StaticResource LinkButton}" Foreground="#8C9EFF" FontSize="12" HorizontalAlignment="Left" Margin="0,3,0,0"
-                            Visibility="{Binding HasExplanation, Converter={StaticResource BoolVisible}}"
-                            Command="{Binding DataContext.Alerts.ToggleDetailsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                            CommandParameter="{Binding}" AutomationProperties.Name="{Binding ToggleText}" />
-                    <Border Background="{StaticResource Surface3Brush}" CornerRadius="14" Padding="14,10" Margin="0,6,0,2"
-                            Visibility="{Binding IsExpanded, Converter={StaticResource BoolVisible}}">
-                      <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" FontSize="12.5" LineHeight="18" Foreground="{StaticResource TextBrush}" />
-                    </Border>
-                  </StackPanel>
-                  <Button Grid.Column="2" Content="{Binding OpenText}" Style="{StaticResource GhostButton}" VerticalAlignment="Center"
-                          Command="{Binding DataContext.Alerts.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                          CommandParameter="{Binding}" />
-                </Grid>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </StackPanel>
-        </DockPanel>
-      </Border>
-
+      <!-- What comes in the next days, on the whole line. The alerts live in the bell at the top right. -->
       <!-- Próximos dias: bills, AI limits and cycles, certificates. -->
-      <Border Style="{StaticResource Card}" Margin="0,0,12,12" DataContext="{Binding Agenda}"
+      <Border Style="{StaticResource Card}" Margin="0,0,0,12" DataContext="{Binding Agenda}"
               Visibility="{Binding HasItems, FallbackValue=Collapsed, Converter={StaticResource BoolVisible}}">
         <StackPanel>
           <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
@@ -141,7 +71,6 @@
           </ItemsControl>
         </StackPanel>
       </Border>
-      </UniformGrid>
 
       <!-- The activity calendar: one rounded square per day of the last year, tokens or spending (picked by the icons). -->
       <Border Style="{StaticResource Card}" Margin="0,0,0,12" DataContext="{Binding Activity}"
