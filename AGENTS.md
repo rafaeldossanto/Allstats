@@ -26,7 +26,13 @@ The app was called **Cockpit** until December 2026. The old names stay in exactl
 - `ALLSTATS_DATABASE` (read by `JsonSettingsStore`) names the database for servers without a settings file, such as the MCP image reading a `cockpit` database.
 - The installer keeps the Cockpit `AppId`, so it upgrades a Cockpit install in place, moves it to `Programs\Allstats`, replaces the Start menu and startup shortcuts and removes `Programs\Cockpit`. The app also replaces `Startup\Cockpit.lnk` on its first start.
 - The demo generator's seed keeps its old text on purpose: changing it would change all demo data.
-- On screen the window shows neither the name nor a logo (a personal panel). Only the taskbar, Alt+Tab, the tray and notifications say "Allstats"; the title bar draws no caption or icon (`SetWindowThemeAttribute`) and the icon is three bars, no letter.
+- On screen the window shows neither the name nor a logo (a personal panel). Only the taskbar, Alt+Tab, the tray and notifications say "Allstats"; the title bar draws no caption or icon (`SetWindowThemeAttribute`) and the icon has no letter.
+
+## App icon
+
+- The icon is a black rounded square with an isometric mesh of grey wave lines (the middle one white) shedding grains of sand onto a dotted floor: black, white and grey only, plus a red dot in the tray when there are alerts. Sizes under 32 px keep only three thicker lines.
+- It exists only as code, `Allstats.App/Infrastructure/AppIconPainter.cs` (a small distance-based rasterizer and an .ico writer): the repository holds no image. The app paints it at run time for the taskbar, Alt+Tab and the tray (`AppIcon`).
+- The build compiles the same file as the `WriteAppIcon` task (`RoslynCodeTaskFactory` in `Allstats.App.csproj`), which writes `obj\allstats.ico`; `ApplicationIcon` embeds it in the .exe for Explorer, the Start menu, the shortcuts and Installed apps. The app compiles the file with `ALLSTATS_APP` defined, which keeps the task class out. Because the task compiles it against netstandard 2.0 with no implicit usings, the file keeps a block namespace, explicit usings and no API newer than netstandard 2.0 (no `System.Drawing`).
 
 ## Layout
 
