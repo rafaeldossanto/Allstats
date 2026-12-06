@@ -14,6 +14,24 @@ public sealed record CollectorSchedulerOptions
 
     /// <summary>Ceiling applied to a provider's <c>RetryAfter</c>, so a bad value cannot stall a source forever. Default 24 hours.</summary>
     public TimeSpan MaxRetryAfter { get; init; } = TimeSpan.FromHours(24);
+
+    /// <summary>
+    /// What kind of process runs the scheduler, the first part of <see cref="CollectorScheduler.Holder"/>: <c>app</c>
+    /// (default) or <c>worker</c>.
+    /// </summary>
+    public string HolderRole { get; init; } = "app";
+
+    /// <summary>
+    /// How long a collector lease lasts (<see cref="ICollectorLeaseStore"/>). It is renewed every third of it while the
+    /// collection runs, so it only matters when a process dies holding it. Default 10 minutes.
+    /// </summary>
+    public TimeSpan LeaseDuration { get; init; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// Whether <see cref="CollectionSettings.Mode"/> limits the sources (the app: in remote mode it runs only AI). The
+    /// server worker turns it off: it runs every source it has, whatever the shared settings say. Default <c>true</c>.
+    /// </summary>
+    public bool ApplyCollectionMode { get; init; } = true;
 }
 
 /// <summary>
@@ -25,6 +43,8 @@ public sealed record CollectorSchedulerOptions
 /// provider's <see cref="CollectorException.RetryAfter"/>; on success the normal interval returns.
 /// <see cref="CollectorErrorKind.NotConfigured"/> is not a failure: the source waits for its normal interval, or until
 /// settings change or <see cref="RefreshNowAsync"/> is called (call it after saving a secret).</item>
+/// <item>With an <see cref="ICollectorLeaseStore"/>, each run first takes the source's lease. When another process
+/// holds it, the run is skipped: nothing is recorded, it is not a failure, and the source waits for its normal interval.</item>
 /// <item>Every run is stored through <see cref="ISyncRunStore"/>. The message stored and published is always the
 /// collector's safe message; an exception of any other type becomes <see cref="CollectorErrorKind.Unexpected"/> and its
 /// own message is discarded.</item>
@@ -37,6 +57,7 @@ public sealed class CollectorScheduler : IAsyncDisposable
     private readonly Dictionary<string, SourceRunner> _runners;
     private readonly ISettingsStore _settings;
     private readonly ISyncRunStore _runs;
+    private readonly ICollectorLeaseStore? _leases;
     private readonly TimeProvider _time;
     private readonly ILogger<CollectorScheduler> _logger;
     private readonly CollectorSchedulerOptions _options;
@@ -51,13 +72,16 @@ public sealed class CollectorScheduler : IAsyncDisposable
         ISyncRunStore runs,
         TimeProvider time,
         ILogger<CollectorScheduler> logger,
-        CollectorSchedulerOptions? options = null)
+        CollectorSchedulerOptions? options = null,
+        ICollectorLeaseStore? leases = null)
     {
         _settings = settings;
         _runs = runs;
         _time = time;
         _logger = logger;
         _options = options ?? new CollectorSchedulerOptions();
+        _leases = leases;
+        Holder = $"{_options.HolderRole}:{Guid.NewGuid():N}";
         _runners = collectors.ToDictionary(c => c.SourceId, c => new SourceRunner(c), StringComparer.Ordinal);
     }
 
@@ -66,6 +90,9 @@ public sealed class CollectorScheduler : IAsyncDisposable
     /// UI thread. A handler that throws does not affect the scheduler.
     /// </summary>
     public event EventHandler<SourceStatus>? StatusChanged;
+
+    /// <summary>This process's identity in leases and <c>sync_runs</c>: the role and a random id, nothing about the machine.</summary>
+    public string Holder { get; }
 
     /// <summary>The current status of every registered source.</summary>
     public IReadOnlyList<SourceStatus> GetStatuses()
@@ -219,7 +246,7 @@ public sealed class CollectorScheduler : IAsyncDisposable
         DateTimeOffset now = _time.GetUtcNow();
         SourceState before = runner.State;
 
-        if (!settings.IsSourceActive(id))
+        if (!IsActive(settings, id))
         {
             if (runner.Running is null)
             {
@@ -262,7 +289,7 @@ public sealed class CollectorScheduler : IAsyncDisposable
                 return running;
             }
 
-            if (!_settings.Current.IsSourceActive(runner.Collector.SourceId))
+            if (!IsActive(_settings.Current, runner.Collector.SourceId))
             {
                 return Task.CompletedTask;
             }
@@ -296,14 +323,32 @@ public sealed class CollectorScheduler : IAsyncDisposable
         TimeSpan? retryAfter = null;
         int items = 0;
 
+        LeaseOutcome lease = await AcquireLeaseAsync(collector.SourceId, started, ct).ConfigureAwait(false);
+        if (lease == LeaseOutcome.HeldElsewhere || (lease == LeaseOutcome.Cancelled && ct.IsCancellationRequested))
+        {
+            Skip(runner, lease == LeaseOutcome.HeldElsewhere);
+            completion.SetResult();
+            return;
+        }
+
+        using var renewal = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        Task renewing = lease == LeaseOutcome.Acquired ? RenewLeaseAsync(collector.SourceId, renewal.Token) : Task.CompletedTask;
         try
         {
+            if (lease == LeaseOutcome.Failed)
+            {
+                // The lease store is the database: when it does not answer, the collection could not write either.
+                throw new CollectorException(CollectorErrorKind.Network, "O banco de dados não respondeu.");
+            }
+
             var context = new CollectionContext(_settings.Current, _time, started, trigger);
             items = Math.Max(0, await collector.CollectAsync(context, ct).ConfigureAwait(false));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             // Shutting down: not a failure and not recorded.
+            await StopRenewalAsync(renewal, renewing).ConfigureAwait(false);
+            await ReleaseLeaseAsync(collector.SourceId, lease).ConfigureAwait(false);
             SourceStatus? cancelled;
             lock (runner.Gate)
             {
@@ -331,10 +376,11 @@ public sealed class CollectorScheduler : IAsyncDisposable
             status = SyncRunStatus.Error;
         }
 
+        await StopRenewalAsync(renewal, renewing).ConfigureAwait(false);
         DateTimeOffset finished = _time.GetUtcNow();
         try
         {
-            await _runs.RecordAsync(new SyncRun(collector.SourceId, started, finished, status, kind, message, items), ct).ConfigureAwait(false);
+            await _runs.RecordAsync(new SyncRun(collector.SourceId, started, finished, status, kind, message, items, Holder), ct).ConfigureAwait(false);
         }
         catch (Exception)
         {
@@ -372,6 +418,7 @@ public sealed class CollectorScheduler : IAsyncDisposable
             changed = Snapshot(runner);
         }
 
+        await ReleaseLeaseAsync(collector.SourceId, lease).ConfigureAwait(false);
         WakeUp(runner);
 
         if (status == SyncRunStatus.Ok)
@@ -385,6 +432,115 @@ public sealed class CollectorScheduler : IAsyncDisposable
 
         Publish(changed);
         completion.SetResult();
+    }
+
+    private enum LeaseOutcome
+    {
+        NoLeases,
+        Acquired,
+        HeldElsewhere,
+        Failed,
+        Cancelled,
+    }
+
+    private bool IsActive(AllstatsSettings settings, string sourceId) =>
+        settings.IsSourceActive(sourceId) && (!_options.ApplyCollectionMode || settings.Collection.RunsInApp(sourceId));
+
+    private async Task<LeaseOutcome> AcquireLeaseAsync(string source, DateTimeOffset now, CancellationToken ct)
+    {
+        if (_leases is null)
+        {
+            return LeaseOutcome.NoLeases;
+        }
+
+        try
+        {
+            bool held = await _leases.TryAcquireAsync(source, Holder, now, now + _options.LeaseDuration, ct).ConfigureAwait(false);
+            return held ? LeaseOutcome.Acquired : LeaseOutcome.HeldElsewhere;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return LeaseOutcome.Cancelled;
+        }
+        catch (Exception)
+        {
+            _logger.LogWarning("Could not take the lease of {Source}.", source);
+            return LeaseOutcome.Failed;
+        }
+    }
+
+    private async Task RenewLeaseAsync(string source, CancellationToken ct)
+    {
+        TimeSpan every = _options.LeaseDuration / 3;
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(every, _time, ct).ConfigureAwait(false);
+                DateTimeOffset now = _time.GetUtcNow();
+                if (!await _leases!.TryAcquireAsync(source, Holder, now, now + _options.LeaseDuration, ct).ConfigureAwait(false))
+                {
+                    _logger.LogWarning("The lease of {Source} was taken by another process during a collection.", source);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception)
+            {
+                _logger.LogWarning("Could not renew the lease of {Source}.", source);
+            }
+        }
+    }
+
+    private static async Task StopRenewalAsync(CancellationTokenSource renewal, Task renewing)
+    {
+        await renewal.CancelAsync().ConfigureAwait(false);
+        await renewing.ConfigureAwait(false);
+    }
+
+    private async Task ReleaseLeaseAsync(string source, LeaseOutcome lease)
+    {
+        if (lease != LeaseOutcome.Acquired)
+        {
+            return;
+        }
+
+        try
+        {
+            await _leases!.ReleaseAsync(source, Holder, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // It expires by itself after LeaseDuration.
+            _logger.LogWarning("Could not release the lease of {Source}.", source);
+        }
+    }
+
+    // Another process holds the lease (or the scheduler is stopping): back to the state before the run, nothing recorded.
+    private void Skip(SourceRunner runner, bool heldElsewhere)
+    {
+        SourceStatus skipped;
+        lock (runner.Gate)
+        {
+            runner.Running = null;
+            runner.State = runner.StateBeforeRun;
+            if (heldElsewhere)
+            {
+                runner.Due = _time.GetUtcNow() + EffectiveInterval(runner.Collector, _settings.Current);
+            }
+
+            skipped = Snapshot(runner);
+        }
+
+        if (heldElsewhere)
+        {
+            _logger.LogInformation("Collector {Source} skipped: another process is collecting it.", runner.Collector.SourceId);
+            WakeUp(runner);
+        }
+
+        Publish(skipped);
     }
 
     private TimeSpan Backoff(int failures, TimeSpan? retryAfter)

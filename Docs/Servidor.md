@@ -1,0 +1,89 @@
+# Servidor: worker, MCP e banco na nuvem (T14)
+
+Com o servidor, o banco sai do PC. Os dados ficam em dia 24 horas por dia, mesmo com o PC desligado, e o Claude lê tudo pelo servidor MCP.
+
+```
+                 ┌──────────── nuvem (rede privada) ─────────────┐
+ Pluggy, Google, │  Allstats.Worker ──grava──► MongoDB ◄──lê── Allstats.Mcp ◄── HTTPS ── Claude
+ Strava,         │  (finanças, saúde,                ▲                      (balanceador, só IPs
+ Cloudflare ────►│   Strava, sites)                  │                       da Anthropic)
+                 └───────────────────────────────────┼───────────────────────┘
+                                                     │ Tailscale
+                                              PC: Allstats (modo "Coleta no servidor")
+                                              lê o banco, coleta só o uso de IA
+```
+
+- **`Allstats.Worker`** roda os coletores de finanças, Google Health, Strava e sites, com os mesmos intervalos, backoff e respeito ao `Retry-After` do app. Ele é quem escreve no banco, mas nunca cria a chave de dados: sem a marca do app no banco, ou com a chave errada, ele não sobe.
+- **O uso de IA continua no PC**, porque lê arquivos locais. No modo "Coleta no servidor", o app coleta só isso e mostra o status das outras fontes a partir do que o worker gravou em `sync_runs`.
+- **Uma fonte, um coletor.** Antes de cada coleta, o processo pega a trava da fonte em `collector_leases`. Quem não consegue pular aquela vez, sem contar como erro. O app e o worker usam a mesma trava, então um PC mal configurado não coleta em dobro. Isso importa principalmente para o Strava, que troca o refresh token a cada uso.
+- Cada execução em `sync_runs` diz quem rodou (`holder`): `app:<id>` ou `worker:<id>`, com um id aleatório por processo, sem nome de máquina.
+
+## Variáveis do worker
+
+Só os nomes; os valores nunca entram no repositório.
+
+| Variável | Obrigatória | O que é |
+|---|---|---|
+| `ALLSTATS_MONGO_URI` | sim | Connection string do Mongo da nuvem |
+| `ALLSTATS_DATA_KEY` | sim, ou `allstats/DataKey` no cofre | A chave de dados do app, em Base64: **a mesma do PC** |
+| `ALLSTATS_SETTINGS_PATH` | sim | Caminho do `settings.json` do servidor (a imagem usa `/config/settings.json`) |
+| `ALLSTATS_VAULT` | não | `aws` para ler os segredos do AWS Secrets Manager |
+| `ALLSTATS_VAULT_AWS_PREFIX` | não | Prefixo dos segredos na AWS (padrão `allstats/`) |
+| `AWS_REGION` | não | Região dos segredos. As credenciais vêm da role IAM da máquina, nunca de arquivo |
+| `ALLSTATS_DATA_DIR` | não | Pasta do arquivo de batimento do health check (a imagem usa `/tmp/allstats`) |
+| `TZ` | não | Fuso do "hoje", por exemplo `America/Sao_Paulo` |
+
+Sem `ALLSTATS_VAULT=aws`, os segredos das fontes vêm só do ambiente (`PLUGGY_CLIENT_ID` etc., a lista está no `.env.example`). Os refresh tokens do Google e do Strava não têm variável de ambiente: eles precisam do cofre da AWS.
+
+## O arquivo de configurações
+
+O worker lê um `settings.json` no mesmo formato do app (`%APPDATA%\Allstats\settings.json`), só para leitura, e percebe quando ele muda (a cada 30 segundos). Ele traz a lista de sites e os Item IDs da Pluggy, por isso **fica fora do repositório** e nunca entra em commit. Com `demoMode` ligado, o worker se recusa a subir. O campo `collection.mode` não vale para ele: o worker roda todas as fontes que tem. O `databaseName` precisa ser o mesmo do app: com dados de quando o app se chamava Cockpit, ele é `cockpit`, e o `settings.json` do PC já diz isso.
+
+## Segredos no AWS Secrets Manager
+
+Cada segredo é um secret com o nome `allstats/<Chave>`, com o valor em texto puro: `allstats/PluggyClientId`, `allstats/StravaRefreshToken`, `allstats/DataKey` etc. A connection string do Mongo não vai para lá: o servidor tem a dele.
+
+O worker lê com cache de 5 minutos e grava uma versão nova quando o Google ou o Strava trocam o refresh token. Para apagar, ele grava uma marca que vale como "vazio", em vez de excluir o secret, que a AWS deixaria bloqueado por dias.
+
+Permissões IAM, restritas a `arn:aws:secretsmanager:<região>:<conta>:secret:allstats/*`:
+
+- **Role do worker:** `secretsmanager:GetSecretValue` e `secretsmanager:PutSecretValue`.
+- **Seu usuário, para o `seed-secrets`:** as duas acima e `secretsmanager:CreateSecret`.
+
+## Passo a passo (uma vez)
+
+1. **Publique o projeto do Google como "Em produção"** (Google Cloud → tela de consentimento OAuth). Em "Teste", o refresh token vence a cada 7 dias, e o worker ficaria pedindo login.
+2. **Copie os segredos do PC para a AWS**, no Windows, com um perfil AWS que tenha as permissões acima:
+
+   ```powershell
+   $env:AWS_PROFILE = "<seu-perfil>"; $env:AWS_REGION = "<sua-região>"; dotnet run --project src/Allstats.Worker -c Release -- seed-secrets
+   ```
+
+   Ele lê as entradas `Allstats:*` do Gerenciador de Credenciais. Se o app veio do Cockpit, abra-o uma vez antes: é na primeira abertura que ele copia os segredos para os nomes novos. Ele mostra só o nome de cada chave e se foi `copiado` ou está `ausente`, nunca os valores. O que já existe na AWS é mantido, porque o worker pode ter trocado o token; `--overwrite` substitui. Depois de entrar de novo no Google pelo app, copie só aquela chave: `seed-secrets --overwrite --only GoogleRefreshToken`.
+3. **Leve as configurações:** copie o seu `settings.json` para o servidor, fora do repositório, e aponte `ALLSTATS_SETTINGS_PATH` para ele.
+4. **Leve o banco com a mesma chave:** `mongodump` do Mongo local e `mongorestore` no da nuvem. Os campos sensíveis já estão cifrados e continuam assim; a marca da chave vai junto, por isso o worker e o MCP precisam da **mesma** `ALLSTATS_DATA_KEY` do PC.
+
+   ```powershell
+   mongodump --uri "<uri do Mongo local>" --db allstats --archive=allstats.archive
+   ```
+
+   ```powershell
+   mongorestore --uri "<uri do Mongo da nuvem>" --archive=allstats.archive
+   ```
+
+   Troque `--db allstats` pelo `databaseName` do seu `settings.json` (`cockpit` com dados de quando o app se chamava Cockpit). Apague o `allstats.archive` depois.
+5. **Suba o worker e o MCP** (na nuvem, pela T15; localmente, para testar):
+
+   ```powershell
+   docker compose -f compose.yaml -f compose.mcp.yaml -f compose.worker.yaml up -d --build
+   ```
+
+   O MCP não tem `settings.json`: com o banco `cockpit`, ponha `ALLSTATS_DATABASE=cockpit` no `.env`.
+
+6. **No app do PC:** aponte a connection string do Mongo para o banco da nuvem (pela Tailscale) e ligue "Coleta no servidor" em Configurações → Geral. A partir daí, o PC coleta só o uso de IA.
+
+## Saúde do worker
+
+O worker regrava um arquivo de batimento a cada 30 segundos, só depois de subir direito. O `HEALTHCHECK` da imagem (`dotnet Allstats.Worker.dll --healthcheck`) passa enquanto ele tem menos de 2 minutos. Se a subida falhar (configuração, chave, banco), o processo escreve uma linha segura no log e sai com código 1.
+
+Os logs nunca levam segredo, token, connection string, descrição de transação ou valor de saúde. Os logs internos do .NET, do `HttpClient` e do driver do Mongo ficam em `Warning`.

@@ -8,6 +8,8 @@
     <Project Path="src/Allstats.Sources.Finance/Allstats.Sources.Finance.csproj" />
     <Project Path="src/Allstats.Sources.Health/Allstats.Sources.Health.csproj" />
     <Project Path="src/Allstats.Sources.Sites/Allstats.Sources.Sites.csproj" />
+    <Project Path="src/Allstats.Vault.Aws/Allstats.Vault.Aws.csproj" />
+    <Project Path="src/Allstats.Worker/Allstats.Worker.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Allstats.Data.Tests/Allstats.Data.Tests.csproj" />
@@ -17,5 +19,6 @@
     <Project Path="tests/Allstats.Sources.Health.Tests/Allstats.Sources.Health.Tests.csproj" />
     <Project Path="tests/Allstats.Sources.Sites.Tests/Allstats.Sources.Sites.Tests.csproj" />
     <Project Path="tests/Allstats.Tests/Allstats.Tests.csproj" />
+    <Project Path="tests/Allstats.Worker.Tests/Allstats.Worker.Tests.csproj" />
   </Folder>
 </Solution>

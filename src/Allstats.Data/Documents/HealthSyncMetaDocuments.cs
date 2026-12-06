@@ -87,6 +87,24 @@ public sealed record SyncRunDocument
 
     /// <summary>Items the collector reported writing.</summary>
     public int ItemsWritten { get; init; }
+
+    /// <summary>Which process ran it (<c>app:&lt;id&gt;</c> or <c>worker:&lt;id&gt;</c>); absent on older runs.</summary>
+    [BsonIgnoreIfNull]
+    public string? Holder { get; init; }
+}
+
+/// <summary>The lease of one source (<c>collector_leases</c>); see <c>ICollectorLeaseStore</c>.</summary>
+public sealed record CollectorLeaseDocument
+{
+    /// <summary>The source id.</summary>
+    [BsonId]
+    public string Source { get; init; } = "";
+
+    /// <summary>The process that holds it.</summary>
+    public string Holder { get; init; } = "";
+
+    /// <summary>When it lapses unless renewed.</summary>
+    public DateTimeOffset ExpiresAt { get; init; }
 }
 
 /// <summary>A metadata entry (<c>meta</c>). The data key mark has <see cref="Id"/> <c>dataKey</c>.</summary>

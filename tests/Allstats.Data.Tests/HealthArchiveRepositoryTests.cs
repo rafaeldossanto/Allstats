@@ -33,7 +33,8 @@ public class HealthArchiveRepositoryTests(MongoFixture mongo)
 
         BsonDocument raw = await host.Database.Database.GetCollection<BsonDocument>(CollectionNames.HealthPoints)
             .Find(Builders<BsonDocument>.Filter.Eq("dataType", "sleep")).SingleAsync(Ct);
-        Assert.DoesNotContain("417", raw.ToJson());
+        // A field name, not the number: a short number can show up by chance inside the document's random ObjectId.
+        Assert.DoesNotContain("minutesAsleep", raw.ToJson());
         Assert.DoesNotContain("DEEP", raw.ToJson());
         Assert.StartsWith("v1:", raw["pointsCipher"].AsString);
         Assert.Equal(1, raw["count"].AsInt32);

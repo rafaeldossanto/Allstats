@@ -38,20 +38,24 @@ src/Allstats.Sources.Ai/    AI usage collector over the MiniInfos code (linked s
 src/Allstats.Sources.Sites/ Site collectors: uptime probe and Cloudflare analytics (GraphQL)
 src/Allstats.Sources.Health/ Health collectors: Google Health API and Strava, with their logins (OAuth 2.0, loopback redirect)
 src/Allstats.Mcp/      read-only remote MCP server over the same MongoDB (ASP.NET Core, Dockerfile)
+src/Allstats.Worker/   server worker: finance, health, Strava and sites collectors in a Linux container; `seed-secrets` command
+src/Allstats.Vault.Aws/ ISecretVault over AWS Secrets Manager (server vault)
 tests/Allstats.Tests/       xUnit v3, unit tests (Windows, no Docker)
 tests/Allstats.Sources.Ai.Tests/  xUnit v3, AI collector tests (fake providers, temp folders, no Docker)
 tests/Allstats.Sources.Sites.Tests/  xUnit v3, sites collector tests (fake HTTP handler and probe, loopback server, no Docker)
 tests/Allstats.Sources.Health.Tests/  xUnit v3, health collector and login tests (fake HTTP handler, fake browser, loopback on an ephemeral port, fake clock, no Docker)
 tests/Allstats.Data.Tests/  xUnit v3, tests against a real MongoDB via Testcontainers (needs Docker)
 tests/Allstats.Mcp.Tests/   xUnit v3, MCP server tests: in-process host over a Testcontainers MongoDB (needs Docker)
+tests/Allstats.Worker.Tests/  xUnit v3, worker tests: AWS vault over a fake client, seeding, the host over a Testcontainers MongoDB (needs Docker)
 external/MiniInfos/   git submodule, read-only, pinned to a commit
 installer/            Inno Setup script (`Allstats.iss`) and `build.ps1`
 compose.yaml          local MongoDB, 127.0.0.1 only
 compose.mcp.yaml      optional MCP server on top of compose.yaml, 127.0.0.1 only
+compose.worker.yaml   optional collection worker on top of compose.yaml, no port
 Docs/                 plan and documentation
 ```
 
-Project dependencies: `App` → `Core`, `Data`, `Sources.*`; `Sources.*` → `Core`, `Data`; `Mcp` → `Core`, `Data`; `Data` → `Core`; `Core` references nothing. Screens read only from MongoDB, never directly from a source; collectors write to MongoDB.
+Project dependencies: `App` → `Core`, `Data`, `Sources.*`; `Sources.*` → `Core`, `Data`; `Mcp` → `Core`, `Data`; `Worker` → `Core`, `Data`, `Sources.Finance|Health|Sites`, `Vault.Aws`; `Vault.Aws` → `Core`; `Data` → `Core`; `Core` references nothing. Screens read only from MongoDB, never directly from a source; collectors write to MongoDB.
 
 ## Conventions
 
@@ -139,3 +143,12 @@ dotnet test -c Release
 - **Logs never carry data.** The MCP SDK logs whole messages at Debug/Trace, so `ModelContextProtocol`, `Microsoft.Extensions.AI`, `Microsoft.AspNetCore` and `MongoDB` are filtered to Warning; the access log (`Allstats.Mcp.Access`) keeps method, path, JSON-RPC method, tool name, status, duration and client. A test runs every tool at Trace and checks no seeded value reaches the log.
 - Strava answers never carry a place: maps, polylines, start/end coordinates and the `latlng` stream are stripped.
 - A new tool goes in `src/Allstats.Mcp/Tools`, with `ReadOnly = true`, input checked by `ToolInput` (dates, range, limit), lists capped and flagged `truncated`, and a test with fictitious data.
+
+## Server worker (T14)
+
+- `Allstats.Worker` runs the finance, health, Strava and sites collectors with the same `CollectorScheduler` (`HolderRole = "worker"`, `ApplyCollectionMode = false`). It never references `Sources.Ai`. Startup calls `DatabaseInitializer.InitializeExistingAsync`, which never generates a data key; a missing mark, a wrong key or `demoMode` stops it with exit code 1 and one safe log line. Details and the one-time steps: `Docs/Servidor.md`.
+- **One runner per source.** The scheduler takes the source's lease (`ICollectorLeaseStore`, `collector_leases`) before each run and renews it while the run lasts. A lease held by another process skips the run: nothing is recorded and it is not a failure. App and worker both use it. Runs record their `Holder` (`app:<guid>` / `worker:<guid>`, never a machine name).
+- **Remote collection mode** (`settings.collection.mode = Remote`): the app's scheduler runs only `ai`; `SchedulerCollectionControl` shows the other sources from `sync_runs` (`RemoteSourceStatus`), polled every minute.
+- **Server vault.** `ALLSTATS_VAULT=aws` selects `AwsSecretsManagerVault` (`Allstats.Vault.Aws`): one secret `allstats/<SecretKey>` per key, 5-minute read cache, writes as new versions, delete as a tombstone, errors that name only the key. Region and credentials come from the AWS chain, never from the repo. Selection is read in `Allstats.Core/Config/ServerConfig.cs`.
+- **Settings** come from a mounted, read-only `settings.json` (`ALLSTATS_SETTINGS_PATH`, `ReadOnlySettingsStore`), reloaded when it changes. It holds the site list and Pluggy Item IDs and is never committed.
+- `seed-secrets` (Windows, owner only) copies the vault to AWS and prints key names and `copiado`/`ausente`, never values. **No test calls AWS**: the vault tests use a `DispatchProxy` fake of `IAmazonSecretsManager`.
