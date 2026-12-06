@@ -21,6 +21,10 @@ public enum SyncRunStatus
 /// <param name="ErrorKind">The error category when <paramref name="Status"/> is not <see cref="SyncRunStatus.Ok"/>.</param>
 /// <param name="Message">The safe message (no data).</param>
 /// <param name="ItemsWritten">How many items the collector reported writing.</param>
+/// <param name="Holder">
+/// Which process ran it: <c>app:&lt;random id&gt;</c> or <c>worker:&lt;random id&gt;</c>, never a machine or user name.
+/// <c>null</c> for runs recorded before it existed.
+/// </param>
 public sealed record SyncRun(
     string Source,
     DateTimeOffset StartedAt,
@@ -28,7 +32,8 @@ public sealed record SyncRun(
     SyncRunStatus Status,
     CollectorErrorKind? ErrorKind,
     string? Message,
-    int ItemsWritten);
+    int ItemsWritten,
+    string? Holder = null);
 
 /// <summary>Persistence of <see cref="SyncRun"/> (implemented by <c>Allstats.Data</c> over <c>sync_runs</c>).</summary>
 public interface ISyncRunStore

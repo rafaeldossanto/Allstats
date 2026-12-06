@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Allstats.Core.Collection;
 
 namespace Allstats.Core.Config;
@@ -59,6 +60,30 @@ public sealed record UpdateSettings
 {
     /// <summary>Whether the app looks for a newer release when it opens and every 24 hours. Defaults to <c>true</c>.</summary>
     public bool CheckEnabled { get; init; } = true;
+}
+
+/// <summary>Where the sources are collected.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<CollectionMode>))]
+public enum CollectionMode
+{
+    /// <summary>The app collects every source (the default).</summary>
+    Local,
+
+    /// <summary>
+    /// A server worker collects finance, health, Strava and sites into the shared database; the app collects only AI usage
+    /// (it reads local files) and shows the other sources' status from <c>sync_runs</c>.
+    /// </summary>
+    Remote,
+}
+
+/// <summary>Where collection happens.</summary>
+public sealed record CollectionSettings
+{
+    /// <summary>Local (default) or remote collection.</summary>
+    public CollectionMode Mode { get; init; } = CollectionMode.Local;
+
+    /// <summary>Whether the app collects <paramref name="sourceId"/> itself: always in local mode, only AI in remote mode.</summary>
+    public bool RunsInApp(string sourceId) => Mode == CollectionMode.Local || string.Equals(sourceId, SourceIds.Ai, StringComparison.Ordinal);
 }
 
 /// <summary>A site shown in the Sites area.</summary>
@@ -130,6 +155,9 @@ public sealed record AllstatsSettings
 
     /// <summary>Sites to monitor.</summary>
     public IReadOnlyList<SiteSettings> Sites { get; init; } = [];
+
+    /// <summary>Where the sources are collected (the app or a server worker).</summary>
+    public CollectionSettings Collection { get; init; } = new();
 
     /// <summary>The database the app reads and writes now: <see cref="DatabaseName"/>, or the same with <c>_demo</c> in demonstration mode.</summary>
     public string EffectiveDatabaseName => DemoMode ? DatabaseName + DemoDatabaseSuffix : DatabaseName;

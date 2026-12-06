@@ -27,6 +27,7 @@ public sealed class SyncRunRepository : RepositoryBase<SyncRunDocument>, ISyncRu
             ErrorKind = run.ErrorKind,
             Message = run.Message,
             ItemsWritten = run.ItemsWritten,
+            Holder = run.Holder,
         };
         return UpsertManyAsync(
             [document],
@@ -56,13 +57,65 @@ public sealed class SyncRunRepository : RepositoryBase<SyncRunDocument>, ISyncRu
             .Limit(Math.Max(1, count))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         return documents
-            .Select(d => new SyncRun(d.Source, d.StartedAt, d.FinishedAt, d.Status, d.ErrorKind, d.Message, d.ItemsWritten))
+            .Select(d => new SyncRun(d.Source, d.StartedAt, d.FinishedAt, d.Status, d.ErrorKind, d.Message, d.ItemsWritten, d.Holder))
             .ToList();
     }
 
     /// <summary>Deletes every run. Used only by the demonstration seeder, on the demonstration database.</summary>
     internal Task DeleteAllAsync(CancellationToken cancellationToken) =>
         Collection.DeleteManyAsync(FilterDefinition<SyncRunDocument>.Empty, cancellationToken);
+}
+
+/// <summary><see cref="ICollectorLeaseStore"/> over <c>collector_leases</c> (one document per source).</summary>
+public sealed class CollectorLeaseRepository : RepositoryBase<CollectorLeaseDocument>, ICollectorLeaseStore
+{
+    /// <summary>Creates the repository.</summary>
+    public CollectorLeaseRepository(AllstatsDatabase database)
+        : base(database, CollectionNames.CollectorLeases)
+    {
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> TryAcquireAsync(string source, string holder, DateTimeOffset now, DateTimeOffset expiresAt, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(source);
+        ArgumentException.ThrowIfNullOrEmpty(holder);
+        FilterDefinitionBuilder<CollectorLeaseDocument> f = Builders<CollectorLeaseDocument>.Filter;
+        FilterDefinition<CollectorLeaseDocument> free = f.And(
+            f.Eq(x => x.Source, source),
+            f.Or(f.Eq(x => x.Holder, holder), f.Lte(x => x.ExpiresAt, now)));
+        UpdateDefinition<CollectorLeaseDocument> take = Builders<CollectorLeaseDocument>.Update
+            .Set(x => x.Holder, holder)
+            .Set(x => x.ExpiresAt, expiresAt);
+        try
+        {
+            // Upsert: no document yet means nobody ever held it. A document held by someone else does not match the filter,
+            // so the upsert tries to insert a second document with the same _id and fails with a duplicate key.
+            CollectorLeaseDocument? after = await Collection.FindOneAndUpdateAsync(
+                free,
+                take,
+                new FindOneAndUpdateOptions<CollectorLeaseDocument> { IsUpsert = true, ReturnDocument = ReturnDocument.After },
+                cancellationToken).ConfigureAwait(false);
+            return after is not null && string.Equals(after.Holder, holder, StringComparison.Ordinal);
+        }
+        catch (MongoCommandException ex) when (ex.Code == DuplicateKeyCode)
+        {
+            return false;
+        }
+        catch (MongoWriteException ex) when (ex.WriteError.Category == ServerErrorCategory.DuplicateKey)
+        {
+            return false;
+        }
+    }
+
+    /// <inheritdoc />
+    public Task ReleaseAsync(string source, string holder, CancellationToken cancellationToken = default)
+    {
+        FilterDefinitionBuilder<CollectorLeaseDocument> f = Builders<CollectorLeaseDocument>.Filter;
+        return Collection.DeleteOneAsync(f.And(f.Eq(x => x.Source, source), f.Eq(x => x.Holder, holder)), cancellationToken);
+    }
+
+    private const int DuplicateKeyCode = 11000;
 }
 
 /// <summary><see cref="IDataKeyMarkStore"/> over <c>meta</c>.</summary>

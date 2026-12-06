@@ -25,7 +25,7 @@ public interface ISettingsStore
 /// <summary><see cref="ISettingsStore"/> over <c>settings.json</c> in <see cref="AllstatsPaths.SettingsDirectory"/>.</summary>
 public sealed class JsonSettingsStore : ISettingsStore
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
