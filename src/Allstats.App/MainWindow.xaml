@@ -147,20 +147,16 @@
                         Command="{Binding Display.ToggleCommand}"
                         ToolTip="{Binding Display.ToggleTooltip}"
                         AutomationProperties.Name="{Binding Display.ToggleTooltip}">
-            <StackPanel Orientation="Horizontal">
-              <TextBlock FontFamily="{StaticResource IconFont}" FontSize="16" Margin="0,1,0,0" VerticalAlignment="Center">
-                <TextBlock.Style>
-                  <Style TargetType="TextBlock">
-                    <Setter Property="Text" Value="&#xE7B3;" />
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding Display.HideValues}" Value="True">
-                        <Setter Property="Text" Value="&#xED1A;" />
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </TextBlock.Style>
-              </TextBlock>
-            </StackPanel>
+            <!-- The eye; with values hidden, a slash over it (the font's "hide" glyph is missing on Windows 10). -->
+            <Grid Width="20" Height="20">
+              <TextBlock Text="&#xE7B3;" FontFamily="{StaticResource IconFont}" FontSize="16" Margin="0,1,0,0"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <Grid Visibility="{Binding Display.HideValues, Converter={StaticResource BoolVisible}}">
+                <!-- The wide line in the button colour cuts the eye, so the slash reads clearly. -->
+                <Line X1="3" Y1="3" X2="17" Y2="17" Stroke="{StaticResource Surface4Brush}" StrokeThickness="4.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                <Line X1="3" Y1="3" X2="17" Y2="17" Stroke="{StaticResource TextBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              </Grid>
+            </Grid>
           </ToggleButton>
           </StackPanel>
         </Grid>
