@@ -27,6 +27,8 @@
   <Color x:Key="HealthColor">#FF7B8A</Color>
   <Color x:Key="SleepColor">#7C83F7</Color>
   <Color x:Key="NeutralColor">#8A97AB</Color>
+  <!-- Only for "done" marks (the check after a login). -->
+  <Color x:Key="SuccessColor">#3CC48D</Color>
 
   <SolidColorBrush x:Key="BgBrush" Color="{StaticResource BgColor}" />
   <LinearGradientBrush x:Key="WindowBackground" StartPoint="0,0" EndPoint="0,1">
@@ -55,6 +57,7 @@
   <SolidColorBrush x:Key="BlueBrush" Color="{StaticResource BlueColor}" />
   <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
   <SolidColorBrush x:Key="GoodBrush" Color="{StaticResource GoodColor}" />
+  <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}" />
   <SolidColorBrush x:Key="WarnBrush" Color="{StaticResource WarnColor}" />
   <SolidColorBrush x:Key="BadBrush" Color="{StaticResource BadColor}" />
   <SolidColorBrush x:Key="FinanceBrush" Color="{StaticResource FinanceColor}" />

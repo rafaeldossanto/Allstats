@@ -185,6 +185,21 @@ public class AreaViewModelTests
     }
 
     [Fact]
+    public async Task Health_draws_the_distance_in_km_until_another_metric_is_picked()
+    {
+        var h = new Harness();
+        var vm = new HealthViewModel(new FakeQuery<HealthOverview>(Samples.Health()), h.Context);
+        await vm.RefreshAsync();
+
+        Assert.Equal(HealthMetric.Distance, vm.SelectedMetric?.Metric);
+        Assert.Single(vm.Metrics, m => m.IsSelected);
+
+        vm.SelectMetricCommand.Execute(vm.Metrics.Single(m => m.Metric == HealthMetric.Steps));
+
+        Assert.Equal(HealthMetric.Steps, vm.SelectedMetric?.Metric);
+    }
+
+    [Fact]
     public async Task Health_asks_to_sign_in_again_but_keeps_showing_the_stored_data()
     {
         var h = new Harness();
