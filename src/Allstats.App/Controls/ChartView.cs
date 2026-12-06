@@ -93,6 +93,12 @@ public sealed class ChartView : UserControl
         bool columns = IsColumns;
         bool legend = model.Series.Count > 1;
 
+        // Without a single value the chart library picks an arbitrary range and draws the day labels out of place:
+        // pin the axis to the labels so an empty chart still reads left to right, oldest to newest.
+        bool empty = model.Series.All(series => series.Values.All(value => value is null));
+        double? xMin = empty ? (columns ? -0.5 : 0) : null;
+        double? xMax = empty ? Math.Max(0, model.Labels.Count - 1) + (columns ? 0.5 : 0) : null;
+
         _chart.LegendPosition = legend ? LiveChartsCore.Measure.LegendPosition.Bottom : LiveChartsCore.Measure.LegendPosition.Hidden;
         _chart.LegendTextPaint = new SolidColorPaint(Muted);
         _chart.LegendTextSize = 12;
@@ -108,6 +114,8 @@ public sealed class ChartView : UserControl
                 SeparatorsPaint = null,
                 MinStep = columns ? 1 : Math.Max(1, Math.Ceiling(model.Labels.Count / 6.0)),
                 ForceStepToMin = true,
+                MinLimit = xMin,
+                MaxLimit = xMax,
             },
         ];
         _chart.YAxes =

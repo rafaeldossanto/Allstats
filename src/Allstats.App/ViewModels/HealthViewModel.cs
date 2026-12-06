@@ -49,7 +49,7 @@ public sealed partial class HealthViewModel : AreaViewModel<HealthOverview>
     public const double SleepChartHeight = 64;
 
     private readonly IHealthOverviewQuery _query;
-    private HealthMetric _selected = HealthMetric.Steps;
+    private HealthMetric _selected = HealthMetric.Distance;
     private HealthOverview? _last;
     private IReadOnlyList<HealthMetricBlock> _metrics = [];
     private string _lastNightText = PtBr.Missing;

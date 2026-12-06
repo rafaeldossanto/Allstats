@@ -242,6 +242,7 @@ public class SettingsViewModelTests
         await vm.SignInStravaCommand.ExecuteAsync(null);
 
         Assert.Equal(1, account.SignIns);
+        Assert.Equal(WorkMark.Done, vm.StravaMark);
         Assert.True(vm.StravaSignedIn);
         Assert.False(vm.StravaMessageIsError);
         Assert.Equal([SourceIds.Strava], h.Control.Refreshed);
@@ -262,6 +263,7 @@ public class SettingsViewModelTests
         Assert.False(vm.StravaSignedIn);
         Assert.True(vm.StravaMessageIsError);
         Assert.Equal("Faltou a permissão de ler as atividades.", vm.StravaMessage);
+        Assert.Equal(WorkMark.None, vm.StravaMark);
         Assert.Empty(h.Control.Refreshed);
     }
 
@@ -287,9 +289,18 @@ public class SettingsViewModelTests
         var account = new FakeHealthAccount();
         SettingsViewModel vm = Create(h, health: account);
         Assert.False(vm.HealthSignedIn);
+        var marks = new List<WorkMark>();
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SettingsViewModel.HealthMark))
+            {
+                marks.Add(vm.HealthMark);
+            }
+        };
 
         await vm.SignInGoogleCommand.ExecuteAsync(null);
 
+        Assert.Equal([WorkMark.Working, WorkMark.Done], marks);
         Assert.True(vm.HealthSignedIn);
         Assert.False(vm.HealthMessageIsError);
         Assert.Equal([SourceIds.Health], h.Control.Refreshed);
@@ -309,6 +320,7 @@ public class SettingsViewModelTests
         Assert.False(vm.HealthSignedIn);
         Assert.True(vm.HealthMessageIsError);
         Assert.Equal("O login com o Google foi cancelado.", vm.HealthMessage);
+        Assert.Equal(WorkMark.None, vm.HealthMark);
         Assert.Empty(h.Control.Refreshed);
         Assert.True(vm.SignInGoogleCommand.CanExecute(null));
     }
