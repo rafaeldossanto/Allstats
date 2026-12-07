@@ -28,7 +28,7 @@ internal sealed class UptimeCollector : ICollector
     public string SourceId => SourceIds.SitesUptime;
 
     /// <inheritdoc />
-    public TimeSpan DefaultInterval { get; } = TimeSpan.FromMinutes(5);
+    public TimeSpan DefaultInterval { get; } = SourceDefaults.Interval(SourceIds.SitesUptime);
 
     /// <inheritdoc />
     public async Task<int> CollectAsync(CollectionContext context, CancellationToken cancellationToken)

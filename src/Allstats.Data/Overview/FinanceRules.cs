@@ -15,7 +15,7 @@ namespace Allstats.Data.Overview;
 /// A refund on the card is money in and does not lower spending (the Wallet's spending queries only add outflows); it does
 /// lower the open bill (<see cref="CardBillCycles"/>). Pending transactions count.
 /// </summary>
-internal static class SpendingRules
+public static class SpendingRules
 {
     /// <summary>Whether a stored transaction of an account of <paramref name="accountKind"/> is spending.</summary>
     public static bool CountsAsSpending(FinanceTransactionDocument transaction, FinanceAccountKind accountKind)

@@ -38,7 +38,7 @@ public sealed class AiCollector : ICollector
     public string SourceId => SourceIds.Ai;
 
     /// <inheritdoc />
-    public TimeSpan DefaultInterval => TimeSpan.FromMinutes(1);
+    public TimeSpan DefaultInterval => SourceDefaults.Interval(SourceIds.Ai);
 
     /// <inheritdoc />
     public async Task<int> CollectAsync(CollectionContext context, CancellationToken cancellationToken)

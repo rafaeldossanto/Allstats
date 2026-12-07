@@ -43,7 +43,7 @@ internal sealed class AnalyticsCollector : ICollector
     public string SourceId => SourceIds.SitesAnalytics;
 
     /// <inheritdoc />
-    public TimeSpan DefaultInterval { get; } = TimeSpan.FromHours(1);
+    public TimeSpan DefaultInterval { get; } = SourceDefaults.Interval(SourceIds.SitesAnalytics);
 
     /// <inheritdoc />
     public async Task<int> CollectAsync(CollectionContext context, CancellationToken cancellationToken)

@@ -68,7 +68,7 @@ internal sealed class HealthCollector : ICollector
     public string SourceId => SourceIds.Health;
 
     /// <inheritdoc />
-    public TimeSpan DefaultInterval { get; } = TimeSpan.FromHours(2);
+    public TimeSpan DefaultInterval { get; } = SourceDefaults.Interval(SourceIds.Health);
 
     /// <inheritdoc />
     public async Task<int> CollectAsync(CollectionContext context, CancellationToken cancellationToken)
