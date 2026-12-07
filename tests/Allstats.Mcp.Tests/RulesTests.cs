@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Allstats.Core.Collection;
 using Allstats.Mcp.Tools;
 using Microsoft.Extensions.Time.Testing;
@@ -120,5 +121,18 @@ public sealed class RulesTests
         Assert.All(SourceIds.All, s => Assert.True(SourceDefaults.Interval(s) > TimeSpan.Zero));
         Assert.Equal(TimeSpan.FromHours(6), SourceDefaults.Interval(SourceIds.Finance));
         Assert.Throws<ArgumentException>(() => SourceDefaults.Interval("desconhecida"));
+    }
+
+    [Fact]
+    public void Stream_summary_keeps_every_point_up_to_the_asked_count_and_averages_beyond()
+    {
+        JsonNode streams = JsonNode.Parse("""{"watts":{"data":[100,200,300,400]},"latlng":{"data":[[1,2]]}}""")!;
+
+        StravaTools.StreamSummary whole = StravaTools.Summarize(streams, 10).Single();
+        Assert.Equal([100d, 200d, 300d, 400d], whole.Series);
+
+        StravaTools.StreamSummary halved = StravaTools.Summarize(streams, 2).Single();
+        Assert.Equal([150d, 350d], halved.Series);
+        Assert.Equal(4, halved.Samples);
     }
 }

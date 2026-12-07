@@ -426,4 +426,25 @@ public sealed class AnalysisToolTests(MongoFixture mongo)
             Assert.Contains("allstats_overview", result.GetProperty("instructions").GetString());
         }
     }
+
+    [Fact]
+    public async Task Strava_activity_gives_whole_streams_and_the_summary_before_the_detail()
+    {
+        (McpHost host, HttpClient client) = await StartAsync();
+        await using (host)
+        {
+            JsonElement full = await McpHost.CallAsync(client, "strava_activity", new { activity_id = 9001, samples = 5000 });
+            JsonElement heartRate = Items(full, "streams").Single();
+            Assert.Equal([140d, 150d, 160d], heartRate.GetProperty("series").EnumerateArray().Select(v => v.GetDouble()));
+            Assert.False(full.TryGetProperty("truncated", out _));
+
+            JsonElement pending = await McpHost.CallAsync(client, "strava_activity", new { activity_id = 9002 });
+            Assert.Equal(10, pending.GetProperty("detail").GetProperty("workout_type").GetInt32());
+            Assert.DoesNotContain("latlng", pending.GetRawText());
+
+            (bool error, string message) = await McpHost.CallRawAsync(client, "strava_activity", new { activity_id = 9001, samples = 5 });
+            Assert.True(error);
+            Assert.Contains("samples", message);
+        }
+    }
 }

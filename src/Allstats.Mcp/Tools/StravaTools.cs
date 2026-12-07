@@ -21,6 +21,9 @@ public sealed class StravaTools
     /// <summary>Points per stream in the downsampled series of <c>strava_activity</c>.</summary>
     public const int StreamSamples = 60;
 
+    /// <summary>Most points per stream a caller may ask for; the result is still cut to fit the size limit.</summary>
+    public const int MaxStreamSamples = 20_000;
+
     private static readonly HashSet<string> LocationKeys = new(StringComparer.OrdinalIgnoreCase)
     {
         "map", "polyline", "summary_polyline", "start_latlng", "end_latlng", "latlng", "start_latitude", "start_longitude",
@@ -140,11 +143,14 @@ public sealed class StravaTools
 
     /// <summary>One activity with its detail and a summary of its streams.</summary>
     [McpServerTool(Name = "strava_activity", Title = "Detalhe de uma atividade", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Uma atividade em detalhe: parciais, voltas, melhores esforços, dispositivo e um resumo de cada série (mínimo, média, máximo e 60 pontos ao longo da atividade). Sem mapa nem coordenadas.")]
+    [Description("Uma atividade em detalhe: parciais, voltas, melhores esforços, dispositivo e cada série (frequência cardíaca, ritmo, altitude, cadência, potência…) com mínimo, média, máximo e os pontos ao longo da atividade. " +
+        "Sem o detalhe ainda baixado, vem o resumo que o Strava manda na lista. Sem mapa nem coordenadas.")]
     public async Task<string> Activity(
         [Description("activity_id de strava_activities.")] long activity_id,
+        [Description("Pontos por série, de 10 a 20000. Padrão: 60 (médias de trechos iguais). Um número maior que o de pontos gravados devolve a série inteira; se não couber, o número cai até caber (truncated).")] int? samples = null,
         CancellationToken cancellationToken = default)
     {
+        int wanted = ToolInput.Number(samples, nameof(samples), StreamSamples, 10, MaxStreamSamples);
         if (activity_id <= 0)
         {
             throw new McpException("O parâmetro activity_id é inválido.");
@@ -157,21 +163,36 @@ public sealed class StravaTools
         }
 
         bool failed = false;
-        JsonNode? detail = WithoutLocation(McpJson.Parse(_fields.Read(activity.DetailCipher, StravaActivityRepository.DetailContext, ref failed)));
+        JsonNode? detail = WithoutLocation(McpJson.Parse(activity.DetailCipher is null
+            ? _fields.Read(activity.SummaryCipher, StravaActivityRepository.SummaryContext, ref failed)
+            : _fields.Read(activity.DetailCipher, StravaActivityRepository.DetailContext, ref failed)));
         if (detail is JsonObject detailObject)
         {
             detailObject.Remove("athlete");
         }
 
-        List<StreamSummary>? streams = null;
+        JsonNode? rawStreams = null;
         StravaStreamsDocument? stored = await _archive.StravaStreamsAsync(activity_id, cancellationToken).ConfigureAwait(false);
         if (stored is not null)
         {
-            streams = Summarize(McpJson.Parse(_fields.Read(stored.StreamsCipher, StravaStreamsRepository.StreamsContext, ref failed)));
+            rawStreams = McpJson.Parse(_fields.Read(stored.StreamsCipher, StravaStreamsRepository.StreamsContext, ref failed));
         }
 
         ActivityResult summary = ToResult(activity);
-        return McpJson.Write(new ActivityDetailResult(summary, detail, streams, failed || summary.DecryptError == true ? true : null));
+        bool? decryptError = failed || summary.DecryptError == true ? true : null;
+        bool truncated = false;
+        while (true)
+        {
+            List<StreamSummary>? streams = stored is null ? null : Summarize(rawStreams, wanted);
+            string text = McpJson.Write(new ActivityDetailResult(summary, detail, streams, truncated ? true : null, decryptError));
+            if (text.Length <= McpJson.MaxResultChars || wanted <= 10)
+            {
+                return text;
+            }
+
+            wanted = Math.Max(10, wanted / 2);
+            truncated = true;
+        }
     }
 
     private static TrainingTotalResult Total(string key, IReadOnlyList<StravaActivityDocument> activities)
@@ -245,7 +266,7 @@ public sealed class StravaTools
     /// Summarizes the numeric streams (Strava's object keyed by type, or its array form): min, mean, max and a downsampled series.
     /// The position stream is dropped.
     /// </summary>
-    internal static List<StreamSummary> Summarize(JsonNode? streams)
+    internal static List<StreamSummary> Summarize(JsonNode? streams, int samples = StreamSamples)
     {
         IEnumerable<(string Type, JsonArray? Data)> entries = streams switch
         {
@@ -268,7 +289,7 @@ public sealed class StravaTools
                 continue;
             }
 
-            result.Add(new StreamSummary(type, values.Count, values.Min(), Math.Round(values.Average(), 2), values.Max(), Downsample(values)));
+            result.Add(new StreamSummary(type, values.Count, values.Min(), Math.Round(values.Average(), 2), values.Max(), Downsample(values, samples)));
         }
 
         return result.OrderBy(s => s.Type, StringComparer.Ordinal).ToList();
@@ -281,16 +302,16 @@ public sealed class StravaTools
         _ => null,
     };
 
-    private static IReadOnlyList<double> Downsample(List<double> values)
+    private static IReadOnlyList<double> Downsample(List<double> values, int count)
     {
-        if (values.Count <= StreamSamples)
+        if (values.Count <= count)
         {
             return values.Select(v => Math.Round(v, 2)).ToList();
         }
 
-        var samples = new List<double>(StreamSamples);
-        double step = values.Count / (double)StreamSamples;
-        for (int i = 0; i < StreamSamples; i++)
+        var samples = new List<double>(count);
+        double step = values.Count / (double)count;
+        for (int i = 0; i < count; i++)
         {
             int from = (int)(i * step);
             int to = Math.Min(values.Count, (int)((i + 1) * step));
@@ -317,7 +338,7 @@ public sealed class StravaTools
         bool Manual, string? GearId, int? PrCount, int? AchievementCount, int? KudosCount, List<StravaBestEffortDocument>? BestEfforts,
         bool HasDetail, bool HasStreams, bool? DecryptError);
 
-    private sealed record ActivityDetailResult(ActivityResult Activity, JsonNode? Detail, IReadOnlyList<StreamSummary>? Streams, bool? DecryptError);
+    private sealed record ActivityDetailResult(ActivityResult Activity, JsonNode? Detail, IReadOnlyList<StreamSummary>? Streams, bool? Truncated, bool? DecryptError);
 
     /// <summary>The summary of one stream.</summary>
     internal sealed record StreamSummary(string Type, int Samples, double Min, double Mean, double Max, IReadOnlyList<double> Series);

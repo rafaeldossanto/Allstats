@@ -81,7 +81,7 @@ internal static class Seed
 
         await host.Repo<IStravaActivityRepository>().UpsertSummariesAsync(
         [
-            new StravaActivityData(9002, "2026-03-10", McpHost.Now.AddDays(-10), "Ride", "Pedal de exemplo", """{"id":9002}""")
+            new StravaActivityData(9002, "2026-03-10", McpHost.Now.AddDays(-10), "Ride", "Pedal de exemplo", """{"id":9002,"workout_type":10,"start_latlng":[-23.5,-46.6]}""")
             {
                 DistanceMeters = 20000,
                 MovingSeconds = 3600,
