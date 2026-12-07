@@ -59,7 +59,7 @@ internal sealed class StravaCollector : ICollector
     public string SourceId => SourceIds.Strava;
 
     /// <inheritdoc />
-    public TimeSpan DefaultInterval { get; } = TimeSpan.FromHours(1);
+    public TimeSpan DefaultInterval { get; } = SourceDefaults.Interval(SourceIds.Strava);
 
     /// <inheritdoc />
     public async Task<int> CollectAsync(CollectionContext context, CancellationToken cancellationToken)

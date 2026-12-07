@@ -31,7 +31,7 @@ Só os nomes; os valores nunca entram no repositório.
 | `ALLSTATS_VAULT_AWS_PREFIX` | não | Prefixo dos segredos na AWS (padrão `allstats/`) |
 | `AWS_REGION` | não | Região dos segredos. As credenciais vêm da role IAM da máquina, nunca de arquivo |
 | `ALLSTATS_DATA_DIR` | não | Pasta do arquivo de batimento do health check (a imagem usa `/tmp/allstats`) |
-| `TZ` | não | Fuso do "hoje", por exemplo `America/Sao_Paulo` |
+| `TZ` | sim | **O mesmo fuso do PC**, por exemplo `America/Sao_Paulo`. O dia de cada registro (saúde, gastos, IA) é o dia local: com outro fuso, o worker gravaria os dias com outra virada e sobrescreveria os do PC. O compose não sobe sem ele |
 
 Sem `ALLSTATS_VAULT=aws`, os segredos das fontes vêm só do ambiente (`PLUGGY_CLIENT_ID` etc., a lista está no `.env.example`). Os refresh tokens do Google e do Strava não têm variável de ambiente: eles precisam do cofre da AWS.
 
@@ -72,7 +72,7 @@ Permissões IAM, restritas a `arn:aws:secretsmanager:<região>:<conta>:secret:al
    ```
 
    Troque `--db allstats` pelo `databaseName` do seu `settings.json` (`cockpit` com dados de quando o app se chamava Cockpit). Apague o `allstats.archive` depois.
-5. **Suba o worker e o MCP** (na nuvem, pela T15; localmente, para testar):
+5. **Suba o worker e o MCP.** Na nuvem, numa EC2: siga `Docs/AWS.md`, que tem a ordem certa destes passos com a infraestrutura. Localmente, para testar:
 
    ```powershell
    docker compose -f compose.yaml -f compose.mcp.yaml -f compose.worker.yaml up -d --build

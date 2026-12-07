@@ -49,7 +49,10 @@ public sealed partial class AccessLogMiddleware
     [LoggerMessage(Level = LogLevel.Information, Message = "{HttpMethod} {Path} rpc={RpcMethod} tool={Tool} status={Status} ms={DurationMs} client={Client}")]
     private static partial void LogRequest(ILogger logger, string httpMethod, string path, string rpcMethod, string tool, int status, long durationMs, string client);
 
-    /// <summary>Reads only the JSON-RPC <c>method</c> and, for <c>tools/call</c>, <c>params.name</c>. The body stays readable.</summary>
+    /// <summary>
+    /// Reads only the JSON-RPC <c>method</c> and, for <c>tools/call</c> and <c>prompts/get</c>, <c>params.name</c> (logged as
+    /// <c>tool</c>). The body stays readable.
+    /// </summary>
     private static async Task<(string? Method, string? Tool)> PeekJsonRpcAsync(HttpRequest request)
     {
         if (!HttpMethods.IsPost(request.Method) || request.ContentLength is > MaxPeekBytes
@@ -70,7 +73,7 @@ public sealed partial class AccessLogMiddleware
 
             string? name = method.GetString();
             string? tool = null;
-            if (name == "tools/call"
+            if (name is "tools/call" or "prompts/get"
                 && document.RootElement.TryGetProperty("params", out JsonElement parameters) && parameters.ValueKind == JsonValueKind.Object
                 && parameters.TryGetProperty("name", out JsonElement toolName) && toolName.ValueKind == JsonValueKind.String)
             {

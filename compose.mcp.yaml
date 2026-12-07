@@ -18,6 +18,6 @@ services:
       ALLSTATS_MCP_TOKEN_SHA256: ${ALLSTATS_MCP_TOKEN_SHA256:-${COCKPIT_MCP_TOKEN_SHA256:?Set ALLSTATS_MCP_TOKEN_SHA256 in .env (see Docs/MCP.md)}}
       # Empty means the default database (allstats). A database created when the app was called Cockpit: set it to cockpit.
       ALLSTATS_DATABASE: ${ALLSTATS_DATABASE:-}
-      TZ: ${TZ:-UTC}
+      TZ: ${TZ:?Set TZ in .env to the PC time zone, e.g. America/Sao_Paulo (see Docs/Servidor.md)}
     ports:
       - "127.0.0.1:${ALLSTATS_MCP_PORT:-${COCKPIT_MCP_PORT:-8080}}:8080"

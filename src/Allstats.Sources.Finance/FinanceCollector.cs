@@ -61,7 +61,7 @@ internal sealed class FinanceCollector : ICollector
     public string SourceId => SourceIds.Finance;
 
     /// <inheritdoc />
-    public TimeSpan DefaultInterval { get; } = TimeSpan.FromHours(6);
+    public TimeSpan DefaultInterval { get; } = SourceDefaults.Interval(SourceIds.Finance);
 
     /// <inheritdoc />
     public async Task<int> CollectAsync(CollectionContext context, CancellationToken cancellationToken)

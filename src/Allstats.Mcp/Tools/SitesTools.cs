@@ -30,13 +30,13 @@ public sealed class SitesTools
     }
 
     /// <summary>The sites summary the app shows.</summary>
-    [McpServerTool(Name = "sites_overview", Title = "Resumo dos sites", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [McpServerTool(Name = "sites_overview", Title = "Resumo dos sites", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Cada site: se está no ar, tempo de resposta, dias até o certificado vencer e acessos recentes.")]
     public async Task<string> Overview(CancellationToken cancellationToken) =>
         McpJson.Write(await _overview.GetAsync(cancellationToken).ConfigureAwait(false));
 
     /// <summary>Analytics per site and day.</summary>
-    [McpServerTool(Name = "sites_analytics_daily", Title = "Acessos dos sites por dia", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [McpServerTool(Name = "sites_analytics_daily", Title = "Acessos dos sites por dia", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Visitas, visualizações de página, requisições, visitantes únicos e bytes por site e dia (Cloudflare).")]
     public async Task<string> AnalyticsDaily(
         [Description("Dia inicial, yyyy-MM-dd. Padrão: 30 dias antes de to.")] string? from = null,
@@ -51,11 +51,11 @@ public sealed class SitesTools
             .Where(d => only is null || string.Equals(d.Site, only, StringComparison.Ordinal))
             .OrderBy(d => d.Day, StringComparer.Ordinal).ThenBy(d => d.Site, StringComparer.Ordinal)
             .ToList();
-        return McpJson.Write(ListResult<SitesDailyDocument>.Of(items, false));
+        return McpJson.WriteList(items, false);
     }
 
     /// <summary>Availability checks.</summary>
-    [McpServerTool(Name = "sites_checks", Title = "Verificações de disponibilidade", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [McpServerTool(Name = "sites_checks", Title = "Verificações de disponibilidade", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Verificações de disponibilidade das últimas horas: no ar ou fora, status HTTP, latência e dias do certificado. Guardadas por 30 dias.")]
     public async Task<string> Checks(
         [Description("Só este site (site_id de sites_overview).")] string? site = null,
@@ -72,6 +72,6 @@ public sealed class SitesTools
         string? only = ToolInput.Identifier(site, nameof(site));
         Page<SiteCheckDocument> page = await _archive
             .SiteChecksAsync(_time.GetUtcNow().AddHours(-window), only, ToolInput.Limit(limit), cancellationToken).ConfigureAwait(false);
-        return McpJson.Write(ListResult<SiteCheckDocument>.Of(page.Items, page.Truncated));
+        return McpJson.WriteList(page.Items, page.Truncated);
     }
 }

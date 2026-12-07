@@ -14,6 +14,92 @@ internal static class Seed
     public const string SleepPointMarker = "sono-ficticio-marcador";
     public const string ActivityName = "Corrida no parque de exemplo";
 
+    public const string Streaming = "STREAMING EXEMPLO";
+    public const decimal StreamingPrice = 39.90m;
+
+    /// <summary>
+    /// More fictitious data on top of <see cref="AllAsync"/>, for the analysis tools: a salary, a bill payment and a transfer between
+    /// own accounts (neither is spending), a card refund, a monthly subscription, groceries in two months, a near AI limit with its
+    /// reset, three nights of sleep, more Strava activities and source runs that raise alerts.
+    /// </summary>
+    public static async Task ExtrasAsync(McpHost host)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        FinanceTransactionData Tx(string id, string account, string date, decimal amount, FinanceTransactionDirection direction, string description, string category) => new()
+        {
+            ProviderId = id,
+            AccountId = account,
+            Date = date,
+            Amount = amount,
+            Direction = direction,
+            Description = description,
+            Category = category,
+            Status = FinanceTransactionStatus.Posted,
+        };
+
+        await host.Repo<IFinanceTransactionRepository>().UpsertAsync(
+        [
+            Tx("tx-salary", "acc-1", "2026-03-05", 5000m, FinanceTransactionDirection.In, "Salário Empresa Exemplo", "Salary"),
+            Tx("tx-billpay", "acc-1", "2026-03-10", 300m, FinanceTransactionDirection.Out, "Pagamento fatura cartão", "Credit card payment"),
+            Tx("tx-own", "acc-1", "2026-03-11", 1000m, FinanceTransactionDirection.Out, "Transferência para poupança", "Same person transfer"),
+            Tx("tx-refund", "acc-2", "2026-03-12", 20m, FinanceTransactionDirection.In, "Estorno Loja Exemplo", "Shopping"),
+            Tx("tx-stream-1", "acc-2", "2025-12-05", StreamingPrice, FinanceTransactionDirection.Out, Streaming + " 12/25", "Video streaming"),
+            Tx("tx-stream-2", "acc-2", "2026-01-05", StreamingPrice, FinanceTransactionDirection.Out, Streaming + " 01/26", "Video streaming"),
+            Tx("tx-stream-3", "acc-2", "2026-02-05", StreamingPrice, FinanceTransactionDirection.Out, Streaming + " 02/26", "Video streaming"),
+            Tx("tx-stream-4", "acc-2", "2026-03-05", StreamingPrice, FinanceTransactionDirection.Out, Streaming + " 03/26", "Video streaming"),
+            Tx("tx-market-1", "acc-2", "2026-02-10", 200m, FinanceTransactionDirection.Out, "Mercado Exemplo", "Groceries"),
+            Tx("tx-market-2", "acc-2", "2026-03-15", 150m, FinanceTransactionDirection.Out, "Mercado Exemplo", "Groceries"),
+        ], ct);
+
+        await host.Repo<IAiStatusRepository>().UpsertAsync(
+        [
+            new AiStatusDocument
+            {
+                Provider = "claude", FiveHourPercent = 42, WeeklyPercent = 95, WeeklyResetsAt = McpHost.Now.AddDays(2),
+                SubscriptionName = "Plano Exemplo", UpdatedAt = McpHost.Now,
+            },
+        ], ct);
+        await host.Repo<IAiDailyRepository>().UpsertAsync(
+            [new AiDailyDocument { Provider = "claude", Day = "2026-02-10", InputTokens = 60, OutputTokens = 40, TotalTokens = 100 }], ct);
+
+        await host.Repo<IHealthDailyRepository>().UpsertAsync(
+        [
+            new HealthDailyDocument
+            {
+                Day = "2026-03-18", Steps = 10000, SleepMinutes = 500, SleepStart = new DateTimeOffset(2026, 3, 17, 23, 30, 0, TimeSpan.Zero),
+                SleepEnd = new DateTimeOffset(2026, 3, 18, 8, 0, 0, TimeSpan.Zero), SleepInBedMinutes = 510, SleepDeepMinutes = 90, SleepRemMinutes = 100,
+                SleepLightMinutes = 310, SleepAwakeMinutes = 10,
+            },
+            new HealthDailyDocument
+            {
+                Day = "2026-03-19", Steps = 6000, SleepMinutes = 360, SleepStart = new DateTimeOffset(2026, 3, 19, 0, 30, 0, TimeSpan.Zero),
+                SleepEnd = new DateTimeOffset(2026, 3, 19, 7, 10, 0, TimeSpan.Zero), SleepInBedMinutes = 400,
+            },
+            new HealthDailyDocument { Day = "2026-02-10", Steps = 4000 },
+        ], ct);
+
+        await host.Repo<IStravaActivityRepository>().UpsertSummariesAsync(
+        [
+            new StravaActivityData(9002, "2026-03-10", McpHost.Now.AddDays(-10), "Ride", "Pedal de exemplo", """{"id":9002,"workout_type":10,"start_latlng":[-23.5,-46.6]}""")
+            {
+                DistanceMeters = 20000,
+                MovingSeconds = 3600,
+            },
+            new StravaActivityData(9003, "2026-02-01", McpHost.Now.AddDays(-47), "Run", "Trote de exemplo", """{"id":9003}""")
+            {
+                DistanceMeters = 3000,
+                MovingSeconds = 1000,
+            },
+        ], ct);
+
+        // The Google login expired, and Strava has not succeeded for ten hours (it runs every hour).
+        await host.Repo<ISyncRunStore>().RecordAsync(
+            new SyncRun(SourceIds.Health, McpHost.Now.AddMinutes(-5), McpHost.Now.AddMinutes(-4), SyncRunStatus.Error, CollectorErrorKind.Unauthorized, "Entre de novo.", 0), ct);
+        await host.Repo<ISyncRunStore>().RecordAsync(
+            new SyncRun(SourceIds.Strava, McpHost.Now.AddHours(-10), McpHost.Now.AddHours(-10).AddSeconds(2), SyncRunStatus.Ok, null, null, 1), ct);
+    }
+
     public static async Task AllAsync(McpHost host)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

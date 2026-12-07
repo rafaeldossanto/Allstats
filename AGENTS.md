@@ -58,6 +58,8 @@ installer/            Inno Setup script (`Allstats.iss`) and `build.ps1`
 compose.yaml          local MongoDB, 127.0.0.1 only
 compose.mcp.yaml      optional MCP server on top of compose.yaml, 127.0.0.1 only
 compose.worker.yaml   optional collection worker on top of compose.yaml, no port
+compose.cloud.yaml    EC2 overrides: Caddy (HTTPS), worker on the host network, MCP behind the proxy
+deploy/aws/           CloudFormation, instance bootstrap and the `allstats` command (Docs/AWS.md)
 Docs/                 plan and documentation
 ```
 
@@ -149,7 +151,10 @@ dotnet test -c Release
 - Secrets come only from the environment (`UnsupportedSecretVault`): `ALLSTATS_MONGO_URI`, `ALLSTATS_DATA_KEY`, `ALLSTATS_MCP_TOKEN_SHA256` (the token's hash, never the token). Config is read in `Allstats.Core/Config/McpServerConfig.cs`.
 - **Logs never carry data.** The MCP SDK logs whole messages at Debug/Trace, so `ModelContextProtocol`, `Microsoft.Extensions.AI`, `Microsoft.AspNetCore` and `MongoDB` are filtered to Warning; the access log (`Allstats.Mcp.Access`) keeps method, path, JSON-RPC method, tool name, status, duration and client. A test runs every tool at Trace and checks no seeded value reaches the log.
 - Strava answers never carry a place: maps, polylines, start/end coordinates and the `latlng` stream are stripped.
-- A new tool goes in `src/Allstats.Mcp/Tools`, with `ReadOnly = true`, input checked by `ToolInput` (dates, range, limit), lists capped and flagged `truncated`, and a test with fictitious data.
+- Besides the raw archive, the tools give what the screens show (`allstats_overview`, `allstats_alerts`, `allstats_agenda`, `allstats_activity`, the `*_overview` tools) and analyses that add up and compare periods (`finance_spending`, `finance_cashflow`, `finance_recurring`, `ai_usage_summary`, `health_sleep`, `health_summary`, `strava_totals`). They reuse the app's queries and pure rules (`SpendingRules`, `AlertEvaluator`, `AgendaRules`, `SleepRules`, `TrainingRules`); source states come from `sync_runs` (`SourceStatusReader`) and intervals from `SourceDefaults` (Core), which the collectors also use.
+- Results are written by `McpJson.WriteList`/`WriteFitted`, which cut a list from its end to stay under `McpJson.MaxResultChars` (Claude cuts tool results at about 150,000 characters) and set `truncated`.
+- Prompts (`Guide/Prompts.cs`) only tell the assistant which tools to call; the guide resource `allstats://guia` (`Guide/guia.md`, embedded, plus the category table) explains the data. Keep both in step with the tools.
+- A new tool goes in `src/Allstats.Mcp/Tools`, with `ReadOnly = true`, `Destructive = false`, `Idempotent = true`, `OpenWorld = false` and a `Title`, input checked by `ToolInput` (dates, `month`, range, limit, choices, text), lists capped and flagged `truncated`, written through `McpJson.WriteList`/`WriteFitted`, added to `ToolTests.AllTools` and `Docs/MCP.md`, and a test with fictitious data.
 
 ## Server worker (T14)
 
@@ -159,3 +164,11 @@ dotnet test -c Release
 - **Server vault.** `ALLSTATS_VAULT=aws` selects `AwsSecretsManagerVault` (`Allstats.Vault.Aws`): one secret `allstats/<SecretKey>` per key, 5-minute read cache, writes as new versions, delete as a tombstone, errors that name only the key. Region and credentials come from the AWS chain, never from the repo. Selection is read in `Allstats.Core/Config/ServerConfig.cs`.
 - **Settings** come from a mounted, read-only `settings.json` (`ALLSTATS_SETTINGS_PATH`, `ReadOnlySettingsStore`), reloaded when it changes. It holds the site list and Pluggy Item IDs and is never committed.
 - `seed-secrets` (Windows, owner only) copies the vault to AWS and prints key names and `copiado`/`ausente`, never values. **No test calls AWS**: the vault tests use a `DispatchProxy` fake of `IAmazonSecretsManager`.
+
+## Cloud (T15)
+
+- One EC2 instance (Graviton, Ubuntu 24.04) runs `compose.yaml` + `compose.mcp.yaml` + `compose.worker.yaml` + `compose.cloud.yaml` through `deploy/aws/allstats.sh` (installed as `allstats`). The stack is `deploy/aws/allstats.yaml` (CloudFormation); the steps are in `Docs/AWS.md`.
+- **Nothing opens beyond what the plan allows:** 443 only to `McpAllowedCidr` (Anthropic's `160.79.104.0/21`), 80 only for Caddy's Let's Encrypt HTTP-01 challenge and the redirect, no 22 (Session Manager). MongoDB stays on `127.0.0.1` and reaches the PC only through `tailscale serve`.
+- **Only the worker gets AWS credentials:** IMDSv2 with hop limit 1 and the worker on `network_mode: host`; the role allows only `GetSecretValue`/`PutSecretValue` on `allstats/*`.
+- Server values live in `/opt/allstats/config/.env` and `settings.json` on the instance, never in the repository; `deploy/aws/env.example` has names only. `TZ` is required (the PC time zone): every record's day is the local day.
+- Docker's data root is the encrypted data volume, and Docker requires it mounted. `bootstrap.sh` never formats a disk that has a file system. Lint the scripts with `shellcheck` and the template with `cfn-lint` after a change.

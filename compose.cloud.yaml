@@ -1,0 +1,35 @@
+# Cloud overrides for the EC2 instance (Docs/AWS.md), on top of compose.yaml, compose.mcp.yaml and compose.worker.yaml.
+# The instance runs them through the allstats command (deploy/aws/allstats.sh), with /opt/allstats/config/.env.
+services:
+  mcp:
+    environment:
+      # Caddy is the only client of the MCP container: take the caller's address from X-Forwarded-For.
+      ALLSTATS_MCP_TRUST_PROXY: "true"
+
+  worker:
+    # The host network is the only way to reach the instance metadata (IMDSv2, hop limit 1), so the worker is the only
+    # container that gets the instance role and its secrets. It reaches MongoDB on 127.0.0.1.
+    network_mode: host
+    environment:
+      ALLSTATS_MONGO_URI: mongodb://${ALLSTATS_MONGO_USER:?Set ALLSTATS_MONGO_USER}:${ALLSTATS_MONGO_PASSWORD:?Set ALLSTATS_MONGO_PASSWORD}@127.0.0.1:${ALLSTATS_MONGO_PORT:-27017}/?authSource=admin
+      ALLSTATS_VAULT: aws
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      mcp:
+        condition: service_healthy
+    environment:
+      ALLSTATS_MCP_HOST: ${ALLSTATS_MCP_HOST:?Set ALLSTATS_MCP_HOST in .env (see Docs/AWS.md)}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/aws/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

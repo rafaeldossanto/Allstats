@@ -38,13 +38,24 @@ public static class AgendaRules
     /// <summary>The most items it shows.</summary>
     public const int MaxItems = 6;
 
-    /// <summary>The items from today up to <see cref="HorizonDays"/> days ahead, soonest first, at most <see cref="MaxItems"/>.</summary>
-    public static IReadOnlyList<AgendaItem> Build(FinanceOverview? finance, AiOverview? ai, SitesOverview? sites, TimeProvider time)
+    /// <summary>
+    /// The items from today up to <paramref name="horizonDays"/> days ahead (the screen's <see cref="HorizonDays"/> by default),
+    /// soonest first, at most <paramref name="maxItems"/> (the screen's <see cref="MaxItems"/> by default).
+    /// </summary>
+    public static IReadOnlyList<AgendaItem> Build(
+        FinanceOverview? finance,
+        AiOverview? ai,
+        SitesOverview? sites,
+        TimeProvider time,
+        int horizonDays = HorizonDays,
+        int maxItems = MaxItems)
     {
         ArgumentNullException.ThrowIfNull(time);
+        ArgumentOutOfRangeException.ThrowIfNegative(horizonDays);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxItems, 1);
         DateTimeOffset now = time.GetUtcNow();
         string today = DayKey.Today(time);
-        string last = DayKey.AddDays(today, HorizonDays);
+        string last = DayKey.AddDays(today, horizonDays);
         bool InRange(string day) => string.CompareOrdinal(day, today) >= 0 && string.CompareOrdinal(day, last) <= 0;
 
         var items = new List<AgendaItem>();
@@ -72,7 +83,7 @@ public static class AgendaRules
 
         foreach (SiteOverview site in sites?.Sites ?? [])
         {
-            if (site.CertificateDaysLeft is { } days and >= 0 && days <= HorizonDays)
+            if (site.CertificateDaysLeft is { } days and >= 0 && days <= horizonDays)
             {
                 items.Add(new AgendaItem(DayKey.AddDays(today, days), null, AgendaKind.Certificate, site.Name));
             }
@@ -82,7 +93,7 @@ public static class AgendaRules
             .OrderBy(i => i.Day, StringComparer.Ordinal)
             .ThenBy(i => i.At ?? DateTimeOffset.MaxValue)
             .ThenBy(i => i.Kind)
-            .Take(MaxItems)
+            .Take(maxItems)
             .ToList();
     }
 }

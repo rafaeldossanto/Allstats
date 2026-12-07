@@ -114,6 +114,9 @@ public static class FinanceCategories
         ["other"] = "Outros",
     };
 
+    /// <summary>Every category the table knows, Pluggy's name (English) to the Portuguese label.</summary>
+    public static IReadOnlyDictionary<string, string> KnownLabels => Labels;
+
     /// <summary>
     /// The Portuguese label of a Pluggy category: <see cref="Uncategorized"/> when it is missing, blank or the Wallet's
     /// <c>UNCATEGORIZED</c>; the translation when the table has it (case ignored); otherwise the category as it came.
