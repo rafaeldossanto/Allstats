@@ -20,4 +20,8 @@
     <InternalsVisibleTo Include="Allstats.Mcp.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Guide\guia.md" LogicalName="Allstats.Mcp.Guide.guia.md" />
+  </ItemGroup>
+
 </Project>

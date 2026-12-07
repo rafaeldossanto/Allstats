@@ -10,12 +10,13 @@ public sealed class ToolTests(MongoFixture mongo)
 {
     public static readonly string[] AllTools =
     [
-        "allstats_status",
-        "finance_overview", "finance_accounts", "finance_transactions", "finance_bills", "finance_investments", "finance_daily",
-        "ai_status", "ai_usage_daily",
+        "allstats_overview", "allstats_status", "allstats_alerts", "allstats_agenda", "allstats_activity",
+        "finance_overview", "finance_accounts", "finance_transactions", "finance_spending", "finance_cashflow", "finance_recurring",
+        "finance_bills", "finance_investments", "finance_daily",
+        "ai_overview", "ai_status", "ai_usage_daily", "ai_usage_summary",
         "sites_overview", "sites_analytics_daily", "sites_checks",
-        "health_overview", "health_daily", "health_types", "health_rollups", "health_intraday", "health_points",
-        "strava_athlete", "strava_activities", "strava_activity",
+        "health_overview", "health_daily", "health_sleep", "health_summary", "health_types", "health_rollups", "health_intraday", "health_points",
+        "strava_training", "strava_totals", "strava_athlete", "strava_activities", "strava_activity",
     ];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

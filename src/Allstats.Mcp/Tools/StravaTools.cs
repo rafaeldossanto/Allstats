@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Allstats.Core.Collection;
+using Allstats.Core.Overview;
 using Allstats.Data.Archive;
 using Allstats.Data.Documents;
 using Allstats.Data.Repositories;
@@ -24,20 +26,86 @@ public sealed class StravaTools
         "map", "polyline", "summary_polyline", "start_latlng", "end_latlng", "latlng", "start_latitude", "start_longitude",
     };
 
+    /// <summary>Most activities <c>strava_totals</c> adds up in one call.</summary>
+    public const int ScanLimit = 20_000;
+
+    private readonly IHealthOverviewQuery _health;
     private readonly ArchiveReader _archive;
     private readonly FieldReader _fields;
     private readonly TimeProvider _time;
 
     /// <summary>Creates the tools.</summary>
-    public StravaTools(ArchiveReader archive, FieldReader fields, TimeProvider time)
+    public StravaTools(IHealthOverviewQuery health, ArchiveReader archive, FieldReader fields, TimeProvider time)
     {
+        _health = health;
         _archive = archive;
         _fields = fields;
         _time = time;
     }
 
+    /// <summary>The workouts block of the app's health page.</summary>
+    [McpServerTool(Name = "strava_training", Title = "Resumo dos treinos", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description(
+        "Os treinos como na tela de saúde do Allstats: atividades recentes, as últimas 12 semanas (quantidade, distância, tempo, elevação e esforço), " +
+        "a sequência de semanas com atividade e a semana atual dia a dia, os totais do ano por esporte, os recordes de corrida (1k a maratona) e os tênis e bikes com a quilometragem.")]
+    public async Task<string> Training(CancellationToken cancellationToken)
+    {
+        HealthOverview overview = await _health.GetAsync(cancellationToken).ConfigureAwait(false);
+        return overview.Training is { } training
+            ? McpJson.Write(training)
+            : McpJson.Write(new { found = false });
+    }
+
+    /// <summary>Activities added up by sport or time.</summary>
+    [McpServerTool(Name = "strava_totals", Title = "Totais de treino", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description(
+        "Soma as atividades do Strava de um período agrupadas por grupo de esporte (run, ride, swim, walk, other), tipo de esporte, semana ou mês: quantidade, distância (km), " +
+        "tempo em movimento (h), elevação (m), ritmo médio (min/km, corrida e caminhada), velocidade média (km/h), FC média ponderada pelo tempo, esforço relativo e calorias. " +
+        "Compara com o período anterior (o mesmo trecho do mês anterior quando se pede um month; senão, o mesmo número de dias logo antes).")]
+    public async Task<string> Totals(
+        [Description("Dia inicial, yyyy-MM-dd. Padrão: 30 dias antes de to.")] string? from = null,
+        [Description("Dia final, yyyy-MM-dd. Padrão: hoje.")] string? to = null,
+        [Description("Um mês inteiro, yyyy-MM, no lugar de from/to.")] string? month = null,
+        [Description("sport (padrão), sport_type, week ou month.")] string? group_by = null,
+        [Description("Só um grupo (run, ride, swim, walk, other) ou um tipo do Strava (Run, TrailRun, Ride...).")] string? sport = null,
+        CancellationToken cancellationToken = default)
+    {
+        DayPeriod period = ToolInput.Period(from, to, month, _time);
+        DayPeriod previous = period.Previous();
+        string grouping = ToolInput.Choice(group_by, nameof(group_by), "sport", "sport", "sport_type", "week", "month");
+        string? only = ToolInput.Identifier(sport, nameof(sport));
+
+        Page<StravaActivityDocument> page = await _archive
+            .StravaActivitiesAsync(previous.From, period.To, ScanLimit, cancellationToken).ConfigureAwait(false);
+        List<StravaActivityDocument> selected = page.Items
+            .Where(a => only is null
+                || string.Equals(a.SportType, only, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(TrainingRules.Group(a.SportType), only, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        List<StravaActivityDocument> current = selected.Where(a => period.Contains(a.Day)).ToList();
+        List<StravaActivityDocument> before = selected.Where(a => previous.Contains(a.Day)).ToList();
+
+        IEnumerable<TrainingTotalResult> groups = current
+            .GroupBy(a => grouping switch
+            {
+                "sport_type" => a.SportType,
+                "week" => TrainingRules.WeekStart(a.Day),
+                "month" => ToolInput.MonthKey(a.Day),
+                _ => TrainingRules.Group(a.SportType),
+            }, StringComparer.Ordinal)
+            .Select(g => Total(g.Key, g.ToList()));
+        List<TrainingTotalResult> ordered = grouping is "week" or "month"
+            ? groups.OrderBy(g => g.Key, StringComparer.Ordinal).ToList()
+            : groups.OrderByDescending(g => g.MovingHours).ThenBy(g => g.Key, StringComparer.Ordinal).ToList();
+
+        TrainingTotalResult all = Total("total", current);
+        TrainingTotalResult previousAll = Total("total", before);
+        return McpJson.WriteFitted(ordered, page.Truncated, (fitted, cut) => new TrainingTotalsResult(
+            period.From, period.To, grouping, all, previous.From, previous.To, previousAll, fitted.Count, cut, fitted));
+    }
+
     /// <summary>The athlete: profile, gear, totals and zones.</summary>
-    [McpServerTool(Name = "strava_athlete", Title = "Atleta no Strava", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [McpServerTool(Name = "strava_athlete", Title = "Atleta no Strava", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Perfil do atleta no Strava com tênis e bikes, totais (recentes, do ano e de sempre por esporte) e zonas de frequência cardíaca e potência.")]
     public async Task<string> Athlete(CancellationToken cancellationToken)
     {
@@ -55,7 +123,7 @@ public sealed class StravaTools
     }
 
     /// <summary>Activities in a date range.</summary>
-    [McpServerTool(Name = "strava_activities", Title = "Atividades do Strava", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [McpServerTool(Name = "strava_activities", Title = "Atividades do Strava", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Atividades do Strava (corrida, pedal…) com nome, distância, tempo, ritmo, elevação, frequência cardíaca, potência, calorias e esforço, da mais recente para a mais antiga.")]
     public async Task<string> Activities(
         [Description("Dia inicial, yyyy-MM-dd. Padrão: 30 dias antes de to.")] string? from = null,
@@ -67,11 +135,11 @@ public sealed class StravaTools
         Page<StravaActivityDocument> page = await _archive
             .StravaActivitiesAsync(start, end, ToolInput.Limit(limit), cancellationToken).ConfigureAwait(false);
         List<ActivityResult> items = page.Items.Select(ToResult).ToList();
-        return McpJson.Write(ListResult<ActivityResult>.Of(items, page.Truncated));
+        return McpJson.WriteList(items, page.Truncated);
     }
 
     /// <summary>One activity with its detail and a summary of its streams.</summary>
-    [McpServerTool(Name = "strava_activity", Title = "Detalhe de uma atividade", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [McpServerTool(Name = "strava_activity", Title = "Detalhe de uma atividade", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Uma atividade em detalhe: parciais, voltas, melhores esforços, dispositivo e um resumo de cada série (mínimo, média, máximo e 60 pontos ao longo da atividade). Sem mapa nem coordenadas.")]
     public async Task<string> Activity(
         [Description("activity_id de strava_activities.")] long activity_id,
@@ -104,6 +172,33 @@ public sealed class StravaTools
 
         ActivityResult summary = ToResult(activity);
         return McpJson.Write(new ActivityDetailResult(summary, detail, streams, failed || summary.DecryptError == true ? true : null));
+    }
+
+    private static TrainingTotalResult Total(string key, IReadOnlyList<StravaActivityDocument> activities)
+    {
+        double meters = activities.Sum(a => a.DistanceMeters ?? 0);
+        int seconds = activities.Sum(a => a.MovingSeconds ?? 0);
+        List<StravaActivityDocument> paced = activities
+            .Where(a => TrainingRules.Group(a.SportType) is "run" or "walk" && a.DistanceMeters is > 0 && a.MovingSeconds is > 0)
+            .ToList();
+        double pacedMeters = paced.Sum(a => a.DistanceMeters!.Value);
+        double? pace = pacedMeters > 0 ? Math.Round(paced.Sum(a => a.MovingSeconds!.Value) / 60.0 / (pacedMeters / 1000), 2) : null;
+        List<StravaActivityDocument> withHeart = activities.Where(a => a.AverageHeartRate is > 0 && a.MovingSeconds is > 0).ToList();
+        int heartSeconds = withHeart.Sum(a => a.MovingSeconds!.Value);
+        double? heart = heartSeconds > 0 ? Math.Round(withHeart.Sum(a => a.AverageHeartRate!.Value * a.MovingSeconds!.Value) / heartSeconds, 1) : null;
+        return new TrainingTotalResult(
+            key,
+            activities.Count,
+            activities.Select(a => a.Day).Distinct(StringComparer.Ordinal).Count(),
+            Math.Round(meters / 1000, 2),
+            Math.Round(seconds / 3600.0, 2),
+            Math.Round(activities.Sum(a => a.ElevationGainMeters ?? 0), 0),
+            pace,
+            seconds > 0 && meters > 0 ? Math.Round(meters / 1000 / (seconds / 3600.0), 2) : null,
+            heart,
+            Math.Round(activities.Sum(a => a.RelativeEffort ?? 0), 0),
+            Math.Round(activities.Sum(a => a.Calories ?? 0), 0),
+            activities.Sum(a => a.PrCount ?? 0));
     }
 
     private ActivityResult ToResult(StravaActivityDocument a)
@@ -204,6 +299,14 @@ public sealed class StravaTools
 
         return samples;
     }
+
+    private sealed record TrainingTotalResult(
+        string Key, int Activities, int ActiveDays, double DistanceKm, double MovingHours, double ElevationGainMeters, double? PaceMinPerKm,
+        double? AverageSpeedKmh, double? AverageHeartRate, double RelativeEffort, double Calories, int PrCount);
+
+    private sealed record TrainingTotalsResult(
+        string From, string To, string GroupBy, TrainingTotalResult Total, string PreviousFrom, string PreviousTo, TrainingTotalResult Previous,
+        int Count, bool Truncated, IReadOnlyList<TrainingTotalResult> Groups);
 
     private sealed record AthleteResult(bool Found, DateTimeOffset UpdatedAt, JsonNode? Profile, JsonNode? Stats, JsonNode? Zones, bool? DecryptError);
 

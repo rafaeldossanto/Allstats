@@ -103,6 +103,7 @@ public sealed class SecurityTests(MongoFixture mongo)
     {
         await using McpHost host = await new McpHost(mongo).InitializedAsync();
         await Seed.AllAsync(host);
+        await Seed.ExtrasAsync(host);
         HttpClient client = host.StartServer();
 
         foreach (string tool in ToolTests.AllTools)
@@ -117,10 +118,18 @@ public sealed class SecurityTests(MongoFixture mongo)
             await McpHost.CallRawAsync(client, tool, arguments);
         }
 
+        await McpHost.CallRawAsync(client, "finance_transactions", new { query = "padaria", category = "Alimentação" });
+        await McpHost.SendAsync(client, "prompts/get", new { name = "revisao_financeira", arguments = new { month = "2026-02" } });
+        await McpHost.SendAsync(client, "resources/read", new { uri = "allstats://guia" });
         await client.SendAsync(McpHost.Rpc("tools/list", token: "wrong"), TestContext.Current.CancellationToken);
 
         string logs = string.Join('\n', host.Logs.Lines);
         Assert.Contains("tool=finance_transactions", logs);
+        Assert.Contains("tool=finance_spending", logs);
+        Assert.Contains("rpc=prompts/get tool=revisao_financeira", logs);
+        Assert.DoesNotContain("padaria", logs, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(Seed.Streaming, logs);
+        Assert.DoesNotContain("Salário Empresa Exemplo", logs);
         Assert.Contains("status=401", logs);
         Assert.DoesNotContain(McpHost.Token, logs);
         Assert.DoesNotContain(Seed.Description, logs);
@@ -160,7 +169,7 @@ public sealed class SecurityTests(MongoFixture mongo)
     }
 
     [Fact]
-    public async Task Every_tool_is_marked_read_only()
+    public async Task Every_tool_is_marked_read_only_and_not_destructive_with_a_title()
     {
         await using McpHost host = await new McpHost(mongo).InitializedAsync();
         HttpClient client = host.StartServer();
@@ -169,8 +178,14 @@ public sealed class SecurityTests(MongoFixture mongo)
 
         foreach (JsonElement tool in result.GetProperty("tools").EnumerateArray())
         {
+            string name = tool.GetProperty("name").GetString()!;
             JsonElement annotations = tool.GetProperty("annotations");
-            Assert.True(annotations.GetProperty("readOnlyHint").GetBoolean(), tool.GetProperty("name").GetString());
+            Assert.True(annotations.GetProperty("readOnlyHint").GetBoolean(), name);
+            Assert.False(annotations.GetProperty("destructiveHint").GetBoolean(), name);
+            Assert.False(annotations.GetProperty("openWorldHint").GetBoolean(), name);
+            Assert.False(string.IsNullOrWhiteSpace(tool.GetProperty("title").GetString()), name);
+            Assert.True(name.Length <= 64, name);
+            Assert.False(string.IsNullOrWhiteSpace(tool.GetProperty("description").GetString()), name);
         }
     }
 }
