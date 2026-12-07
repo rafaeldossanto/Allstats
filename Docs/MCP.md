@@ -104,7 +104,7 @@ O servidor lê tudo do ambiente, nunca de um cofre, e nenhuma variável tem valo
 | `ALLSTATS_MCP_REQUESTS_PER_MINUTE` | não | Limite por IP, de 1 a 10000 (padrão 120). Acima dele, 429 |
 | `ALLSTATS_SETTINGS_DIR` | não | Pasta do `settings.json`. A imagem usa `/config` |
 | `ALLSTATS_DATABASE` | não | Banco a ler, no lugar do `databaseName` do `settings.json` (padrão `allstats`). Um banco criado quando o app se chamava Cockpit: `cockpit` |
-| `TZ` | não | Fuso do "hoje" nas respostas, por exemplo `America/Sao_Paulo` (padrão UTC) |
+| `TZ` | sim | O mesmo fuso do PC e do worker, por exemplo `America/Sao_Paulo`: é ele que diz qual é o "hoje" e o mês corrente nas respostas. O compose não sobe sem ele |
 
 ## Gerar o token
 
