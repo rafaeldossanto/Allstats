@@ -72,7 +72,7 @@ Permissões IAM, restritas a `arn:aws:secretsmanager:<região>:<conta>:secret:al
    ```
 
    Troque `--db allstats` pelo `databaseName` do seu `settings.json` (`cockpit` com dados de quando o app se chamava Cockpit). Apague o `allstats.archive` depois.
-5. **Suba o worker e o MCP** (na nuvem, pela T15; localmente, para testar):
+5. **Suba o worker e o MCP.** Na nuvem, numa EC2: siga `Docs/AWS.md`, que tem a ordem certa destes passos com a infraestrutura. Localmente, para testar:
 
    ```powershell
    docker compose -f compose.yaml -f compose.mcp.yaml -f compose.worker.yaml up -d --build

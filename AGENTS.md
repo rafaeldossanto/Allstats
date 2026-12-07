@@ -58,6 +58,8 @@ installer/            Inno Setup script (`Allstats.iss`) and `build.ps1`
 compose.yaml          local MongoDB, 127.0.0.1 only
 compose.mcp.yaml      optional MCP server on top of compose.yaml, 127.0.0.1 only
 compose.worker.yaml   optional collection worker on top of compose.yaml, no port
+compose.cloud.yaml    EC2 overrides: Caddy (HTTPS), worker on the host network, MCP behind the proxy
+deploy/aws/           CloudFormation, instance bootstrap and the `allstats` command (Docs/AWS.md)
 Docs/                 plan and documentation
 ```
 
@@ -162,3 +164,11 @@ dotnet test -c Release
 - **Server vault.** `ALLSTATS_VAULT=aws` selects `AwsSecretsManagerVault` (`Allstats.Vault.Aws`): one secret `allstats/<SecretKey>` per key, 5-minute read cache, writes as new versions, delete as a tombstone, errors that name only the key. Region and credentials come from the AWS chain, never from the repo. Selection is read in `Allstats.Core/Config/ServerConfig.cs`.
 - **Settings** come from a mounted, read-only `settings.json` (`ALLSTATS_SETTINGS_PATH`, `ReadOnlySettingsStore`), reloaded when it changes. It holds the site list and Pluggy Item IDs and is never committed.
 - `seed-secrets` (Windows, owner only) copies the vault to AWS and prints key names and `copiado`/`ausente`, never values. **No test calls AWS**: the vault tests use a `DispatchProxy` fake of `IAmazonSecretsManager`.
+
+## Cloud (T15)
+
+- One EC2 instance (Graviton, Ubuntu 24.04) runs `compose.yaml` + `compose.mcp.yaml` + `compose.worker.yaml` + `compose.cloud.yaml` through `deploy/aws/allstats.sh` (installed as `allstats`). The stack is `deploy/aws/allstats.yaml` (CloudFormation); the steps are in `Docs/AWS.md`.
+- **Nothing opens beyond what the plan allows:** 443 only to `McpAllowedCidr` (Anthropic's `160.79.104.0/21`), 80 only for Caddy's Let's Encrypt HTTP-01 challenge and the redirect, no 22 (Session Manager). MongoDB stays on `127.0.0.1` and reaches the PC only through `tailscale serve`.
+- **Only the worker gets AWS credentials:** IMDSv2 with hop limit 1 and the worker on `network_mode: host`; the role allows only `GetSecretValue`/`PutSecretValue` on `allstats/*`.
+- Server values live in `/opt/allstats/config/.env` and `settings.json` on the instance, never in the repository; `deploy/aws/env.example` has names only. `TZ` is required (the PC time zone): every record's day is the local day.
+- Docker's data root is the encrypted data volume, and Docker requires it mounted. `bootstrap.sh` never formats a disk that has a file system. Lint the scripts with `shellcheck` and the template with `cfn-lint` after a change.
