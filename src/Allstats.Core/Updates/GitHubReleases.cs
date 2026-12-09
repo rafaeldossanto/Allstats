@@ -8,11 +8,13 @@ namespace Allstats.Core.Updates;
 /// <param name="Installer">The installer address.</param>
 /// <param name="Digest">The SHA-256 GitHub computed for the installer (upper case hex), or <c>null</c> when it did not report one.</param>
 /// <param name="ChecksumFile">The address of the <c>.sha256</c> file of the release, or <c>null</c>.</param>
-public sealed record ReleaseCandidate(Version Version, Uri Installer, string? Digest, Uri? ChecksumFile);
+/// <param name="SignatureFile">The address of the owner's <c>.sig</c> file of the release, or <c>null</c>.</param>
+public sealed record ReleaseCandidate(Version Version, Uri Installer, string? Digest, Uri? ChecksumFile, Uri? SignatureFile);
 
 /// <summary>
 /// The releases of Allstats on GitHub, through the public API and without any token. Only a <b>published</b> release counts:
-/// a draft is invisible to the public API and, as a second guard, a draft or a prerelease is ignored here too.
+/// a draft is invisible to the public API and, as a second guard, a draft or a prerelease is ignored here too. A release
+/// counts only with the owner's signature file; the <see cref="Updater"/> checks the signature.
 /// </summary>
 public sealed class GitHubReleases : IUpdateSource
 {
@@ -25,8 +27,11 @@ public sealed class GitHubReleases : IUpdateSource
     /// <summary>The file with the installer's SHA-256, next to it.</summary>
     public const string ChecksumName = "Allstats-Setup.exe.sha256";
 
+    /// <summary>The owner's signature of the version and the installer's SHA-256 (<see cref="ReleaseSignature"/>), next to it.</summary>
+    public const string SignatureName = "Allstats-Setup.exe.sig";
+
     private const string DigestPrefix = "sha256:";
-    private const int MaxChecksumBytes = 1024;
+    private const int MaxSmallFileBytes = 1024;
 
     private readonly HttpClient _http;
     private readonly string _repository;
@@ -68,10 +73,16 @@ public sealed class GitHubReleases : IUpdateSource
             string? sha = candidate.Digest;
             if (sha is null && candidate.ChecksumFile is { } file)
             {
-                sha = await ReadChecksumAsync(file, cancellationToken);
+                sha = ParseChecksumFile(await ReadSmallFileAsync(file, cancellationToken));
             }
 
-            return sha is null ? null : new AvailableUpdate(candidate.Version, candidate.Installer, sha);
+            if (sha is null || candidate.SignatureFile is not { } signatureFile)
+            {
+                return null;
+            }
+
+            string? signature = ReleaseSignature.ParseFile(await ReadSmallFileAsync(signatureFile, cancellationToken));
+            return signature is null ? null : new AvailableUpdate(candidate.Version, candidate.Installer, sha, signature);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or IOException or InvalidDataException)
         {
@@ -102,6 +113,7 @@ public sealed class GitHubReleases : IUpdateSource
         Uri? installer = null;
         string? digest = null;
         Uri? checksum = null;
+        Uri? signature = null;
         if (root.TryGetProperty("assets", out JsonElement assets) && assets.ValueKind == JsonValueKind.Array)
         {
             foreach (JsonElement asset in assets.EnumerateArray())
@@ -117,10 +129,14 @@ public sealed class GitHubReleases : IUpdateSource
                 {
                     checksum = url;
                 }
+                else if (name == SignatureName && url is not null)
+                {
+                    signature = url;
+                }
             }
         }
 
-        return installer is null ? null : new ReleaseCandidate(version, installer, digest, checksum);
+        return installer is null ? null : new ReleaseCandidate(version, installer, digest, checksum, signature);
     }
 
     /// <summary>"1.4" and "1.4.0" are the same version.</summary>
@@ -133,16 +149,17 @@ public sealed class GitHubReleases : IUpdateSource
         return IsSha256(first) ? first.ToUpperInvariant() : null;
     }
 
-    private async Task<string?> ReadChecksumAsync(Uri file, CancellationToken cancellationToken)
+    // A checksum or signature file: at most 1 KB is read, and a failed answer reads as empty.
+    private async Task<string> ReadSmallFileAsync(Uri file, CancellationToken cancellationToken)
     {
         using HttpResponseMessage response = await _http.GetAsync(file, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            return null;
+            return string.Empty;
         }
 
         await using Stream body = await response.Content.ReadAsStreamAsync(cancellationToken);
-        var buffer = new byte[MaxChecksumBytes];
+        var buffer = new byte[MaxSmallFileBytes];
         int read = 0;
         int n;
         while (read < buffer.Length && (n = await body.ReadAsync(buffer.AsMemory(read), cancellationToken)) > 0)
@@ -150,7 +167,7 @@ public sealed class GitHubReleases : IUpdateSource
             read += n;
         }
 
-        return ParseChecksumFile(System.Text.Encoding.ASCII.GetString(buffer, 0, read));
+        return System.Text.Encoding.ASCII.GetString(buffer, 0, read);
     }
 
     private static string? NormalizeDigest(string? digest)

@@ -28,7 +28,7 @@ public class ShellViewModelTests
             var health = new HealthViewModel(new FakeQuery<HealthOverview>(Samples.Health()), H.Context);
             Sink = new FakeAlertSink();
             Alerts = new AlertsViewModel(finance, ai, sites, health, H.Hub, H.Settings, H.Time, [], Sink, H.Navigation);
-            SettingsPage = new SettingsViewModel(H.Settings, H.Secrets, new FakeStartup(), H.Display, new FakeHealthAccount(), new FakeStravaAccount(), H.Control);
+            SettingsPage = new SettingsViewModel(H.Settings, H.Secrets, new FakeStartup(), H.Display, new FakeHealthAccount(), new FakeStravaAccount(), H.Control, H.RemoteSignOut);
             Shell = new ShellViewModel(
                 H.Settings, H.Secrets, Connector, H.Control, H.Hub, new SyncDispatcher(), H.Time, Clipboard, H.Navigation, H.Display,
                 new OverviewViewModel(finance, ai, sites, health, Alerts, H.Navigation), finance, ai, sites, health, SettingsPage);
@@ -229,7 +229,7 @@ public class ShellViewModelTests
 public class SettingsViewModelTests
 {
     private static SettingsViewModel Create(Harness h, FakeStartup? startup = null, FakeHealthAccount? health = null, FakeStravaAccount? strava = null) =>
-        new(h.Settings, h.Secrets, startup ?? new FakeStartup(), h.Display, health ?? new FakeHealthAccount(), strava ?? new FakeStravaAccount(), h.Control);
+        new(h.Settings, h.Secrets, startup ?? new FakeStartup(), h.Display, health ?? new FakeHealthAccount(), strava ?? new FakeStravaAccount(), h.Control, h.RemoteSignOut);
 
     [Fact]
     public async Task Signing_in_with_strava_updates_the_state_and_refreshes_only_strava()
@@ -338,6 +338,94 @@ public class SettingsViewModelTests
         Assert.Equal(1, account.SignOuts);
         Assert.False(vm.HealthSignedIn);
         Assert.Equal([SourceIds.Health], h.Control.Refreshed);
+        Assert.Empty(h.SignOutRequests.Requested); // local collection: the server is not asked
+        Assert.False(vm.HealthMessageIsError);
+        Assert.Contains("o acesso foi revogado", vm.HealthMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_local_sign_out_the_provider_did_not_confirm_says_where_to_remove_the_access()
+    {
+        var h = new Harness();
+        var account = new FakeHealthAccount { IsSignedIn = true, Revokes = false };
+        SettingsViewModel vm = Create(h, health: account);
+
+        await vm.SignOutGoogleCommand.ExecuteAsync(null);
+
+        Assert.False(vm.HealthSignedIn);
+        Assert.True(vm.HealthMessageIsError);
+        Assert.Contains("não confirmou a revogação", vm.HealthMessage, StringComparison.Ordinal);
+        Assert.Contains("myaccount.google.com/connections", vm.HealthMessage, StringComparison.Ordinal);
+    }
+
+    private static Harness RemoteHarness() =>
+        new(new AllstatsSettings { Collection = new CollectionSettings { Mode = CollectionMode.Remote } });
+
+    [Fact]
+    public async Task In_remote_mode_the_server_signs_out_of_google_first_and_the_message_waits_for_its_answer()
+    {
+        Harness h = RemoteHarness();
+        var account = new FakeHealthAccount { IsSignedIn = true, Revokes = false }; // the PC's copy was already dead
+        SettingsViewModel vm = Create(h, health: account);
+
+        await vm.SignOutGoogleCommand.ExecuteAsync(null);
+
+        Assert.Equal([SourceIds.Health], h.SignOutRequests.Requested);
+        Assert.Equal(1, account.SignOuts);
+        Assert.False(vm.HealthSignedIn);
+        Assert.False(vm.HealthMessageIsError);
+        Assert.Contains("no servidor e neste PC", vm.HealthMessage, StringComparison.Ordinal);
+        Assert.Equal(WorkMark.None, vm.HealthMark);
+    }
+
+    [Fact]
+    public async Task In_remote_mode_a_server_that_could_not_delete_the_strava_login_is_an_error_with_the_way_out()
+    {
+        Harness h = RemoteHarness();
+        h.SignOutRequests.Answer = SignOutOutcome.Failed;
+        var account = new FakeStravaAccount { IsSignedIn = true, Revokes = false };
+        SettingsViewModel vm = Create(h, strava: account);
+
+        await vm.SignOutStravaCommand.ExecuteAsync(null);
+
+        Assert.Equal([SourceIds.Strava], h.SignOutRequests.Requested);
+        Assert.True(vm.StravaMessageIsError);
+        Assert.Contains("não conseguiu apagar", vm.StravaMessage, StringComparison.Ordinal);
+        Assert.Contains("strava.com/settings/apps", vm.StravaMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task In_remote_mode_a_server_that_never_answers_ends_the_wait_and_still_forgets_the_pc_copy()
+    {
+        Harness h = RemoteHarness();
+        h.SignOutRequests.Answer = null;
+        var account = new FakeHealthAccount { IsSignedIn = true, Revokes = false };
+        SettingsViewModel vm = Create(h, health: account);
+
+        Task signingOut = vm.SignOutGoogleCommand.ExecuteAsync(null);
+        Assert.False(signingOut.IsCompleted);
+        Assert.Equal(WorkMark.Working, vm.HealthMark);
+        h.Time.Advance(RemoteSignOut.Timeout + RemoteSignOut.PollInterval);
+        await signingOut;
+
+        Assert.Equal(1, account.SignOuts);
+        Assert.True(vm.HealthMessageIsError);
+        Assert.Contains("não respondeu a tempo", vm.HealthMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task In_remote_mode_an_unreachable_server_database_is_reported_and_the_pc_copy_is_forgotten()
+    {
+        Harness h = RemoteHarness();
+        h.SignOutRequests.Failure = new TimeoutException();
+        var account = new FakeHealthAccount { IsSignedIn = true };
+        SettingsViewModel vm = Create(h, health: account);
+
+        await vm.SignOutGoogleCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, account.SignOuts);
+        Assert.False(vm.HealthMessageIsError); // the PC's revocation was confirmed: the shared grant is gone
+        Assert.Contains("Não foi possível falar com o banco do servidor", vm.HealthMessage, StringComparison.Ordinal);
     }
 
     [Fact]

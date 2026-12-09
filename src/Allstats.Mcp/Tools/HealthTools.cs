@@ -244,15 +244,27 @@ public sealed class HealthTools
     {
         string dataType = RequiredType(type);
         (string start, string end) = ToolInput.Range(from, to, _time, MaxPointDays);
-        Page<HealthPointsDocument> page = await _archive
-            .HealthPointsAsync(dataType, start, end, MaxPointDays, cancellationToken).ConfigureAwait(false);
-        List<PointsDayResult> items = page.Items.Select(d =>
+
+        // Day by day, and only while the answer can still hold them: one day of a dense type can take megabytes once
+        // decrypted, and the answer is cut at McpJson.MaxResultChars anyway.
+        var items = new List<PointsDayResult>();
+        long size = 0;
+        bool truncated = false;
+        await foreach (HealthPointsDocument day in _archive.HealthPointsAsync(dataType, start, end, MaxPointDays, cancellationToken).ConfigureAwait(false))
         {
             bool failed = false;
-            JsonNode? points = McpJson.Parse(_fields.Read(d.PointsCipher, HealthPointRepository.PointsContext, ref failed));
-            return new PointsDayResult(d.Day, d.Count, points, failed ? true : null);
-        }).ToList();
-        return McpJson.WriteFitted(items, page.Truncated, (fitted, cut) => new TypedResult<PointsDayResult>(dataType, fitted.Count, cut, fitted));
+            string? json = _fields.Read(day.PointsCipher, HealthPointRepository.PointsContext, ref failed);
+            size += json?.Length ?? 0;
+            if (size > McpJson.MaxResultChars)
+            {
+                truncated = true;
+                break;
+            }
+
+            items.Add(new PointsDayResult(day.Day, day.Count, McpJson.Parse(json), failed ? true : null));
+        }
+
+        return McpJson.WriteFitted(items, truncated, (fitted, cut) => new TypedResult<PointsDayResult>(dataType, fitted.Count, cut, fitted));
     }
 
     private static string RequiredType(string? type) =>

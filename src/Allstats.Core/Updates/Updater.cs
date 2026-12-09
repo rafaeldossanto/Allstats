@@ -24,8 +24,10 @@ public enum UpdateStage
 
 /// <summary>
 /// Looks for a newer Allstats when the app opens and every 24 hours (unless switched off in the settings), and installs it
-/// only when asked: downloads the installer to a temporary folder, checks it against the release's SHA-256 and only then
-/// hands it to <c>launch</c>. An installer whose hash does not match is deleted and never run.
+/// only when asked: downloads the installer to a temporary folder, checks it against the SHA-256 the owner signed and only
+/// then hands it to <c>launch</c>. Only a release whose signature verifies with the key built into the app
+/// (<see cref="ReleaseSigningKey"/>) is offered; an installer whose hash does not match is deleted and never run. A build
+/// without the key never looks for updates.
 /// </summary>
 public sealed class Updater : IDisposable
 {
@@ -43,6 +45,7 @@ public sealed class Updater : IDisposable
     private readonly ISettingsStore _settings;
     private readonly TimeProvider _time;
     private readonly Version _current;
+    private readonly ReleaseSigningKey? _key;
     private readonly Action<string> _launch;
     private readonly string _downloads;
     private readonly CancellationTokenSource _stop = new();
@@ -54,6 +57,7 @@ public sealed class Updater : IDisposable
     /// <param name="settings">The settings (the switch that turns the checks off).</param>
     /// <param name="time">The clock and timers.</param>
     /// <param name="current">The version that is running.</param>
+    /// <param name="signingKey">The owner's release signing key built into the app; <c>null</c> turns the updates off.</param>
     /// <param name="launch">Runs the checked installer (and quits the app).</param>
     /// <param name="downloadDirectory">Where the installer is downloaded; a temporary folder by default.</param>
     public Updater(
@@ -62,6 +66,7 @@ public sealed class Updater : IDisposable
         ISettingsStore settings,
         TimeProvider time,
         Version current,
+        ReleaseSigningKey? signingKey,
         Action<string> launch,
         string? downloadDirectory = null)
     {
@@ -70,6 +75,7 @@ public sealed class Updater : IDisposable
         _settings = settings;
         _time = time;
         _current = current;
+        _key = signingKey;
         _launch = launch;
         _downloads = downloadDirectory ?? Path.Combine(Path.GetTempPath(), "Allstats-update");
     }
@@ -110,12 +116,13 @@ public sealed class Updater : IDisposable
     }
 
     /// <summary>
-    /// Asks the source for a newer release. Does nothing, and never touches the network, while the checks are off.
-    /// A failure (no network) leaves everything as it was.
+    /// Asks the source for a newer release. Does nothing, and never touches the network, while the checks are off or the
+    /// app has no release signing key. A failure (no network) leaves everything as it was, and a release the owner did not
+    /// sign is never offered.
     /// </summary>
     public async Task CheckAsync()
     {
-        if (!CheckEnabled || Stage is UpdateStage.Downloading or UpdateStage.Installing)
+        if (!CheckEnabled || _key is null || Stage is UpdateStage.Downloading or UpdateStage.Installing)
         {
             return;
         }
@@ -134,7 +141,7 @@ public sealed class Updater : IDisposable
             return;
         }
 
-        if (update is null || update == Available)
+        if (update is null || update == Available || !ReleaseSignature.Verify(_key, update.Version, update.Sha256, update.Signature))
         {
             return;
         }
@@ -214,18 +221,20 @@ public sealed class Updater : IDisposable
             }
         }
 
-        // The file runs with the user's rights: only the exact bytes the release announced may run.
+        // The file runs with the user's rights: only the exact bytes the owner signed may run, checked again on the file.
         await using (FileStream written = File.OpenRead(installer))
         {
             string actual = Convert.ToHexString(await SHA256.HashDataAsync(written, _stop.Token));
-            if (string.Equals(actual, update.Sha256, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(actual, update.Sha256, StringComparison.OrdinalIgnoreCase)
+                && _key is not null
+                && ReleaseSignature.Verify(_key, update.Version, actual, update.Signature))
             {
                 return installer;
             }
         }
 
         File.Delete(installer);
-        throw new InvalidDataException("The downloaded installer does not match the SHA-256 of the release.");
+        throw new InvalidDataException("The downloaded installer does not match the signed SHA-256 of the release.");
     }
 
     /// <summary>Moves on and says so; while downloading, only each whole percent is announced.</summary>

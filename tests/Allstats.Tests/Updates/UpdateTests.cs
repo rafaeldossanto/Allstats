@@ -35,10 +35,35 @@ internal sealed class FakeUpdateSource : IUpdateSource
     }
 }
 
+/// <summary>A release signing key made for the tests (never the owner's), and its public half as the app would carry it.</summary>
+internal static class TestSigner
+{
+    private static readonly ECDsa Owner = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+
+    public static ReleaseSigningKey Key { get; } = ReleaseSigningKey.FromPem(Owner.ExportSubjectPublicKeyInfoPem());
+
+    public static string Sign(Version version, string sha256)
+    {
+        lock (Owner)
+        {
+            return ReleaseSignature.Sign(Owner, version, sha256);
+        }
+    }
+
+    public static string SignWithAnotherKey(Version version, string sha256)
+    {
+        using ECDsa other = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        return ReleaseSignature.Sign(other, version, sha256);
+    }
+}
+
 public class GitHubReleasesTests
 {
     private const string Repository = "example/allstats";
     private const string Digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private static readonly string Signature = Convert.ToBase64String(new byte[64]);
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static string Release(
         string tag = "v1.2.0",
@@ -46,17 +71,22 @@ public class GitHubReleasesTests
         bool prerelease = false,
         string installerUrl = "https://github.com/example/allstats/releases/download/v1.2.0/Allstats-Setup.exe",
         string? digest = Digest,
-        bool withChecksumAsset = false)
+        bool withChecksumAsset = false,
+        bool withSignatureAsset = true)
     {
         string digestJson = digest is null ? string.Empty : $", \"digest\": \"{digest}\"";
         string checksum = withChecksumAsset
             ? ", { \"name\": \"Allstats-Setup.exe.sha256\", \"browser_download_url\": \"https://github.com/example/allstats/releases/download/v1.2.0/Allstats-Setup.exe.sha256\" }"
+            : string.Empty;
+        string signature = withSignatureAsset
+            ? ", { \"name\": \"Allstats-Setup.exe.sig\", \"browser_download_url\": \"https://github.com/example/allstats/releases/download/v1.2.0/Allstats-Setup.exe.sig\" }"
             : string.Empty;
         return $$"""
             { "tag_name": "{{tag}}", "draft": {{draft.ToString().ToLowerInvariant()}}, "prerelease": {{prerelease.ToString().ToLowerInvariant()}},
               "assets": [
                 { "name": "Allstats-Setup.exe", "browser_download_url": "{{installerUrl}}"{{digestJson}} }
                 {{checksum}}
+                {{signature}}
               ] }
             """;
     }
@@ -71,6 +101,17 @@ public class GitHubReleasesTests
 
     private static HttpResponseMessage Json(string json, HttpStatusCode status = HttpStatusCode.OK) =>
         new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+    // The API answers with the release; the files of the release answer by their name (the signature by default).
+    private static Func<HttpRequestMessage, HttpResponseMessage> Serve(string release, string? checksum = null, string? signature = null) => request =>
+    {
+        string path = request.RequestUri!.AbsolutePath;
+        string? text = request.RequestUri.Host == "api.github.com" ? release
+            : path.EndsWith(".sha256", StringComparison.Ordinal) ? checksum
+            : path.EndsWith(".sig", StringComparison.Ordinal) ? signature ?? Signature
+            : null;
+        return text is null ? new HttpResponseMessage(HttpStatusCode.NotFound) : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(text) };
+    };
 
     // ---- comparing versions ----
 
@@ -122,6 +163,7 @@ public class GitHubReleasesTests
         Assert.Equal(new Version(1, 2, 0), candidate.Version);
         Assert.Equal("Allstats-Setup.exe", candidate.Installer.Segments[^1]);
         Assert.Equal(Digest["sha256:".Length..].ToUpperInvariant(), candidate.Digest);
+        Assert.Equal("Allstats-Setup.exe.sig", candidate.SignatureFile?.Segments[^1]);
     }
 
     [Fact]
@@ -168,17 +210,19 @@ public class GitHubReleasesTests
     [Fact]
     public async Task It_asks_the_public_api_for_the_latest_release_without_any_token()
     {
-        (GitHubReleases source, FakeHandler handler) = Source(_ => Json(Release()));
+        (GitHubReleases source, FakeHandler handler) = Source(Serve(Release()));
 
         AvailableUpdate? update = await source.NewerThanAsync(new Version(1, 0, 0), TestContext.Current.CancellationToken);
 
-        HttpRequestMessage request = Assert.Single(handler.Requests);
-        Assert.Equal("https://api.github.com/repos/example/allstats/releases/latest", request.RequestUri!.ToString());
-        Assert.Null(request.Headers.Authorization);
-        Assert.False(request.Headers.Contains("Cookie"));
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal("https://api.github.com/repos/example/allstats/releases/latest", handler.Requests[0].RequestUri!.ToString());
+        Assert.EndsWith("/Allstats-Setup.exe.sig", handler.Requests[1].RequestUri!.ToString(), StringComparison.Ordinal);
+        Assert.All(handler.Requests, request => Assert.Null(request.Headers.Authorization));
+        Assert.All(handler.Requests, request => Assert.False(request.Headers.Contains("Cookie")));
         Assert.NotNull(update);
         Assert.Equal(new Version(1, 2, 0), update.Version);
         Assert.Equal(64, update.Sha256.Length);
+        Assert.Equal(Signature, update.Signature);
     }
 
     [Fact]
@@ -206,14 +250,11 @@ public class GitHubReleasesTests
     public async Task Without_a_digest_it_reads_the_checksum_file_of_the_release()
     {
         string hash = new('a', 64);
-        (GitHubReleases source, FakeHandler handler) = Source(request =>
-            request.RequestUri!.Host == "api.github.com"
-                ? Json(Release(digest: null, withChecksumAsset: true))
-                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(hash + "  Allstats-Setup.exe\n") });
+        (GitHubReleases source, FakeHandler handler) = Source(Serve(Release(digest: null, withChecksumAsset: true), checksum: hash + "  Allstats-Setup.exe\n"));
 
         AvailableUpdate? update = await source.NewerThanAsync(new Version(1, 0, 0), TestContext.Current.CancellationToken);
 
-        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal(3, handler.Requests.Count);
         Assert.Equal(hash.ToUpperInvariant(), update?.Sha256);
     }
 
@@ -228,12 +269,39 @@ public class GitHubReleasesTests
     [Fact]
     public async Task A_checksum_file_that_is_not_a_hash_offers_nothing()
     {
-        (GitHubReleases source, _) = Source(request =>
-            request.RequestUri!.Host == "api.github.com"
-                ? Json(Release(digest: null, withChecksumAsset: true))
-                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html>not found</html>") });
+        (GitHubReleases source, _) = Source(Serve(Release(digest: null, withChecksumAsset: true), checksum: "<html>not found</html>"));
 
         Assert.Null(await source.NewerThanAsync(new Version(1, 0, 0), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_release_without_the_owner_signature_offers_nothing()
+    {
+        (GitHubReleases source, FakeHandler handler) = Source(Serve(Release(withSignatureAsset: false)));
+
+        Assert.Null(await source.NewerThanAsync(new Version(1, 0, 0), Ct));
+        Assert.Single(handler.Requests);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not base64!")]
+    [InlineData("AAAA")]
+    [InlineData("<html>not found</html>")]
+    public async Task A_signature_file_that_holds_no_signature_offers_nothing(string text)
+    {
+        (GitHubReleases source, _) = Source(Serve(Release(), signature: text));
+
+        Assert.Null(await source.NewerThanAsync(new Version(1, 0, 0), Ct));
+    }
+
+    [Fact]
+    public async Task A_signature_file_that_cannot_be_read_offers_nothing()
+    {
+        (GitHubReleases source, _) = Source(request =>
+            request.RequestUri!.Host == "api.github.com" ? Json(Release()) : new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        Assert.Null(await source.NewerThanAsync(new Version(1, 0, 0), Ct));
     }
 
     [Theory]
@@ -286,6 +354,7 @@ public sealed class UpdaterTests : IDisposable
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 3, 9, 0, 0, TimeSpan.Zero));
     private readonly List<string> _launched = [];
     private FakeHandler _downloads = new(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(InstallerBytes) });
+    private ReleaseSigningKey? _key = TestSigner.Key;
 
     public void Dispose()
     {
@@ -295,13 +364,22 @@ public sealed class UpdaterTests : IDisposable
         }
     }
 
-    private static AvailableUpdate Update(byte[]? bytes = null, Version? version = null) => new(
-        version ?? new Version(1, 2, 0),
-        new Uri("https://github.com/example/allstats/releases/download/v1.2.0/Allstats-Setup.exe"),
-        Convert.ToHexString(SHA256.HashData(bytes ?? InstallerBytes)));
+    // A release the owner signed: the version and the SHA-256 of the installer it announces.
+    private static AvailableUpdate Update(byte[]? bytes = null, Version? version = null)
+    {
+        Version announced = version ?? new Version(1, 2, 0);
+        string sha256 = Convert.ToHexString(SHA256.HashData(bytes ?? InstallerBytes));
+        return new AvailableUpdate(
+            announced,
+            new Uri("https://github.com/example/allstats/releases/download/v1.2.0/Allstats-Setup.exe"),
+            sha256,
+            TestSigner.Sign(announced, sha256));
+    }
+
+    private static string Sha256Of(string text) => Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(text)));
 
     private Updater Create(Version? current = null) => new(
-        _source, new HttpClient(_downloads), _settings, _time, current ?? new Version(1, 0, 0), _launched.Add, _folder);
+        _source, new HttpClient(_downloads), _settings, _time, current ?? new Version(1, 0, 0), _key, _launched.Add, _folder);
 
     // ---- when it checks ----
 
@@ -419,6 +497,78 @@ public sealed class UpdaterTests : IDisposable
         await updater.CheckAsync();
 
         Assert.Equal(1, changes);
+    }
+
+    // ---- the owner's signature ----
+
+    [Fact]
+    public async Task A_release_signed_with_another_key_is_never_offered()
+    {
+        AvailableUpdate update = Update();
+        _source.Result = update with { Signature = TestSigner.SignWithAnotherKey(update.Version, update.Sha256) };
+        using Updater updater = Create();
+
+        await updater.CheckAsync();
+
+        Assert.Equal(UpdateStage.None, updater.Stage);
+        Assert.Null(updater.Available);
+    }
+
+    [Fact]
+    public async Task A_signature_moved_to_another_version_is_never_offered()
+    {
+        AvailableUpdate older = Update(version: new Version(1, 1, 0));
+        _source.Result = older with { Version = new Version(1, 2, 0) };
+        using Updater updater = Create();
+
+        await updater.CheckAsync();
+
+        Assert.Null(updater.Available);
+    }
+
+    [Fact]
+    public async Task An_installer_swapped_after_signing_is_never_offered_nor_downloaded()
+    {
+        // Whoever changes the release on GitHub can swap the installer and its hash, but not the owner's signature.
+        _source.Result = Update() with { Sha256 = Sha256Of("another installer") };
+        using Updater updater = Create();
+
+        await updater.CheckAsync();
+        await updater.InstallAsync();
+
+        Assert.Null(updater.Available);
+        Assert.Empty(_downloads.Requests);
+        Assert.Empty(_launched);
+    }
+
+    [Fact]
+    public async Task A_broken_signature_is_never_offered()
+    {
+        AvailableUpdate update = Update();
+        byte[] signature = Convert.FromBase64String(update.Signature);
+        signature[7] ^= 1;
+        _source.Result = update with { Signature = Convert.ToBase64String(signature) };
+        using Updater updater = Create();
+
+        await updater.CheckAsync();
+
+        Assert.Null(updater.Available);
+    }
+
+    [Fact]
+    public async Task Without_the_release_key_the_updater_never_looks_for_updates()
+    {
+        _key = null;
+        _source.Result = Update();
+        using Updater updater = Create();
+
+        updater.Start();
+        await updater.CheckAsync();
+        _time.Advance(Updater.FirstCheckAfter);
+        _time.Advance(Updater.CheckEvery);
+
+        Assert.Equal(0, _source.Calls);
+        Assert.Equal(UpdateStage.None, updater.Stage);
     }
 
     // ---- installing ----

@@ -44,6 +44,7 @@ public static class AllstatsDataServiceCollectionExtensions
         services.TryAddSingleton<SyncRunRepository>();
         services.TryAddSingleton<ISyncRunStore>(sp => sp.GetRequiredService<SyncRunRepository>());
         services.TryAddSingleton<ICollectorLeaseStore, CollectorLeaseRepository>();
+        services.TryAddSingleton<ISignOutRequestStore, SignOutRequestRepository>();
         services.TryAddSingleton<MetaRepository>();
         services.TryAddSingleton<IDataKeyMarkStore>(sp => sp.GetRequiredService<MetaRepository>());
 

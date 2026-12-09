@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Threading.RateLimiting;
 using Allstats.Core;
 using Allstats.Core.Config;
@@ -7,6 +8,7 @@ using Allstats.Mcp.Guide;
 using Allstats.Mcp.Hosting;
 using Allstats.Mcp.Tools;
 using Microsoft.AspNetCore.HttpOverrides;
+using IPNetwork = System.Net.IPNetwork;
 
 namespace Allstats.Mcp;
 
@@ -21,6 +23,15 @@ public static class McpApp
 
     /// <summary>Largest request body accepted.</summary>
     public const long MaxRequestBodyBytes = 1024 * 1024;
+
+    /// <summary>
+    /// Requests the server runs at once. More wait, up to <see cref="MaxQueuedRequests"/>, and the rest get 429: a burst of
+    /// heavy tool calls cannot take all the memory of a small instance.
+    /// </summary>
+    public const int MaxConcurrentRequests = 4;
+
+    /// <summary>Requests that may wait for one of the <see cref="MaxConcurrentRequests"/>.</summary>
+    public const int MaxQueuedRequests = 32;
 
     /// <summary>What the server tells the assistant when it connects.</summary>
     public const string Instructions =
@@ -66,20 +77,31 @@ public static class McpApp
         services.AddSingleton<SourceStatusReader>();
         services.AddHostedService<ReadOnlyStartup>();
 
+        // Two limits, both before any work is done: requests per client address per minute, and requests at once for the
+        // whole server (the liveness check is left out of the second, so a busy server still answers it).
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-            {
-                McpServerConfig config = context.RequestServices.GetRequiredService<McpServerConfig>();
-                string client = ClientAddress(context);
-                return RateLimitPartition.GetFixedWindowLimiter(client, _ => new FixedWindowRateLimiterOptions
+            options.GlobalLimiter = PartitionedRateLimiter.CreateChained(
+                PartitionedRateLimiter.Create<HttpContext, string>(context =>
                 {
-                    PermitLimit = config.RequestsPerMinute,
-                    Window = TimeSpan.FromMinutes(1),
-                    QueueLimit = 0,
-                });
-            });
+                    McpServerConfig config = context.RequestServices.GetRequiredService<McpServerConfig>();
+                    return RateLimitPartition.GetFixedWindowLimiter(ClientAddress(context), _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = config.RequestsPerMinute,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                    });
+                }),
+                PartitionedRateLimiter.Create<HttpContext, string>(context =>
+                    context.Request.Path.Equals(HealthPath, StringComparison.OrdinalIgnoreCase)
+                        ? RateLimitPartition.GetNoLimiter("health")
+                        : RateLimitPartition.GetConcurrencyLimiter("server", _ => new ConcurrencyLimiterOptions
+                        {
+                            PermitLimit = MaxConcurrentRequests,
+                            QueueLimit = MaxQueuedRequests,
+                            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                        })));
         });
 
         services
@@ -105,18 +127,35 @@ public static class McpApp
         McpServerConfig config = app.Services.GetRequiredService<McpServerConfig>();
         if (config.TrustProxy)
         {
-            var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto };
-            // Behind the cloud load balancer, whose address is not known in advance. Only enabled by ALLSTATS_MCP_TRUST_PROXY.
+            // Behind a known proxy (Caddy on the cloud instance): X-Forwarded-For counts only on connections from
+            // ALLSTATS_MCP_TRUSTED_PROXIES; any other caller keeps the address it connects from.
+            var forwarded = new ForwardedHeadersOptions
+            {
+                ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+                ForwardLimit = 1,
+            };
             forwarded.KnownIPNetworks.Clear();
             forwarded.KnownProxies.Clear();
-            forwarded.ForwardLimit = 1;
+            foreach (IPNetwork proxy in config.TrustedProxies)
+            {
+                forwarded.KnownIPNetworks.Add(proxy);
+                if (proxy.BaseAddress.AddressFamily == AddressFamily.InterNetwork)
+                {
+                    // Kestrel listens on IPv6 and IPv4 at once, so an IPv4 proxy may show as ::ffff:a.b.c.d.
+                    forwarded.KnownIPNetworks.Add(new IPNetwork(proxy.BaseAddress.MapToIPv6(), 96 + proxy.PrefixLength));
+                }
+            }
+
             app.UseForwardedHeaders(forwarded);
         }
 
+        // The access log wraps everything but never reads the body. The JSON-RPC method and tool name it writes come from
+        // JsonRpcPeekMiddleware, which runs after the token check: the body of a caller without the token is never parsed.
         app.UseMiddleware<AccessLogMiddleware>();
         app.UseRateLimiter();
         app.MapGet(HealthPath, () => Results.Text("ok"));
         app.UseMiddleware<BearerAuthMiddleware>();
+        app.UseMiddleware<JsonRpcPeekMiddleware>();
         app.MapMcp(McpPath);
         app.MapFallback(() => Results.NotFound());
     }

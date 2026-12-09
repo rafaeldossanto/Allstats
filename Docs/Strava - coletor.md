@@ -27,7 +27,7 @@ Quem baixar o Allstats cria o próprio app no Strava: não existe um cliente emb
 | 4 | Fecha o listener e troca o código em `POST https://www.strava.com/oauth/token` (formulário: `client_id`, `client_secret`, `code`, `grant_type=authorization_code`). |
 | 5 | Grava só o **refresh token** no cofre (`Allstats:StravaRefreshToken`). O access token (6 h) fica na memória e é renovado com `grant_type=refresh_token` antes de vencer. **O Strava pode trocar o refresh token a cada renovação**: o Allstats grava sempre o último que recebeu. |
 
-**Sair** apaga o refresh token e chama `POST https://www.strava.com/oauth/deauthorize` (o app some de "Meus apps" no Strava). Um refresh recusado (400/401) apaga o token e a fonte passa a "entre de novo"; o aviso "Entre de novo no Strava" aparece na Visão geral.
+**Sair** apaga o refresh token e chama `POST https://www.strava.com/oauth/deauthorize` (o app some de "Meus apps" no Strava). A mensagem diz se o Strava confirmou; se não confirmou, ela fica em vermelho e aponta `strava.com/settings/apps`. No modo "Coleta no servidor", o worker sai primeiro, porque o token que vale é o dele, trocado a cada renovação (`Docs/Servidor.md`, "Sair de uma conta no modo remoto"). Um refresh recusado (400/401) apaga o token e a fonte passa a "entre de novo"; o aviso "Entre de novo no Strava" aparece na Visão geral.
 
 Nunca vão para log, mensagem, tela ou URL: o código, os tokens e o Client Secret. As mensagens são textos fixos em português.
 

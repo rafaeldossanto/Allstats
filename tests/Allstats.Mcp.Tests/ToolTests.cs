@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Allstats.Data;
+using Allstats.Data.Archive;
 using Allstats.Data.Documents;
 using Allstats.Mcp.Tests.Support;
 using MongoDB.Driver;
@@ -239,6 +240,26 @@ public sealed class ToolTests(MongoFixture mongo)
     }
 
     [Fact]
+    public async Task Activity_lists_leave_the_raw_json_in_the_database()
+    {
+        await using McpHost host = await new McpHost(mongo).InitializedAsync();
+        await Seed.AllAsync(host);
+        var archive = host.Repo<ArchiveReader>();
+
+        Page<StravaActivityDocument> page = await archive.StravaActivitiesAsync("2026-03-01", "2026-03-20", 10, TestContext.Current.CancellationToken);
+        StravaActivityDocument? whole = await archive.StravaActivityAsync(9001, TestContext.Current.CancellationToken);
+
+        StravaActivityDocument listed = page.Items.Single(a => a.ActivityId == 9001);
+        Assert.True(listed.HasDetail);
+        Assert.Equal(5000, listed.DistanceMeters);
+        Assert.NotNull(listed.NameCipher);
+        Assert.Null(listed.DetailCipher);
+        Assert.Equal("", listed.SummaryCipher);
+        Assert.NotNull(whole!.DetailCipher);
+        Assert.NotEqual("", whole.SummaryCipher);
+    }
+
+    [Fact]
     public async Task Strava_tools_never_return_places()
     {
         (McpHost host, HttpClient client) = await StartAsync();
@@ -254,14 +275,27 @@ public sealed class ToolTests(MongoFixture mongo)
             Assert.DoesNotContain("latlng", text);
             Assert.DoesNotContain("polyline", text);
             Assert.DoesNotContain("\"athlete\"", text);
+            string[] places = ["Cidade Exemplo", "Estado Exemplo", "Pais Exemplo", "Rua Exemplo", "America/Exemplo", "Subida Exemplo", "latitude", "location", "timezone", "description", "\"id\":77"];
+            Assert.All(places, place => Assert.DoesNotContain(place, text, StringComparison.Ordinal));
+
             Assert.Equal("Relógio Exemplo", detail.GetProperty("detail").GetProperty("device_name").GetString());
+            Assert.Equal("Lap 1", detail.GetProperty("detail").GetProperty("laps")[0].GetProperty("name").GetString());
+            JsonElement effort = detail.GetProperty("detail").GetProperty("segment_efforts")[0];
+            Assert.Equal(120, effort.GetProperty("elapsed_time").GetInt32());
+            Assert.Equal(800, effort.GetProperty("segment").GetProperty("distance").GetDouble());
+            Assert.False(effort.TryGetProperty("name", out _));
             JsonElement heartRate = detail.GetProperty("streams").EnumerateArray().Single();
             Assert.Equal("heartrate", heartRate.GetProperty("type").GetString());
             Assert.Equal(150, heartRate.GetProperty("mean").GetDouble());
             Assert.Equal(160, heartRate.GetProperty("max").GetDouble());
 
             JsonElement athlete = await McpHost.CallAsync(client, "strava_athlete");
-            Assert.Equal("Tênis Exemplo", athlete.GetProperty("profile").GetProperty("shoes")[0].GetProperty("name").GetString());
+            JsonElement profile = athlete.GetProperty("profile");
+            Assert.Equal("Tênis Exemplo", profile.GetProperty("shoes")[0].GetProperty("name").GetString());
+            Assert.Equal("Ana", profile.GetProperty("firstname").GetString());
+            Assert.Equal(["firstname", "shoes"], profile.EnumerateObject().Select(p => p.Name));
+            Assert.DoesNotContain("Cidade Exemplo", athlete.GetRawText());
+            Assert.DoesNotContain("Clube", athlete.GetRawText());
             Assert.Equal(10, athlete.GetProperty("stats").GetProperty("all_run_totals").GetProperty("count").GetInt32());
 
             (bool missing, string message) = await McpHost.CallRawAsync(client, "strava_activity", new { activity_id = 1 });

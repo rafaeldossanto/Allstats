@@ -135,4 +135,60 @@ public sealed class RulesTests
         Assert.Equal([150d, 350d], halved.Series);
         Assert.Equal(4, halved.Samples);
     }
+
+    [Fact]
+    public void A_shape_keeps_only_its_fields_each_with_the_kind_it_names()
+    {
+        JsonShape shape = JsonShape.Values("a", "b").With("c", JsonShape.Values("d"));
+
+        JsonNode? kept = shape.Apply(JsonNode.Parse("""{"a":1,"b":{"x":1},"c":[{"d":2,"e":3},5],"z":"novo campo"}"""));
+
+        Assert.Equal("""{"a":1,"c":[{"d":2}]}""", kept!.ToJsonString());
+        Assert.Null(shape.Apply(JsonValue.Create(1)));
+        Assert.Null(shape.Apply(null));
+    }
+
+    [Fact]
+    public void An_activity_keeps_its_numbers_and_loses_every_place()
+    {
+        JsonNode? kept = StravaFields.Activity.Apply(JsonNode.Parse("""
+            {"id":9,"name":"Corrida","distance":5000,"sport_type":"Run","timezone":"(GMT-03:00) America/Exemplo","utc_offset":-10800,
+             "start_latlng":[-23.5,-46.6],"end_latlng":[-23.6,-46.7],"map":{"id":"a9","summary_polyline":"abc"},
+             "location_city":"Cidade Exemplo","location_state":"Estado Exemplo","location_country":"Pais Exemplo",
+             "description":"Volta pela Rua Exemplo","embed_token":"token-exemplo","photos":{"count":1},"athlete":{"id":1},
+             "gear":{"id":"g1","name":"Tênis Exemplo","distance":42000},
+             "laps":[{"name":"Lap 1","distance":5000,"athlete":{"id":1},"activity":{"id":9}}],
+             "best_efforts":[{"name":"1k","elapsed_time":290,"segment":{"id":5}}],
+             "segment_efforts":[{"name":"Subida Exemplo","elapsed_time":120,"segment":{"id":77,"name":"Subida Exemplo","city":"Cidade Exemplo",
+               "state":"Estado Exemplo","country":"Pais Exemplo","start_latlng":[1,2],"distance":800,"average_grade":4.5}}]}
+            """));
+
+        Assert.Equal(
+            """{"id":9,"name":"Corrida","distance":5000,"sport_type":"Run","gear":{"id":"g1","name":"Tênis Exemplo","distance":42000},"laps":[{"name":"Lap 1","distance":5000}],"best_efforts":[{"name":"1k","elapsed_time":290}],"segment_efforts":[{"elapsed_time":120,"segment":{"distance":800,"average_grade":4.5}}]}""",
+            kept!.ToJsonString(new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+    }
+
+    [Fact]
+    public void The_profile_keeps_the_athlete_and_the_gear_and_loses_every_place()
+    {
+        JsonNode? kept = StravaFields.Profile.Apply(JsonNode.Parse("""
+            {"id":1,"username":"ana-exemplo","firstname":"Ana","city":"Cidade Exemplo","state":"Estado Exemplo","country":"Pais Exemplo",
+             "bio":"Corro na Praia Exemplo","profile":"https://example.com/foto.jpg","weight":60.5,"measurement_preference":"meters",
+             "clubs":[{"name":"Clube Exemplo","city":"Cidade Exemplo"}],"shoes":[{"id":"g1","name":"Tênis Exemplo","distance":42000,"primary":true}]}
+            """));
+
+        Assert.Equal(
+            """{"firstname":"Ana","weight":60.5,"measurement_preference":"meters","shoes":[{"id":"g1","name":"Tênis Exemplo","distance":42000,"primary":true}]}""",
+            kept!.ToJsonString(new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+    }
+
+    [Fact]
+    public void Totals_and_zones_keep_their_numbers()
+    {
+        JsonNode? stats = StravaFields.Stats.Apply(JsonNode.Parse("""{"biggest_ride_distance":80000,"ytd_run_totals":{"count":40,"distance":300000},"novo":{"x":1}}"""));
+        JsonNode? zones = StravaFields.Zones.Apply(JsonNode.Parse("""{"heart_rate":{"custom_zones":false,"zones":[{"min":0,"max":120}]},"power":{"zones":[{"min":0,"max":150}]}}"""));
+
+        Assert.Equal("""{"biggest_ride_distance":80000,"ytd_run_totals":{"count":40,"distance":300000}}""", stats!.ToJsonString());
+        Assert.Equal("""{"heart_rate":{"custom_zones":false,"zones":[{"min":0,"max":120}]},"power":{"zones":[{"min":0,"max":150}]}}""", zones!.ToJsonString());
+    }
 }

@@ -1,0 +1,33 @@
+# Images are pinned by digest and actions by commit SHA, so nothing moves on its own: Dependabot proposes the updates,
+# once a month, as pull requests against dev. Major versions (MongoDB, .NET, Caddy) are moved by hand.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /src/Allstats.Mcp
+    target-branch: dev
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: docker
+    directory: /src/Allstats.Worker
+    target-branch: dev
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: docker-compose
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly

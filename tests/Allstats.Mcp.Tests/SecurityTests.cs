@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using Allstats.Core.Config;
 using Allstats.Core.Security;
@@ -62,6 +63,103 @@ public sealed class SecurityTests(MongoFixture mongo)
         }
 
         Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.TooManyRequests], statuses);
+    }
+
+    [Fact]
+    public async Task The_body_of_a_caller_without_the_token_is_never_read()
+    {
+        await using McpHost host = await new McpHost(mongo).InitializedAsync();
+        HttpClient client = host.StartServer();
+
+        HttpResponseMessage refused = await client.SendAsync(
+            McpHost.Rpc("tools/call", new { name = "allstats_status", arguments = new { } }, token: "wrong"), TestContext.Current.CancellationToken);
+        await McpHost.CallRawAsync(client, "allstats_status");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+        string[] log = host.AccessLog();
+        Assert.Single(log, l => l.Contains("POST /mcp rpc=- tool=- status=401", StringComparison.Ordinal));
+        Assert.Single(log, l => l.Contains("POST /mcp rpc=tools/call tool=allstats_status status=200", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_body_over_the_peek_limit_is_served_and_logged_without_its_method()
+    {
+        await using McpHost host = await new McpHost(mongo).InitializedAsync();
+        HttpClient client = host.StartServer();
+        string padding = new('x', Allstats.Mcp.Hosting.JsonRpcPeekMiddleware.MaxPeekBytes);
+
+        // Without Content-Length, so the size is known only by reading: the peek stops one byte past the limit.
+        HttpResponseMessage small = await client.SendAsync(await WithoutLengthAsync(McpHost.Rpc("tools/list")), TestContext.Current.CancellationToken);
+        HttpResponseMessage large = await client.SendAsync(
+            await WithoutLengthAsync(McpHost.Rpc("tools/list", new { _meta = new { padding } })), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, small.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, large.StatusCode);
+        Assert.Contains("\"tools\"", await large.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        string[] log = host.AccessLog();
+        Assert.Single(log, l => l.Contains("POST /mcp rpc=tools/list tool=- status=200", StringComparison.Ordinal));
+        Assert.Single(log, l => l.Contains("POST /mcp rpc=- tool=- status=200", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Requests_over_the_concurrency_limit_wait_their_turn()
+    {
+        await using McpHost host = await new McpHost(mongo).InitializedAsync();
+        HttpClient client = host.StartServer();
+
+        HttpResponseMessage[] responses = await Task.WhenAll(Enumerable.Range(0, McpApp.MaxConcurrentRequests * 3)
+            .Select(_ => client.SendAsync(McpHost.Rpc("tools/list"), TestContext.Current.CancellationToken)));
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+    }
+
+    [Fact]
+    public async Task A_forwarded_address_counts_only_from_the_trusted_proxy()
+    {
+        await using McpHost host = await new McpHost(mongo).InitializedAsync();
+        HttpClient client = host.StartServer(new()
+        {
+            [McpServerConfig.TrustProxyVariable] = "true",
+            [McpServerConfig.TrustedProxiesVariable] = "10.250.89.2",
+        });
+
+        await client.SendAsync(Health(peer: "203.0.113.9", forwardedFor: "198.51.100.7"), TestContext.Current.CancellationToken);
+        await client.SendAsync(Health(peer: "::ffff:10.250.89.2", forwardedFor: "198.51.100.8"), TestContext.Current.CancellationToken);
+
+        string[] log = host.AccessLog();
+        Assert.Single(log, l => l.Contains("client=203.0.113.9", StringComparison.Ordinal));
+        Assert.DoesNotContain(log, l => l.Contains("client=198.51.100.7", StringComparison.Ordinal));
+        Assert.Single(log, l => l.Contains("client=198.51.100.8", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("10")]
+    [InlineData("proxy.example.com")]
+    [InlineData("10.250.89.2/29")]
+    public void Trusting_a_proxy_needs_its_address(string proxies)
+    {
+        var error = Assert.Throws<AllstatsConfigurationException>(() => McpServerConfig.FromEnvironment(new FakeEnvironment(new()
+        {
+            [McpServerConfig.TokenHashVariable] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData("abc"u8)),
+            [McpServerConfig.TrustProxyVariable] = "true",
+            [McpServerConfig.TrustedProxiesVariable] = proxies,
+        })));
+
+        Assert.Contains(McpServerConfig.TrustedProxiesVariable, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Trusted_proxies_are_addresses_or_ranges()
+    {
+        McpServerConfig config = McpServerConfig.FromEnvironment(new FakeEnvironment(new()
+        {
+            [McpServerConfig.TokenHashVariable] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData("abc"u8)),
+            [McpServerConfig.TrustProxyVariable] = "true",
+            [McpServerConfig.TrustedProxiesVariable] = "10.250.89.2, 172.18.0.0/16,::1",
+        }));
+
+        Assert.Equal(["10.250.89.2/32", "172.18.0.0/16", "::1/128"], config.TrustedProxies.Select(n => n.ToString()));
     }
 
     [Fact]
@@ -166,6 +264,33 @@ public sealed class SecurityTests(MongoFixture mongo)
             McpServerConfig.FromEnvironment(new FakeEnvironment(new() { [McpServerConfig.TokenHashVariable] = value })));
 
         Assert.DoesNotContain(value, error.Message);
+    }
+
+    private static HttpRequestMessage Health(string peer, string forwardedFor)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, McpApp.HealthPath);
+        request.Headers.Add(FakePeerStartupFilter.Header, peer);
+        request.Headers.Add("X-Forwarded-For", forwardedFor);
+        return request;
+    }
+
+    private static async Task<HttpRequestMessage> WithoutLengthAsync(HttpRequestMessage request)
+    {
+        byte[] body = await request.Content!.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
+        request.Content = new UnknownLengthContent(body);
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        return request;
+    }
+
+    private sealed class UnknownLengthContent(byte[] body) : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context) => stream.WriteAsync(body).AsTask();
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
     }
 
     [Fact]

@@ -117,4 +117,75 @@ public sealed class AwsSecretsManagerVaultTests
 
         Assert.Null(_vault.Read("PluggyClientId"));
     }
+
+    [Fact]
+    public void The_worker_vault_never_asks_aws_for_a_key_the_role_cannot_read()
+    {
+        var vault = new AwsSecretsManagerVault(_client, "allstats/", _time, AwsSecretsManagerVault.WorkerKeys, AwsSecretsManagerVault.WorkerWritableKeys);
+        _aws.Secrets["allstats/DataKey"] = "fake-data-key";
+        _aws.Secrets["allstats/PluggyClientId"] = "fake-client-id";
+        var store = new SecretStore(vault, new FakeEnvironment()
+            .Set("ALLSTATS_DATA_KEY", "from-env")
+            .Set("ALLSTATS_MONGO_URI", "mongodb://example.invalid"));
+
+        Assert.Equal("from-env", store.Get(SecretKey.DataKey)!.Reveal());
+        Assert.Equal("mongodb://example.invalid", store.Get(SecretKey.MongoConnectionString)!.Reveal());
+        Assert.Equal("fake-client-id", store.Get(SecretKey.PluggyClientId)!.Reveal());
+        Assert.Equal(["GetSecretValueAsync"], _aws.Calls);
+    }
+
+    [Fact]
+    public void The_worker_vault_writes_only_the_refresh_tokens()
+    {
+        var vault = new AwsSecretsManagerVault(_client, "allstats/", _time, AwsSecretsManagerVault.WorkerKeys, AwsSecretsManagerVault.WorkerWritableKeys);
+        _aws.Secrets["allstats/StravaRefreshToken"] = "fake-refresh-1";
+        _aws.Secrets["allstats/GoogleRefreshToken"] = "fake-refresh";
+
+        vault.Write("StravaRefreshToken", "fake-refresh-2");
+        vault.Delete("GoogleRefreshToken");
+        var write = Assert.Throws<AllstatsConfigurationException>(() => vault.Write("PluggyClientSecret", "fake"));
+        var delete = Assert.Throws<AllstatsConfigurationException>(() => vault.Delete("DataKey"));
+
+        Assert.Equal("fake-refresh-2", _aws.Secrets["allstats/StravaRefreshToken"]);
+        Assert.Equal(AwsSecretsManagerVault.Tombstone, _aws.Secrets["allstats/GoogleRefreshToken"]);
+        Assert.Equal(["PutSecretValueAsync", "PutSecretValueAsync"], _aws.Calls);
+        Assert.Contains("PluggyClientSecret", write.Message, StringComparison.Ordinal);
+        Assert.Contains("DataKey", delete.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_instance_role_allows_exactly_the_worker_keys()
+    {
+        string template = File.ReadAllText(Path.Combine(RepositoryRoot(), "deploy", "aws", "allstats.yaml"));
+        int reads = template.IndexOf("Sid: ReadSourceSecrets", StringComparison.Ordinal);
+        int writes = template.IndexOf("Sid: UpdateRefreshTokens", StringComparison.Ordinal);
+        int end = template.IndexOf("InstanceProfile:", StringComparison.Ordinal);
+        Assert.True(reads > 0 && writes > reads && end > writes, "The secrets statements of the instance role were not found.");
+
+        Assert.Equal(Names(AwsSecretsManagerVault.WorkerKeys), SecretNames(template[reads..writes]));
+        Assert.Equal(Names(AwsSecretsManagerVault.WorkerWritableKeys), SecretNames(template[writes..end]));
+        Assert.DoesNotContain("secretsmanager:CreateSecret", template, StringComparison.Ordinal);
+        Assert.DoesNotContain("AmazonSSMManagedInstanceCore", template, StringComparison.Ordinal);
+
+        static string[] Names(IEnumerable<SecretKey> keys) => keys.Select(SecretCatalog.VaultName).Order(StringComparer.Ordinal).ToArray();
+
+        static string[] SecretNames(string statement) =>
+            System.Text.RegularExpressions.Regex.Matches(statement, @":secret:\$\{SecretPrefix\}([A-Za-z]+)-\?{6}")
+                .Select(m => m.Groups[1].Value)
+                .Order(StringComparer.Ordinal)
+                .ToArray();
+    }
+
+    private static string RepositoryRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "deploy", "aws", "allstats.yaml")))
+            {
+                return directory.FullName;
+            }
+        }
+
+        throw new InvalidOperationException("The repository root was not found above the test folder.");
+    }
 }

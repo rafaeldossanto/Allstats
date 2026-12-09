@@ -64,6 +64,28 @@ public sealed class DependencyInjectionTests
     }
 
     [Fact]
+    public void The_pluggy_client_follows_no_redirect_which_would_carry_the_api_key_to_another_host()
+    {
+        ServiceCollection services = Services();
+        services.AddAllstatsFinanceSource();
+        using ServiceProvider provider = services.BuildServiceProvider();
+
+        Assert.False(PrimaryHandler(provider, nameof(PluggyClient)).AllowAutoRedirect);
+    }
+
+    // The handler at the end of the client's pipeline: the one that connects and decides about redirects.
+    private static SocketsHttpHandler PrimaryHandler(IServiceProvider provider, string client)
+    {
+        HttpMessageHandler handler = provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(client);
+        while (handler is DelegatingHandler delegating)
+        {
+            handler = delegating.InnerHandler!;
+        }
+
+        return Assert.IsType<SocketsHttpHandler>(handler);
+    }
+
+    [Fact]
     public async Task The_http_pipeline_logs_nothing_because_a_request_log_would_carry_the_item_id()
     {
         var logs = new CapturingLoggerProvider();

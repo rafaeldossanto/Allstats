@@ -75,7 +75,7 @@ Todas são marcadas como somente leitura, não destrutivas, idempotentes e sem m
 | `strava_activities` | Atividades de um período (`from`, `to`, `limit`) |
 | `strava_activity` | Detalhe de uma atividade (ou o resumo do Strava, se o detalhe ainda não veio) e cada série com mínimo, média, máximo e os pontos (`activity_id`, `samples`: 60 por padrão, até 20000; a série inteira se couber) |
 
-**O Strava sai sem lugar.** Mapa, polyline, coordenadas de início e fim e o stream `latlng` são removidos antes da resposta. Dos outros streams vão mínimo, média, máximo e 60 pontos reamostrados.
+**O Strava sai sem lugar.** O perfil, as estatísticas, as zonas e o detalhe das atividades passam por uma lista de campos permitidos (`StravaFields`): o que não está nela, inclusive um campo que o Strava venha a criar, fica de fora. Assim não saem mapa, coordenadas, cidade, estado, país, fuso, descrição, clubes, fotos, nome e id dos segmentos (dos esforços em segmentos vão só os números) nem o stream `latlng`. Dos outros streams vão mínimo, média, máximo e 60 pontos reamostrados.
 
 ## Prompts e guia
 
@@ -100,7 +100,8 @@ O servidor lê tudo do ambiente, nunca de um cofre, e nenhuma variável tem valo
 | `ALLSTATS_MONGO_URI` | sim | Connection string do Mongo, com usuário e senha |
 | `ALLSTATS_DATA_KEY` | sim | A chave de dados do app, em Base64. É a mesma que está no Gerenciador de Credenciais como `Allstats:DataKey`: **nunca gere outra** para um banco que já tem dados |
 | `ALLSTATS_MCP_TOKEN_SHA256` | sim | SHA-256 do token, em hexadecimal (64 caracteres). O token em si não fica no servidor |
-| `ALLSTATS_MCP_TRUST_PROXY` | não | `true` atrás de um balanceador: o IP do cliente passa a vir do `X-Forwarded-For` |
+| `ALLSTATS_MCP_TRUST_PROXY` | não | `true` atrás de um proxy: o IP do cliente passa a vir do `X-Forwarded-For`, mas só nas conexões vindas de `ALLSTATS_MCP_TRUSTED_PROXIES` |
+| `ALLSTATS_MCP_TRUSTED_PROXIES` | com o anterior | IPs ou faixas CIDR do proxy, separados por vírgula. Na EC2, o endereço fixo do Caddy (`compose.cloud.yaml`). Sem ela, o servidor não sobe com `ALLSTATS_MCP_TRUST_PROXY=true` |
 | `ALLSTATS_MCP_REQUESTS_PER_MINUTE` | não | Limite por IP, de 1 a 10000 (padrão 120). Acima dele, 429 |
 | `ALLSTATS_SETTINGS_DIR` | não | Pasta do `settings.json`. A imagem usa `/config` |
 | `ALLSTATS_DATABASE` | não | Banco a ler, no lugar do `databaseName` do `settings.json` (padrão `allstats`). Um banco criado quando o app se chamava Cockpit: `cockpit` |
@@ -108,21 +109,21 @@ O servidor lê tudo do ambiente, nunca de um cofre, e nenhuma variável tem valo
 
 ## Gerar o token
 
-O token é uma senha longa e aleatória. Ela vai no conector do Claude; o servidor recebe só o hash. Os comandos mostram os dois valores no terminal e não gravam nada em arquivo.
+O token é uma senha longa e aleatória. Ela vai no conector do Claude; o servidor recebe só o hash. Nenhum dos comandos grava em arquivo.
 
-PowerShell:
+PowerShell, que põe o token na área de transferência (cole-o no gerenciador de senhas) e mostra só o hash:
 
 ```powershell
-$bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); $token = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_'); "token:  $token"; "sha256: " + (-join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($token)) | ForEach-Object { $_.ToString('x2') }))
+$bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); $token = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_'); $token | Set-Clipboard; "sha256: " + (-join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($token)) | ForEach-Object { $_.ToString('x2') })); Remove-Variable token
 ```
 
-bash:
+bash, que mostra os dois:
 
 ```bash
 token=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '='); echo "token:  $token"; printf '%s' "$token" | sha256sum | cut -d' ' -f1 | sed 's/^/sha256: /'
 ```
 
-Guarde o token no gerenciador de senhas. Para trocar, gere outro e atualize o hash no servidor; o antigo para de valer na hora.
+Guarde o token no gerenciador de senhas. Para trocar, gere outro, ponha o hash novo no servidor e **reinicie o MCP**: ele lê o hash só ao subir, então o token antigo vale até o reinício. Na EC2, `sudo allstats up mcp` recria o contêiner, e `sudo allstats check-token` confere qual token o servidor aceita (`Docs/AWS.md`). Localmente, `docker compose -f compose.yaml -f compose.mcp.yaml up -d mcp`.
 
 ## Rodar localmente
 
@@ -147,7 +148,7 @@ O conector é o mesmo em toda superfície do Claude que aceite conectores person
 - URL: `https://<seu-host>/mcp`
 - Autenticação: credencial fixa no cabeçalho `Authorization`, com o valor `Bearer <token>`. O Claude aceita esse tipo (cabeçalho estático) em conectores personalizados; nunca ponha o token na URL.
 
-As chamadas chegam dos servidores da Anthropic, não do seu PC, pela faixa `160.79.104.0/21`. O transporte é HTTP *streamable* sem estado.
+As chamadas chegam dos servidores da Anthropic, não do seu PC, pelas faixas de saída dela: `160.79.104.0/21` e `153.61.208.0/20` (lista oficial em https://platform.claude.com/docs/en/api/ip-addresses). O transporte é HTTP *streamable* sem estado.
 
 Depois de ligar, teste com o prompt `resumo_do_dia` ou pergunte "como estou hoje?": o assistente deve chamar `allstats_overview`.
 
@@ -155,8 +156,8 @@ Depois de ligar, teste com o prompt `resumo_do_dia` ou pergunte "como estou hoje
 
 - **Somente leitura.** Nenhuma ferramenta grava; um teste confere que o banco fica igual depois de chamar todas.
 - **Token com hash.** O servidor guarda só o SHA-256 e compara em tempo constante. Sem token ou com token errado, a resposta é 401 sem corpo útil.
-- **Limite por IP** (120 por minuto por padrão), corpo de no máximo 1 MB e sem cabeçalho `Server`.
-- **Logs sem dados.** O log de acesso registra método, rota, método JSON-RPC, nome da ferramenta ou do prompt, status, duração e IP, nunca argumentos (nem o texto buscado) ou respostas. Os logs internos do SDK do MCP, do ASP.NET Core e do driver do Mongo ficam em `Warning`, porque em nível de depuração eles escrevem as mensagens inteiras.
-- **Mongo nunca público.** Só o servidor MCP fala com o banco, pela rede privada.
-- **Na nuvem**, o balanceador termina o HTTPS e deve aceitar só a faixa de saída da Anthropic (`160.79.104.0/21`, conforme a documentação de conectores dela; confira se mudou); ligue `ALLSTATS_MCP_TRUST_PROXY=true` só quando houver um balanceador na frente.
+- **Limites.** Por IP, 120 pedidos por minuto (padrão). Para o servidor todo, 4 pedidos de cada vez e 32 esperando; acima disso, 429. O corpo vai até 1 MB, e a resposta não tem cabeçalho `Server`. As ferramentas pesadas leem só o que cabe na resposta: as listas de atividades do Strava não trazem o JSON bruto, e `health_points` lê um dia por vez e para quando a resposta enche.
+- **Logs sem dados.** O log de acesso registra método, rota, método JSON-RPC, nome da ferramenta ou do prompt, status, duração e IP, nunca argumentos (nem o texto buscado) ou respostas. O corpo só é lido depois de conferido o token, e só até 64 KB, para achar o método e o nome da ferramenta. Os logs internos do SDK do MCP, do ASP.NET Core e do driver do Mongo ficam em `Warning`, porque em nível de depuração eles escrevem as mensagens inteiras.
+- **Mongo nunca público.** Só o servidor MCP fala com o banco, pela rede privada; na EC2, com um usuário que só lê.
+- **Na nuvem**, o proxy termina o HTTPS e deve aceitar só as faixas de saída da Anthropic (`160.79.104.0/21` e `153.61.208.0/20`; confira na lista oficial se mudaram). O `X-Forwarded-For` vale só nas conexões do proxy (`ALLSTATS_MCP_TRUSTED_PROXIES`): quem chegar ao MCP por outro caminho não escolhe o próprio IP no limite por IP.
 - **A chave de dados nunca é criada aqui.** Sem a marca do app no banco, sem a chave ou com uma chave diferente, o servidor recusa subir.

@@ -295,8 +295,12 @@ public interface IStravaAccount
     /// </summary>
     Task<HealthSignInResult> SignInAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Forgets the login: revokes the app's access on Strava (best effort) and deletes the refresh token.</summary>
-    Task SignOutAsync(CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Forgets the login: revokes the app's access on Strava and deletes the refresh token. Returns whether Strava
+    /// confirmed the revocation (<c>false</c> when it could not be reached or no access token could be had); the token is
+    /// deleted either way. Throws only when the vault cannot delete it.
+    /// </summary>
+    Task<bool> SignOutAsync(CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -348,7 +352,7 @@ internal sealed class StravaAccount : IStravaAccount
     }
 
     /// <inheritdoc />
-    public async Task SignOutAsync(CancellationToken cancellationToken = default)
+    public async Task<bool> SignOutAsync(CancellationToken cancellationToken = default)
     {
         string? access = _tokens.CurrentAccessToken;
         if (access is null && _tokens.HasRefreshToken)
@@ -364,10 +368,7 @@ internal sealed class StravaAccount : IStravaAccount
         }
 
         _tokens.Forget();
-        if (access is not null)
-        {
-            await _oauth.TryDeauthorizeAsync(access, cancellationToken).ConfigureAwait(false);
-        }
+        return access is not null && await _oauth.TryDeauthorizeAsync(access, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task SignInCoreAsync(CancellationToken cancellationToken)

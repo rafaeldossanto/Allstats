@@ -12,7 +12,8 @@ public static class SitesSourceServiceCollectionExtensions
     /// <summary>
     /// Registers the two collectors, <c>sites.uptime</c> (every 5 minutes) and <c>sites.analytics</c> (every hour), as
     /// <see cref="ICollector"/>, with the typed Cloudflare client and the HTTP probe. Requires <c>AddAllstatsCore</c> and
-    /// <c>AddAllstatsData</c>. The HTTP client's built-in request logging is removed: it would write URLs to the log.
+    /// <c>AddAllstatsData</c>. The HTTP client's built-in request logging is removed: it would write URLs to the log. The
+    /// Cloudflare client follows no redirect (<see cref="ApiHttpHandler"/>); the probe follows them, to public addresses only.
     /// </summary>
     public static IServiceCollection AddAllstatsSitesSource(this IServiceCollection services)
     {
@@ -24,7 +25,7 @@ public static class SitesSourceServiceCollectionExtensions
                 http.BaseAddress = CloudflareClient.BaseAddress;
                 http.Timeout = CloudflareClient.RequestTimeout;
             })
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+            .ConfigurePrimaryHttpMessageHandler(() => ApiHttpHandler.Create())
             .RemoveAllLoggers();
 
         services.TryAddSingleton<ISiteProbe>(sp => new HttpSiteProbe(sp.GetRequiredService<TimeProvider>()));

@@ -63,7 +63,7 @@ O Allstats junta num banco só as finanças (Pluggy, Open Finance), o uso de IA,
 
 - Grupos de esporte: `run` (Run, TrailRun, VirtualRun), `ride` (Ride, MountainBikeRide, GravelRide, EBikeRide…), `swim`, `walk` (Walk, Hike) e `other`.
 - Distâncias em metros nas atividades e em km nos totais; tempos em segundos nas atividades e em horas nos totais; ritmo em min/km; velocidade em m/s nas atividades e km/h nos totais.
-- **Sem lugar**: mapas, polylines, coordenadas e o stream de posição nunca saem deste servidor.
+- **Sem lugar**: o perfil, as estatísticas, as zonas e o detalhe das atividades saem só com os campos de uma lista fixa. Mapas, coordenadas, cidade, estado, país, fuso, descrição, clubes, fotos, nome e id dos segmentos e o stream de posição nunca saem deste servidor; dos esforços em segmentos vão só os números.
 
 ## Privacidade
 

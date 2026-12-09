@@ -30,6 +30,7 @@ Os erros de `ProviderError` de um item não impedem a leitura dos outros; os dem
 ## Regras do Wallet traduzidas
 
 - `/auth` com `apiKey` de 2 h em memória, renovada 10 min antes; cabeçalho `X-API-KEY`; páginas de 500; `/v2/transactions` com `accountId`, `dateFrom`, `dateTo` e cursor `after` codificado de forma estrita.
+- O cliente **não segue redirecionamentos** (`ApiHttpHandler`): um 3xx volta como falha, em vez de levar o cabeçalho `X-API-KEY` a outro domínio. Vale para todos os clientes de API (Pluggy, Google, Strava, Cloudflare).
 - Sinal: conta corrente e poupança seguem o `type` (`DEBIT` sai, `CREDIT` entra; sem tipo, o sinal). **Cartão é o oposto**: valor positivo é compra (`Out`), negativo é pagamento ou estorno (`In`). O valor gravado é sempre positivo.
 - Datas: um timestamp exatamente às 00:00 UTC é uma data de calendário e mantém o dia; qualquer outro é um instante real e é lido em `America/Sao_Paulo`. Data sem horário (`2026-12-10`) vale 00:00 UTC; timestamp sem fuso vale UTC; outro formato é erro.
 - Dinheiro em `decimal`, arredondado ao centavo, meio para o par (como o `Money` do Wallet).

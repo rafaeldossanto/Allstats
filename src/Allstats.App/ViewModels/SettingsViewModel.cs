@@ -182,7 +182,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly IHealthAccount _health;
     private readonly IStravaAccount _strava;
     private readonly ICollectionControl _control;
+    private readonly RemoteSignOut _remoteSignOut;
     private bool _loading;
+
+    // Where the owner removes the app's access by hand when a revocation was not confirmed.
+    private const string GoogleAccessPage = "myaccount.google.com/connections";
+    private const string StravaAccessPage = "strava.com/settings/apps";
 
     /// <summary>Creates the page from the current settings.</summary>
     public SettingsViewModel(
@@ -192,13 +197,15 @@ public sealed partial class SettingsViewModel : ObservableObject
         DisplayState display,
         IHealthAccount health,
         IStravaAccount strava,
-        ICollectionControl control)
+        ICollectionControl control,
+        RemoteSignOut remoteSignOut)
     {
         _settings = settings;
         _startup = startup;
         _health = health;
         _strava = strava;
         _control = control;
+        _remoteSignOut = remoteSignOut;
         Display = display;
         Secrets = SecretCatalog.All
             .Where(k => !HiddenSecrets.Contains(k))
@@ -461,23 +468,33 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private bool CanSignIn() => !HealthBusy && !HealthSignedIn;
 
-    /// <summary>Forgets the Google login (and asks Google to revoke it).</summary>
+    /// <summary>
+    /// Forgets the Google login and asks Google to revoke it. In remote collection mode the server, which holds the token
+    /// in use, does it first (<see cref="RemoteSignOut"/>); the message says only what was confirmed.
+    /// </summary>
     [RelayCommand(CanExecute = nameof(CanSignOut))]
     private async Task SignOutGoogleAsync()
     {
         HealthBusy = true;
+        HealthMessageIsError = false;
         try
         {
-            await _health.SignOutAsync();
+            (string message, bool isError) = await SignOutEverywhereAsync(
+                SourceIds.Health, "Google", GoogleAccessPage, _health.SignOutAsync, progress =>
+                {
+                    HealthMark = WorkMark.Working;
+                    HealthMessage = progress;
+                });
             HealthSignedIn = _health.IsSignedIn;
             StravaSignedIn = _strava.IsSignedIn;
             HealthMark = WorkMark.None;
-            HealthMessage = "Você saiu da conta do Google. Os dados já coletados continuam no painel.";
-            HealthMessageIsError = false;
+            HealthMessage = message;
+            HealthMessageIsError = isError;
             await _control.RefreshNowAsync(SourceIds.Health);
         }
         finally
         {
+            HealthMark = WorkMark.None;
             HealthBusy = false;
         }
     }
@@ -520,27 +537,110 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private bool CanSignInStrava() => !StravaBusy && !StravaSignedIn;
 
-    /// <summary>Forgets the Strava login (and revokes the app's access on Strava).</summary>
+    /// <summary>
+    /// Forgets the Strava login and revokes the app's access on Strava. In remote collection mode the server, which holds
+    /// the token in use (Strava rotates it there), does it first; the message says only what was confirmed.
+    /// </summary>
     [RelayCommand(CanExecute = nameof(CanSignOutStrava))]
     private async Task SignOutStravaAsync()
     {
         StravaBusy = true;
+        StravaMessageIsError = false;
         try
         {
-            await _strava.SignOutAsync();
+            (string message, bool isError) = await SignOutEverywhereAsync(
+                SourceIds.Strava, "Strava", StravaAccessPage, _strava.SignOutAsync, progress =>
+                {
+                    StravaMark = WorkMark.Working;
+                    StravaMessage = progress;
+                });
             StravaSignedIn = _strava.IsSignedIn;
             StravaMark = WorkMark.None;
-            StravaMessage = "Você saiu da conta do Strava. Os treinos já coletados continuam no painel.";
-            StravaMessageIsError = false;
+            StravaMessage = message;
+            StravaMessageIsError = isError;
             await _control.RefreshNowAsync(SourceIds.Strava);
         }
         finally
         {
+            StravaMark = WorkMark.None;
             StravaBusy = false;
         }
     }
 
     private bool CanSignOutStrava() => !StravaBusy && StravaSignedIn;
+
+    /// <summary>What the server did with a sign-out, as the page tells it.</summary>
+    internal enum ServerSignOut
+    {
+        /// <summary>Local collection: the server is not involved.</summary>
+        NotAsked,
+
+        /// <summary>The server's login is gone (deleted, or there was none).</summary>
+        Gone,
+
+        /// <summary>The server tried and the login is still stored there.</summary>
+        Failed,
+
+        /// <summary>The database of the server could not be reached.</summary>
+        Unreachable,
+
+        /// <summary>The server did not answer in time; the request stays.</summary>
+        NoAnswer,
+    }
+
+    // In remote collection mode the server signs out first (it holds the token in use), then this PC forgets its copy. The
+    // access counts as revoked when the provider confirmed it to either.
+    private async Task<(string Message, bool IsError)> SignOutEverywhereAsync(
+        string source, string provider, string accessPage, Func<CancellationToken, Task<bool>> signOutHere, Action<string> progress)
+    {
+        ServerSignOut server = ServerSignOut.NotAsked;
+        bool revokedByServer = false;
+        if (_settings.Current.Collection.Mode == CollectionMode.Remote)
+        {
+            progress($"Pedindo ao servidor para sair da conta do {provider}…");
+            try
+            {
+                SignOutOutcome outcome = await _remoteSignOut.RunAsync(source);
+                revokedByServer = outcome == SignOutOutcome.Revoked;
+                server = outcome switch
+                {
+                    SignOutOutcome.Revoked or SignOutOutcome.Deleted or SignOutOutcome.NothingStored => ServerSignOut.Gone,
+                    SignOutOutcome.Failed => ServerSignOut.Failed,
+                    _ => ServerSignOut.NoAnswer,
+                };
+            }
+            catch (Exception ex) when (DatabaseFailure.IsUnreachable(ex))
+            {
+                server = ServerSignOut.Unreachable;
+            }
+        }
+
+        bool revokedHere = await signOutHere(CancellationToken.None);
+        return SignOutMessage(provider, accessPage, server, revokedByServer || revokedHere);
+    }
+
+    /// <summary>The message after a sign-out: what was confirmed, and what to do when something was not.</summary>
+    internal static (string Message, bool IsError) SignOutMessage(string provider, string accessPage, ServerSignOut server, bool revoked)
+    {
+        string kept = "Os dados já coletados continuam no painel.";
+        string byHand = $"Para garantir, remova o acesso do Allstats em {accessPage}.";
+        return (server, revoked) switch
+        {
+            (ServerSignOut.NotAsked, true) => ($"Você saiu da conta do {provider} e o acesso foi revogado. {kept}", false),
+            (ServerSignOut.NotAsked, false) => ($"Você saiu da conta do {provider} neste PC, mas o {provider} não confirmou a revogação. {byHand}", true),
+            (ServerSignOut.Gone, true) => ($"Você saiu da conta do {provider} no servidor e neste PC, e o acesso foi revogado. {kept}", false),
+            (ServerSignOut.Gone, false) => ($"O servidor e este PC apagaram o login do {provider}, mas o {provider} não confirmou a revogação. {byHand}", true),
+            (_, true) => ($"O acesso ao {provider} foi revogado e você saiu neste PC, então a coleta no servidor para. {ServerProblem(server)} {kept}", false),
+            (_, false) => ($"{ServerProblem(server)} A coleta no servidor pode continuar. {byHand}", true),
+        };
+    }
+
+    private static string ServerProblem(ServerSignOut server) => server switch
+    {
+        ServerSignOut.Failed => "O servidor não conseguiu apagar o login dele.",
+        ServerSignOut.Unreachable => "Não foi possível falar com o banco do servidor.",
+        _ => "O servidor não respondeu a tempo; o pedido continua e ele sai quando puder.",
+    };
 
     /// <summary>Adds an empty site to the list.</summary>
     [RelayCommand]

@@ -66,16 +66,19 @@ if [ ! -f /swapfile ]; then
 fi
 swapon --all
 
-# --- Docker, with everything (images, volumes, the database) on the data volume ---
-mkdir -p /etc/docker "$DATA/docker"
+# --- Docker, on the root disk: only MongoDB's files go to the data volume (compose.cloud.yaml mounts $DATA/mongo) ---
+# The data volume is the one with daily snapshots, so nothing else may live there: Docker keeps each container's
+# settings, environment included (the data key, the MongoDB passwords), under its own data root.
+install -d -m 700 "$DATA/mongo"
+mkdir -p /etc/docker
 cat > /etc/docker/daemon.json <<JSON
 {
-  "data-root": "$DATA/docker",
   "log-driver": "local",
   "log-opts": { "max-size": "10m", "max-file": "3" }
 }
 JSON
-# Docker must never start on the root disk with an empty database because the data volume is missing.
+# Docker must never start while the data volume is missing: MongoDB would start over with an empty database on the
+# root disk.
 mkdir -p /etc/systemd/system/docker.service.d
 cat > /etc/systemd/system/docker.service.d/allstats-data.conf <<UNIT
 [Unit]
@@ -84,7 +87,7 @@ UNIT
 systemctl daemon-reload
 
 apt-get update
-apt-get install -y docker.io docker-compose-v2 docker-buildx curl ca-certificates
+apt-get install -y docker.io docker-compose-v2 docker-buildx curl ca-certificates python3
 systemctl enable --now docker
 systemctl restart docker
 

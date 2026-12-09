@@ -1,8 +1,8 @@
 name: Release
 
-# Runs only when a tag like v1.2.3 is pushed. It builds the installer and creates the release as a DRAFT:
-# the owner reads it and publishes it by hand. Nothing here creates a tag, and the only secret used is the
-# automatic GITHUB_TOKEN.
+# Runs only when a tag like v1.2.3 is pushed. It builds the installer and creates the release as a DRAFT: the owner
+# signs the installer on the PC (the private key never comes to GitHub), uploads the .sig, reads the draft and
+# publishes it by hand. Nothing here creates a tag, and the only secret used is the automatic GITHUB_TOKEN.
 on:
   push:
     tags: ['v*']
@@ -34,6 +34,14 @@ jobs:
           $tag = $env:GITHUB_REF_NAME
           if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') { throw "The tag must look like v1.2.3 (got '$tag')." }
           "value=$($Matches[1])" >> $env:GITHUB_OUTPUT
+
+      # The app runs only installers signed with the owner's key, whose public half it carries (Docs/Release.md).
+      - name: Require the release signing key
+        shell: pwsh
+        run: |
+          if (-not (Test-Path -LiteralPath installer/release-signing.pub)) {
+            throw 'installer/release-signing.pub is missing: create the release signing key first (Docs/Release.md).'
+          }
 
       - name: Test
         run: dotnet test --project tests/Allstats.Tests/Allstats.Tests.csproj -c Release
@@ -74,7 +82,8 @@ jobs:
           name: installer
           path: dist
 
-      # Still a draft: the updater only offers published releases, so nothing reaches users until the owner publishes it.
+      # Still a draft: the updater only offers published releases that carry the owner's signature
+      # (Allstats-Setup.exe.sig), so nothing reaches users until the owner signs and publishes it.
       - name: Create the draft
         env:
           GH_TOKEN: ${{ github.token }}

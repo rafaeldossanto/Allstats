@@ -29,13 +29,13 @@ Quem baixar o Allstats repete esses passos no próprio projeto do Google Cloud: 
 | 1 | Gera `code_verifier` (32 bytes aleatórios em base64url, 43 caracteres), `code_challenge` = `BASE64URL(SHA256(verifier))` (`S256`) e um `state` aleatório. |
 | 2 | Abre um listener **só** em `127.0.0.1` (porta efêmera, ou a porta fixa das configurações). Usa `TcpListener` com uma resposta HTTP mínima, porque `HttpListener` pode exigir reserva de URL (administrador) no Windows. |
 | 3 | Abre no navegador padrão `https://accounts.google.com/o/oauth2/v2/auth?client_id=…&redirect_uri=http://127.0.0.1:PORTA/&response_type=code&scope=<3 escopos .readonly>&code_challenge=…&code_challenge_method=S256&state=…&access_type=offline&prompt=consent`. |
-| 4 | Espera **uma** volta (até 5 minutos, medidos com `TimeProvider`). Pedidos que não são a volta (por exemplo `/favicon.ico`) levam 404 e são ignorados. `state` diferente ou ausente **encerra o login** sem trocar o código. |
+| 4 | Espera **uma** volta (até 5 minutos, medidos com `TimeProvider`). Pedidos que não são a volta (por exemplo `/favicon.ico`) levam 404 e são ignorados. Uma volta com `state` diferente ou ausente leva **400 e é descartada**, sem trocar o código, e o login continua esperando a volta certa até o prazo: um pedido forjado na porta local não encerra o login. |
 | 5 | Fecha o listener (a porta deixa de existir) e troca o código em `POST https://oauth2.googleapis.com/token` (formulário no corpo: `grant_type=authorization_code`, `code`, `code_verifier`, `client_id`, `client_secret`, `redirect_uri`). |
 | 6 | Confere que os **três escopos** vieram e que houve `refresh_token`. Grava só o **refresh token** no cofre (`Allstats:GoogleRefreshToken`). O **access token** fica apenas na memória (renovado com `grant_type=refresh_token` 2 min antes de vencer). |
 
 Nunca vão para log, mensagem de erro, tela ou URL: o código de autorização, os tokens e o Client Secret. As mensagens de erro são textos fixos em português.
 
-**Sair** apaga o refresh token do cofre e pede ao Google para revogá-lo (`POST https://oauth2.googleapis.com/revoke`, `token` no corpo; se falhar, o token local já foi apagado). Atenção: a documentação do Google diz que a revogação "remove todos os escopos concedidos ao projeto"; o Allstats é o único cliente do seu projeto, então isso não afeta mais nada.
+**Sair** apaga o refresh token do cofre e pede ao Google para revogá-lo (`POST https://oauth2.googleapis.com/revoke`, `token` no corpo; se falhar, o token local já foi apagado). A mensagem diz se o Google confirmou a revogação; se não confirmou, ela fica em vermelho e aponta `myaccount.google.com/connections` para tirar o acesso à mão. No modo "Coleta no servidor", o worker sai primeiro, porque é ele quem tem o token em uso (`Docs/Servidor.md`, "Sair de uma conta no modo remoto"). Atenção: a documentação do Google diz que a revogação "remove todos os escopos concedidos ao projeto"; o Allstats é o único cliente do seu projeto, então isso não afeta mais nada.
 
 ## Coletor `health` — a cada 2 horas
 

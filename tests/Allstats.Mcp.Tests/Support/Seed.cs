@@ -185,7 +185,7 @@ internal static class Seed
         await host.Repo<IStravaActivityRepository>().SaveDetailAsync(
             new StravaActivityDetailData(
                 9001,
-                """{"id":9001,"device_name":"Relógio Exemplo","start_latlng":[-23.5,-46.6],"map":{"polyline":"xyz"},"laps":[{"name":"Lap 1","start_latlng":[1,2],"distance":5000}],"athlete":{"id":1}}""",
+                """{"id":9001,"resource_state":3,"device_name":"Relógio Exemplo","timezone":"(GMT-03:00) America/Exemplo","description":"Volta pela Rua Exemplo","location_city":"Cidade Exemplo","start_latlng":[-23.5,-46.6],"map":{"polyline":"xyz"},"laps":[{"name":"Lap 1","start_latlng":[1,2],"distance":5000}],"segment_efforts":[{"name":"Subida Exemplo","elapsed_time":120,"segment":{"id":77,"name":"Subida Exemplo","city":"Cidade Exemplo","state":"Estado Exemplo","country":"Pais Exemplo","start_latitude":-23.5,"end_latlng":[-23.6,-46.7],"distance":800}}],"athlete":{"id":1}}""",
                 350,
                 [new StravaBestEffortDocument { Name = "1k", DistanceMeters = 1000, ElapsedSeconds = 290 }]),
             ct);
@@ -193,7 +193,7 @@ internal static class Seed
             new StravaStreamsData(9001, ["heartrate", "latlng"], 3, """{"heartrate":{"data":[140,150,160]},"latlng":{"data":[[-23.5,-46.6],[-23.6,-46.7],[-23.7,-46.8]]}}"""),
             ct);
         await host.Repo<IStravaAthleteRepository>().SaveAsync(
-            new StravaAthleteData(McpHost.Now, """{"id":1,"firstname":"Ana","city":"Cidade Exemplo","shoes":[{"id":"g1","name":"Tênis Exemplo"}]}""", """{"all_run_totals":{"count":10}}""", null),
+            new StravaAthleteData(McpHost.Now, """{"id":1,"resource_state":3,"firstname":"Ana","city":"Cidade Exemplo","state":"Estado Exemplo","country":"Pais Exemplo","bio":"Corro na Praia Exemplo","clubs":[{"name":"Clube Exemplo","city":"Cidade Exemplo"}],"shoes":[{"id":"g1","name":"Tênis Exemplo"}]}""", """{"all_run_totals":{"count":10}}""", null),
             ct);
 
         await host.Repo<ISyncRunStore>().RecordAsync(
