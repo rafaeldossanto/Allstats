@@ -27,6 +27,7 @@ public static class AllstatsCoreServiceCollectionExtensions
         services.TryAddSingleton<DataKeyManager>();
         services.TryAddSingleton<IFieldProtector>(sp => sp.GetRequiredService<DataKeyManager>());
         services.TryAddSingleton<CollectorScheduler>();
+        services.TryAddSingleton<RemoteSignOut>();
         return services;
     }
 

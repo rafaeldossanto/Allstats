@@ -252,8 +252,9 @@ public sealed class SignInTests
         (GoogleHealthAccount account, Rig rig, _) = Create(FakeSecretStore.Configured());
         Assert.True(account.IsSignedIn);
 
-        await account.SignOutAsync(TestContext.Current.CancellationToken);
+        bool revoked = await account.SignOutAsync(TestContext.Current.CancellationToken);
 
+        Assert.True(revoked);
         Assert.False(account.IsSignedIn);
         Assert.Null(rig.Secrets.Peek(SecretKey.GoogleRefreshToken));
         RecordedRequest revoke = Assert.Single(rig.Handler.Requests);
@@ -273,8 +274,9 @@ public sealed class SignInTests
             new FakeBrowser(),
             rig.Time);
 
-        await account.SignOutAsync(TestContext.Current.CancellationToken);
+        bool revoked = await account.SignOutAsync(TestContext.Current.CancellationToken);
 
+        Assert.False(revoked); // deleted here, but Google did not confirm
         Assert.False(account.IsSignedIn);
     }
 }

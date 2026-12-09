@@ -118,6 +118,75 @@ public sealed class CollectorLeaseRepository : RepositoryBase<CollectorLeaseDocu
     private const int DuplicateKeyCode = 11000;
 }
 
+/// <summary>
+/// <see cref="ISignOutRequestStore"/> over <c>sign_out_requests</c> (TTL 30 days), always in the owner's database
+/// (<see cref="AllstatsDatabase.OwnerDatabase"/>): in demonstration mode the worker still has to see the request.
+/// </summary>
+public sealed class SignOutRequestRepository : ISignOutRequestStore
+{
+    private readonly AllstatsDatabase _database;
+
+    /// <summary>Creates the repository.</summary>
+    public SignOutRequestRepository(AllstatsDatabase database)
+    {
+        _database = database;
+    }
+
+    private IMongoCollection<SignOutRequestDocument> Collection =>
+        _database.OwnerDatabase.GetCollection<SignOutRequestDocument>(CollectionNames.SignOutRequests);
+
+    /// <inheritdoc />
+    public async Task<string> RequestAsync(string source, DateTimeOffset at, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(source);
+        var document = new SignOutRequestDocument
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Source = source,
+            RequestedAt = at,
+            Outcome = SignOutOutcome.Pending,
+        };
+        await Collection.InsertOneAsync(document, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return document.Id;
+    }
+
+    /// <inheritdoc />
+    public async Task<SignOutRequest?> GetAsync(string id, CancellationToken cancellationToken = default)
+    {
+        SignOutRequestDocument? document = await Collection.Find(Builders<SignOutRequestDocument>.Filter.Eq(x => x.Id, id))
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        return document is null ? null : ToRequest(document);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<SignOutRequest>> PendingAsync(int limit, CancellationToken cancellationToken = default)
+    {
+        List<SignOutRequestDocument> documents = await Collection
+            .Find(Builders<SignOutRequestDocument>.Filter.Eq(x => x.Outcome, SignOutOutcome.Pending))
+            .SortBy(x => x.RequestedAt)
+            .Limit(Math.Max(1, limit))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return documents.Select(ToRequest).ToList();
+    }
+
+    /// <inheritdoc />
+    public Task CompleteAsync(string id, SignOutOutcome outcome, DateTimeOffset at, CancellationToken cancellationToken = default)
+    {
+        if (outcome == SignOutOutcome.Pending)
+        {
+            throw new ArgumentException("A request is completed with an outcome, not Pending.", nameof(outcome));
+        }
+
+        FilterDefinitionBuilder<SignOutRequestDocument> f = Builders<SignOutRequestDocument>.Filter;
+        return Collection.UpdateOneAsync(
+            f.And(f.Eq(x => x.Id, id), f.Eq(x => x.Outcome, SignOutOutcome.Pending)),
+            Builders<SignOutRequestDocument>.Update.Set(x => x.Outcome, outcome).Set(x => x.CompletedAt, at),
+            cancellationToken: cancellationToken);
+    }
+
+    private static SignOutRequest ToRequest(SignOutRequestDocument d) => new(d.Id, d.Source, d.RequestedAt, d.Outcome, d.CompletedAt);
+}
+
 /// <summary><see cref="IDataKeyMarkStore"/> over <c>meta</c>.</summary>
 public sealed class MetaRepository : RepositoryBase<MetaDocument>, IDataKeyMarkStore
 {

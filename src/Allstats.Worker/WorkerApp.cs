@@ -64,6 +64,7 @@ public static class WorkerApp
         services.AddAllstatsHealthSource();
 
         services.AddSingleton<Heartbeat>();
+        services.AddSingleton<SignOutProcessor>();
         services.AddSingleton<WorkerExit>();
         services.AddHostedService<CollectionWorker>();
         return services;

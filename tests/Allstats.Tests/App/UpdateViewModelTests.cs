@@ -123,7 +123,7 @@ public sealed class UpdateViewModelTests : IDisposable
     [Fact]
     public void The_settings_page_saves_the_update_switch_at_once()
     {
-        var page = new SettingsViewModel(_h.Settings, _h.Secrets, new FakeStartup(), _h.Display, new FakeHealthAccount(), new FakeStravaAccount(), _h.Control);
+        var page = new SettingsViewModel(_h.Settings, _h.Secrets, new FakeStartup(), _h.Display, new FakeHealthAccount(), new FakeStravaAccount(), _h.Control, _h.RemoteSignOut);
         Assert.True(page.UpdateCheckEnabled);
 
         page.UpdateCheckEnabled = false;
@@ -135,7 +135,7 @@ public sealed class UpdateViewModelTests : IDisposable
     public async Task Saving_the_settings_page_keeps_the_update_switch()
     {
         var h = new Harness(new AllstatsSettings { Updates = new UpdateSettings { CheckEnabled = false } });
-        var page = new SettingsViewModel(h.Settings, h.Secrets, new FakeStartup(), h.Display, new FakeHealthAccount(), new FakeStravaAccount(), h.Control);
+        var page = new SettingsViewModel(h.Settings, h.Secrets, new FakeStartup(), h.Display, new FakeHealthAccount(), new FakeStravaAccount(), h.Control, h.RemoteSignOut);
         Assert.False(page.UpdateCheckEnabled);
 
         await page.SaveCommand.ExecuteAsync(null);

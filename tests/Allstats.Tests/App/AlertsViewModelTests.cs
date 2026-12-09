@@ -391,7 +391,7 @@ public class AlertsViewModelTests
     public async Task The_notifications_option_in_settings_is_saved_at_once()
     {
         var rig = new Rig();
-        var page = new SettingsViewModel(rig.H.Settings, rig.H.Secrets, new FakeStartup(), rig.H.Display, new FakeHealthAccount(), new FakeStravaAccount(), rig.H.Control);
+        var page = new SettingsViewModel(rig.H.Settings, rig.H.Secrets, new FakeStartup(), rig.H.Display, new FakeHealthAccount(), new FakeStravaAccount(), rig.H.Control, rig.H.RemoteSignOut);
         Assert.True(page.NotificationsEnabled);
 
         page.NotificationsEnabled = false;
@@ -404,7 +404,7 @@ public class AlertsViewModelTests
     public async Task Saving_the_settings_page_keeps_the_alert_thresholds()
     {
         var rig = new Rig(new AllstatsSettings { Alerts = new AlertSettings { BillDueDays = 5, NotificationsEnabled = false } });
-        var page = new SettingsViewModel(rig.H.Settings, rig.H.Secrets, new FakeStartup(), rig.H.Display, new FakeHealthAccount(), new FakeStravaAccount(), rig.H.Control);
+        var page = new SettingsViewModel(rig.H.Settings, rig.H.Secrets, new FakeStartup(), rig.H.Display, new FakeHealthAccount(), new FakeStravaAccount(), rig.H.Control, rig.H.RemoteSignOut);
 
         await page.SaveCommand.ExecuteAsync(null);
 

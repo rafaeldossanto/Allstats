@@ -57,6 +57,9 @@ public static class CollectionNames
     /// <summary>One lease per source, so only one process collects it at a time.</summary>
     public const string CollectorLeases = "collector_leases";
 
+    /// <summary>Sign-outs the app asked the server worker to do in remote collection mode (TTL 30 days).</summary>
+    public const string SignOutRequests = "sign_out_requests";
+
     /// <summary>Database metadata, such as the data key mark.</summary>
     public const string Meta = "meta";
 }

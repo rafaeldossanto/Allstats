@@ -94,6 +94,9 @@ internal sealed class FakeHealthAccount : Allstats.Sources.Health.Auth.IHealthAc
 
     public Allstats.Sources.Health.Auth.HealthSignInResult Result { get; set; } = new(true, "Login com o Google concluído.");
 
+    /// <summary>Whether the provider confirms the revocation at sign-out.</summary>
+    public bool Revokes { get; set; } = true;
+
     public Task<Allstats.Sources.Health.Auth.HealthSignInResult> SignInAsync(CancellationToken cancellationToken = default)
     {
         SignIns++;
@@ -101,11 +104,12 @@ internal sealed class FakeHealthAccount : Allstats.Sources.Health.Auth.IHealthAc
         return Task.FromResult(Result);
     }
 
-    public Task SignOutAsync(CancellationToken cancellationToken = default)
+    public Task<bool> SignOutAsync(CancellationToken cancellationToken = default)
     {
         SignOuts++;
+        bool had = IsSignedIn;
         IsSignedIn = false;
-        return Task.CompletedTask;
+        return Task.FromResult(had && Revokes);
     }
 }
 
@@ -119,6 +123,9 @@ internal sealed class FakeStravaAccount : Allstats.Sources.Health.Strava.IStrava
 
     public Allstats.Sources.Health.Auth.HealthSignInResult Result { get; set; } = new(true, "Login com o Strava concluído.");
 
+    /// <summary>Whether the provider confirms the revocation at sign-out.</summary>
+    public bool Revokes { get; set; } = true;
+
     public Task<Allstats.Sources.Health.Auth.HealthSignInResult> SignInAsync(CancellationToken cancellationToken = default)
     {
         SignIns++;
@@ -126,11 +133,12 @@ internal sealed class FakeStravaAccount : Allstats.Sources.Health.Strava.IStrava
         return Task.FromResult(Result);
     }
 
-    public Task SignOutAsync(CancellationToken cancellationToken = default)
+    public Task<bool> SignOutAsync(CancellationToken cancellationToken = default)
     {
         SignOuts++;
+        bool had = IsSignedIn;
         IsSignedIn = false;
-        return Task.CompletedTask;
+        return Task.FromResult(had && Revokes);
     }
 }
 
@@ -163,6 +171,45 @@ internal sealed class FakeQuery<T>(T value) : IFinanceOverviewQuery, IAiOverview
     Task<HealthOverview> IHealthOverviewQuery.GetAsync(CancellationToken cancellationToken) => Get<HealthOverview>();
 }
 
+/// <summary>The sign-out requests of remote mode, with a "server" that answers at once (or never, or cannot be reached).</summary>
+internal sealed class FakeSignOutRequestStore : ISignOutRequestStore
+{
+    private readonly Dictionary<string, SignOutRequest> _requests = new(StringComparer.Ordinal);
+
+    /// <summary>What the server answers as soon as a request is written; <c>null</c> never answers.</summary>
+    public SignOutOutcome? Answer { get; set; } = SignOutOutcome.Revoked;
+
+    /// <summary>Thrown when a request is written (the server's database cannot be reached).</summary>
+    public Exception? Failure { get; set; }
+
+    public List<string> Requested { get; } = [];
+
+    public Task<string> RequestAsync(string source, DateTimeOffset at, CancellationToken cancellationToken = default)
+    {
+        if (Failure is not null)
+        {
+            throw Failure;
+        }
+
+        string id = $"request-{_requests.Count + 1}";
+        Requested.Add(source);
+        _requests[id] = new SignOutRequest(id, source, at, Answer ?? SignOutOutcome.Pending, Answer is null ? null : at);
+        return Task.FromResult(id);
+    }
+
+    public Task<SignOutRequest?> GetAsync(string id, CancellationToken cancellationToken = default) =>
+        Task.FromResult(_requests.GetValueOrDefault(id));
+
+    public Task<IReadOnlyList<SignOutRequest>> PendingAsync(int limit, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<SignOutRequest>>(_requests.Values.Where(r => r.Outcome == SignOutOutcome.Pending).Take(limit).ToList());
+
+    public Task CompleteAsync(string id, SignOutOutcome outcome, DateTimeOffset at, CancellationToken cancellationToken = default)
+    {
+        _requests[id] = _requests[id] with { Outcome = outcome, CompletedAt = at };
+        return Task.CompletedTask;
+    }
+}
+
 /// <summary>Wires the shared state the view models need, all in memory.</summary>
 internal sealed class Harness
 {
@@ -179,7 +226,13 @@ internal sealed class Harness
         Display = new DisplayState(Settings);
         Navigation = new NavigationState();
         Context = new AreaContext(Hub, Settings, Time, Display, Navigation, Control);
+        SignOutRequests = new FakeSignOutRequestStore();
+        RemoteSignOut = new RemoteSignOut(SignOutRequests, Time);
     }
+
+    public FakeSignOutRequestStore SignOutRequests { get; }
+
+    public RemoteSignOut RemoteSignOut { get; }
 
     public FakeSettingsStore Settings { get; }
 

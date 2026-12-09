@@ -107,6 +107,26 @@ public sealed record CollectorLeaseDocument
     public DateTimeOffset ExpiresAt { get; init; }
 }
 
+/// <summary>A sign-out the app asked the server worker to do (<c>sign_out_requests</c>); see <c>ISignOutRequestStore</c>.</summary>
+public sealed record SignOutRequestDocument
+{
+    /// <summary>The request id.</summary>
+    [BsonId]
+    public string Id { get; init; } = "";
+
+    /// <summary>The source whose login to forget.</summary>
+    public string Source { get; init; } = "";
+
+    /// <summary>When the app asked.</summary>
+    public DateTimeOffset RequestedAt { get; init; }
+
+    /// <summary>What the worker did.</summary>
+    public SignOutOutcome Outcome { get; init; }
+
+    /// <summary>When the worker recorded the outcome.</summary>
+    public DateTimeOffset? CompletedAt { get; init; }
+}
+
 /// <summary>A metadata entry (<c>meta</c>). The data key mark has <see cref="Id"/> <c>dataKey</c>.</summary>
 public sealed record MetaDocument
 {

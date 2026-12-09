@@ -86,6 +86,17 @@ Permissões IAM:
 
 6. **No app do PC:** aponte a connection string do Mongo para o banco da nuvem (pela Tailscale) e ligue "Coleta no servidor" em Configurações → Geral. A partir daí, o PC coleta só o uso de IA.
 
+## Sair de uma conta no modo remoto
+
+No modo "Coleta no servidor", o login que vale é o do servidor: o refresh token está no AWS Secrets Manager, e o do Strava muda a cada renovação. Por isso **Sair** (Configurações → Saúde ou Strava) passa pelo worker antes de dizer que deu certo:
+
+1. O app grava um pedido em `sign_out_requests`, só com a fonte e a hora, sempre no banco real (mesmo no modo demonstração, porque o worker não lê a cópia `_demo`). Os pedidos somem sozinhos depois de 30 dias.
+2. O worker lê os pedidos a cada 30 segundos. Para cada um, ele pega a trava da fonte em `collector_leases` com um dono próprio (`worker-sign-out:<id>`), então nenhuma coleta roda nem grava um token novo enquanto ele sai. Se uma coleta está com a trava, o pedido espera a rodada seguinte.
+3. Ele revoga o acesso no provedor (Google: `revoke`; Strava: `deauthorize`), apaga o refresh token no Secrets Manager (a marca de "vazio") e confere que o cofre não tem mais o token. Depois grava o resultado: `Revoked` (apagado e revogado), `Deleted` (apagado, mas o provedor não confirmou), `NothingStored` (não havia login) ou `Failed` (o token continua lá). O log diz só a fonte e o resultado.
+4. O app lê o resultado a cada 2 segundos, por até 2 minutos. Depois apaga a cópia do PC, revoga também com ela e só então mostra a mensagem, que diz só o que foi confirmado. Se ninguém confirmou a revogação, ou se o servidor não conseguiu apagar ou não respondeu, a mensagem fica em vermelho e diz onde tirar o acesso à mão: `myaccount.google.com/connections` ou `strava.com/settings/apps`. Um pedido sem resposta continua no banco, e o worker o atende quando puder.
+
+Para voltar a coletar, entre de novo pelo app e copie só aquela chave: `seed-secrets --only GoogleRefreshToken` (ou `StravaRefreshToken`). Depois de sair, a AWS guarda só a marca de vazio, então não precisa de `--overwrite`.
+
 ## Saúde do worker
 
 O worker regrava um arquivo de batimento a cada 30 segundos, só depois de subir direito. O `HEALTHCHECK` da imagem (`dotnet Allstats.Worker.dll --healthcheck`) passa enquanto ele tem menos de 2 minutos. Se a subida falhar (configuração, chave, banco), o processo escreve uma linha segura no log e sai com código 1.

@@ -303,8 +303,9 @@ public sealed class StravaSignInTests
         await account.SignInAsync(Ct);
         await browser.Return!;
 
-        await account.SignOutAsync(Ct);
+        bool revoked = await account.SignOutAsync(Ct);
 
+        Assert.True(revoked);
         Assert.False(account.IsSignedIn);
         RecordedRequest revoke = Assert.Single(rig.Handler.Requests, r => r.Path == "/oauth/deauthorize");
         Assert.Equal(TestValues.AccessToken, revoke.Form["access_token"]);

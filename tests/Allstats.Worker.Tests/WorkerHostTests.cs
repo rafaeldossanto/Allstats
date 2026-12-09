@@ -114,6 +114,24 @@ public sealed class WorkerHostTests(MongoFixture mongo) : IDisposable
     }
 
     [Fact]
+    public async Task Handles_the_sign_out_requests_and_records_what_it_found()
+    {
+        string dataKey = await CreateAppDatabaseAsync();
+        using IHost host = WorkerApp.CreateBuilder([], Environment(WriteSettings(), dataKey)).Build();
+        ISignOutRequestStore requests = host.Services.GetRequiredService<ISignOutRequestStore>();
+        string id = await requests.RequestAsync(SourceIds.Health, DateTimeOffset.UtcNow, Ct);
+
+        await host.StartAsync(Ct);
+        SignOutRequest? done = null;
+        await WaitUntilAsync(async () => (done = await requests.GetAsync(id, Ct)) is { Outcome: not SignOutOutcome.Pending });
+        await host.StopAsync(Ct);
+
+        Assert.Equal(SignOutOutcome.NothingStored, done!.Outcome); // this worker's vault holds no Google login
+        long leases = await Db().GetCollection<BsonDocument>(CollectionNames.CollectorLeases).CountDocumentsAsync(FilterDefinition<BsonDocument>.Empty, cancellationToken: Ct);
+        Assert.Equal(0, leases);
+    }
+
+    [Fact]
     public void The_settings_path_is_required()
     {
         var environment = new FakeEnvironment().Set("ALLSTATS_DATA_DIR", _folder.Path);
