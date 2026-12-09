@@ -58,7 +58,7 @@ installer/            Inno Setup script (`Allstats.iss`) and `build.ps1`
 compose.yaml          local MongoDB, 127.0.0.1 only
 compose.mcp.yaml      optional MCP server on top of compose.yaml, 127.0.0.1 only
 compose.worker.yaml   optional collection worker on top of compose.yaml, no port
-compose.cloud.yaml    EC2 overrides: Caddy (HTTPS), worker on the host network, MCP behind the proxy
+compose.cloud.yaml    EC2 overrides: Caddy (HTTPS), worker on the host network, MCP behind the proxy, a MongoDB user per service
 deploy/aws/           CloudFormation, instance bootstrap and the `allstats` command (Docs/AWS.md)
 Docs/                 plan and documentation
 ```
@@ -168,7 +168,10 @@ dotnet test -c Release
 ## Cloud (T15)
 
 - One EC2 instance (Graviton, Ubuntu 24.04) runs `compose.yaml` + `compose.mcp.yaml` + `compose.worker.yaml` + `compose.cloud.yaml` through `deploy/aws/allstats.sh` (installed as `allstats`). The stack is `deploy/aws/allstats.yaml` (CloudFormation); the steps are in `Docs/AWS.md`.
-- **Nothing opens beyond what the plan allows:** 443 only to `McpAllowedCidr` (Anthropic's `160.79.104.0/21`), 80 only for Caddy's Let's Encrypt HTTP-01 challenge and the redirect, no 22 (Session Manager). MongoDB stays on `127.0.0.1` and reaches the PC only through `tailscale serve`.
-- **Only the worker gets AWS credentials:** IMDSv2 with hop limit 1 and the worker on `network_mode: host`; the role allows only `GetSecretValue`/`PutSecretValue` on `allstats/*`.
+- **Nothing opens beyond what the plan allows:** 443 only to `McpAllowedCidr` and `McpAllowedCidr2` (Anthropic's two outbound ranges, `160.79.104.0/21` and `153.61.208.0/20`), 80 only for Caddy's Let's Encrypt HTTP-01 challenge and the redirect, no 22 (Session Manager). MongoDB stays on `127.0.0.1` and reaches the PC only through `tailscale serve`, with the tailnet policy letting only the PC reach the instance's `tcp:27017`.
+- **Only the worker gets AWS credentials:** IMDSv2 with hop limit 1 and the worker on `network_mode: host`. The role holds AWS's minimal Session Manager actions (never `AmazonSSMManagedInstanceCore`), `GetSecretValue` on the sources' secrets only and `PutSecretValue` on the two refresh tokens only. The worker's vault (`AwsSecretsManagerVault.CreateForWorker`) is scoped to the same keys (`WorkerKeys`, `WorkerWritableKeys`; a test compares them with the template), so the data key and the MongoDB URI always come from the environment.
+- **One MongoDB user per service:** `allstats up` creates or updates them from inside the mongo container (`allstats-worker`: readWrite; `allstats-mcp`: read; `allstats-app`, the PC through Tailscale: readWrite on the database and its `_demo` copy). Root only manages users. The passwords are random base64url (no URI escaping), checked by `allstats`.
+- **The instance runs a reviewed commit:** the stack's `RepositoryCommit` and `allstats update <commit>` take a full SHA, never a branch or a tag. Images are pinned by digest (`mongo`, `caddy`, the .NET SDK and runtimes) and Dependabot (`.github/dependabot.yml`) proposes the updates against `dev`.
+- **The MCP server trusts X-Forwarded-For only from Caddy:** Caddy has a fixed address on the `edge` network (`compose.cloud.yaml`), passed as `ALLSTATS_MCP_TRUSTED_PROXIES`.
 - Server values live in `/opt/allstats/config/.env` and `settings.json` on the instance, never in the repository; `deploy/aws/env.example` has names only. `TZ` is required (the PC time zone): every record's day is the local day.
-- Docker's data root is the encrypted data volume, and Docker requires it mounted. `bootstrap.sh` never formats a disk that has a file system. Lint the scripts with `shellcheck` and the template with `cfn-lint` after a change.
+- **Only MongoDB's files go on the data volume** (`/data/mongo`, the one with daily snapshots). Docker's data root stays on the root disk, because it keeps each container's environment (the data key, the passwords); Docker still requires the data volume mounted. `bootstrap.sh` never formats a disk that has a file system. Lint the scripts with `shellcheck` and the template with `cfn-lint` after a change.

@@ -5,7 +5,8 @@ name: allstats
 
 services:
   mongo:
-    image: mongo:8
+    # Pinned by digest (a tag can be moved to other content); Dependabot proposes the updates.
+    image: mongo:8@sha256:19ff07e5287e53fda5f44b72880109fda006d97f3120f512b10af9ccbf6c2b77
     restart: unless-stopped
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${ALLSTATS_MONGO_USER:-${COCKPIT_MONGO_USER:?Set ALLSTATS_MONGO_USER in .env (see .env.example)}}

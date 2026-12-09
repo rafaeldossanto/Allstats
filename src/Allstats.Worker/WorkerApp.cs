@@ -74,7 +74,7 @@ public static class WorkerApp
     {
         VaultConfig config = services.GetRequiredService<VaultConfig>();
         return config.Kind == VaultKind.Aws
-            ? AwsSecretsManagerVault.Create(config, services.GetRequiredService<TimeProvider>())
+            ? AwsSecretsManagerVault.CreateForWorker(config, services.GetRequiredService<TimeProvider>())
             : new UnsupportedSecretVault();
     }
 }

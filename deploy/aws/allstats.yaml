@@ -25,26 +25,35 @@ Parameters:
     Default: 20
     MinValue: 10
     MaxValue: 500
-    Description: Size in GiB of the data volume (MongoDB and the Docker images).
+    Description: Size in GiB of the data volume, which holds only MongoDB's files (the one with daily snapshots).
   McpAllowedCidr:
     Type: String
     Default: 160.79.104.0/21
     AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
-    Description: The only range that reaches HTTPS (443). The default is Anthropic's outbound range for MCP connectors.
+    Description: >-
+      First of the two ranges that reach HTTPS (443). The defaults are Anthropic's two outbound ranges, the addresses its
+      MCP connectors call from (https://platform.claude.com/docs/en/api/ip-addresses).
+  McpAllowedCidr2:
+    Type: String
+    Default: 153.61.208.0/20
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+    Description: Second range that reaches HTTPS (443), by default Anthropic's other outbound range.
   SecretPrefix:
     Type: String
     Default: allstats/
     AllowedPattern: '^[A-Za-z0-9/_+=.@-]+$'
-    Description: Prefix of the AWS Secrets Manager secrets the worker may read and update.
+    Description: Prefix of the AWS Secrets Manager secrets the worker reads (and, for the two refresh tokens, updates).
   RepositoryUrl:
     Type: String
     Default: https://github.com/rafaeldossanto/Allstats.git
     Description: Public Git repository the instance builds from.
-  RepositoryRef:
+  RepositoryCommit:
     Type: String
-    Default: main
-    AllowedPattern: '^[A-Za-z0-9._/-]+$'
-    Description: Branch or tag to check out on the first boot ("allstats update <ref>" changes it later).
+    AllowedPattern: '^[0-9a-f]{40}$'
+    ConstraintDescription: the full 40-character SHA of a commit
+    Description: >-
+      The reviewed commit the first boot checks out and runs, as a full SHA (git rev-parse origin/main after the reviewed
+      merge). A branch or a tag can move; a commit cannot. "allstats update <commit>" changes it later.
 
 Resources:
   SecurityGroup:
@@ -53,11 +62,16 @@ Resources:
       GroupDescription: Allstats - HTTPS only from the MCP clients, HTTP only for the certificate, no SSH
       VpcId: !Ref VpcId
       SecurityGroupIngress:
-        - Description: MCP over HTTPS, only from the allowed range
+        - Description: MCP over HTTPS, only from the first allowed range
           IpProtocol: tcp
           FromPort: 443
           ToPort: 443
           CidrIp: !Ref McpAllowedCidr
+        - Description: MCP over HTTPS, only from the second allowed range
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: !Ref McpAllowedCidr2
         - Description: Let's Encrypt HTTP-01 challenge and redirect to HTTPS (Caddy serves nothing else here)
           IpProtocol: tcp
           FromPort: 80
@@ -66,28 +80,58 @@ Resources:
       Tags:
         - { Key: Name, Value: allstats }
 
+  # One instance has one role, shared by the Session Manager agent and the worker (the only container that reaches the
+  # instance metadata). So the role holds only what those two need: no AmazonSSMManagedInstanceCore (it can read any
+  # Parameter Store parameter of the account), and in Secrets Manager only the sources' secrets, with writes limited to the
+  # two refresh tokens. The data key and the MongoDB passwords never come from here: they are in the instance's .env.
   InstanceRole:
     Type: AWS::IAM::Role
     Properties:
-      Description: Allstats instance - Session Manager and the worker's secrets
+      Description: Allstats instance - Session Manager and the worker's source secrets
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
           - Effect: Allow
             Principal: { Service: ec2.amazonaws.com }
             Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
       Policies:
-        - PolicyName: allstats-secrets
+        # AWS's minimal policy for Session Manager (Systems Manager user guide, "minimal Session Manager permissions").
+        - PolicyName: allstats-session-manager
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
               - Effect: Allow
                 Action:
-                  - secretsmanager:GetSecretValue
-                  - secretsmanager:PutSecretValue
-                Resource: !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${SecretPrefix}*
+                  - ssm:UpdateInstanceInformation
+                  - ssmmessages:CreateControlChannel
+                  - ssmmessages:CreateDataChannel
+                  - ssmmessages:OpenControlChannel
+                  - ssmmessages:OpenDataChannel
+                Resource: "*"
+        # Must match AwsSecretsManagerVault.WorkerKeys and WorkerWritableKeys (a worker test checks it).
+        - PolicyName: allstats-secrets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadSourceSecrets
+                Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${SecretPrefix}PluggyClientId-??????
+                  - !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${SecretPrefix}PluggyClientSecret-??????
+                  - !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${SecretPrefix}CloudflareApiToken-??????
+                  - !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${SecretPrefix}GoogleClientId-??????
+                  - !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${SecretPrefix}GoogleClientSecret-??????
+                  - !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${SecretPrefix}GoogleRefreshToken-??????
+                  - !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${SecretPrefix}StravaClientId-??????
+                  - !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${SecretPrefix}StravaClientSecret-??????
+                  - !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${SecretPrefix}StravaRefreshToken-??????
+              - Sid: UpdateRefreshTokens
+                Effect: Allow
+                Action: secretsmanager:PutSecretValue
+                Resource:
+                  - !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${SecretPrefix}GoogleRefreshToken-??????
+                  - !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${SecretPrefix}StravaRefreshToken-??????
 
   InstanceProfile:
     Type: AWS::IAM::InstanceProfile
@@ -108,25 +152,30 @@ Resources:
         HttpEndpoint: enabled
         HttpTokens: required
         HttpPutResponseHopLimit: 1
+      # The root disk holds the system, the swap file and Docker (images, build cache, the containers' settings). It has
+      # no snapshots on purpose: the containers' settings carry the data key and the passwords.
       BlockDeviceMappings:
         - DeviceName: /dev/sda1
           Ebs:
             VolumeType: gp3
-            VolumeSize: 16
+            VolumeSize: 24
             Encrypted: true
             DeleteOnTermination: true
       UserData:
         Fn::Base64: !Sub |
           #!/bin/bash
           # First boot only (cloud-init). The rest of the setup lives in the repository: deploy/aws/bootstrap.sh.
+          # It runs exactly the reviewed commit: never a branch tip, which could move between the review and the boot.
           set -euo pipefail
           export DEBIAN_FRONTEND=noninteractive
           apt-get update
           apt-get install -y git
           if [ ! -d /opt/allstats/src/.git ]; then
             mkdir -p /opt/allstats
-            git clone --branch '${RepositoryRef}' '${RepositoryUrl}' /opt/allstats/src
+            git clone --no-checkout '${RepositoryUrl}' /opt/allstats/src
+            git -C /opt/allstats/src -c advice.detachedHead=false checkout --detach '${RepositoryCommit}'
           fi
+          test "$(git -C /opt/allstats/src rev-parse HEAD)" = '${RepositoryCommit}'
           /opt/allstats/src/deploy/aws/bootstrap.sh
       Tags:
         - { Key: Name, Value: allstats }
