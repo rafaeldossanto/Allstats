@@ -75,7 +75,7 @@ Todas são marcadas como somente leitura, não destrutivas, idempotentes e sem m
 | `strava_activities` | Atividades de um período (`from`, `to`, `limit`) |
 | `strava_activity` | Detalhe de uma atividade (ou o resumo do Strava, se o detalhe ainda não veio) e cada série com mínimo, média, máximo e os pontos (`activity_id`, `samples`: 60 por padrão, até 20000; a série inteira se couber) |
 
-**O Strava sai sem lugar.** Mapa, polyline, coordenadas de início e fim e o stream `latlng` são removidos antes da resposta. Dos outros streams vão mínimo, média, máximo e 60 pontos reamostrados.
+**O Strava sai sem lugar.** O perfil, as estatísticas, as zonas e o detalhe das atividades passam por uma lista de campos permitidos (`StravaFields`): o que não está nela, inclusive um campo que o Strava venha a criar, fica de fora. Assim não saem mapa, coordenadas, cidade, estado, país, fuso, descrição, clubes, fotos, nome e id dos segmentos (dos esforços em segmentos vão só os números) nem o stream `latlng`. Dos outros streams vão mínimo, média, máximo e 60 pontos reamostrados.
 
 ## Prompts e guia
 

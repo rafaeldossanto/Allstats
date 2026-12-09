@@ -123,12 +123,18 @@ public sealed class SignInTests
     }
 
     [Fact]
-    public async Task A_wrong_state_ends_the_login_without_any_token_call_or_stored_token()
+    public async Task A_return_with_a_wrong_state_is_ignored_without_any_token_call_or_stored_token()
     {
         (GoogleHealthAccount account, Rig rig, FakeBrowser browser) = Create();
         browser.Redirect = q => $"/?state=forged&code={TestValues.Code}";
 
-        HealthSignInResult result = await account.SignInAsync(TestContext.Current.CancellationToken);
+        Task<HealthSignInResult> login = account.SignInAsync(TestContext.Current.CancellationToken);
+        await browser.WhenOpened;
+        await browser.Return!;
+
+        Assert.False(login.IsCompleted); // still waiting for its own return
+        rig.Time.Advance(GoogleHealthAccount.LoginTimeout + TimeSpan.FromSeconds(1));
+        HealthSignInResult result = await login;
 
         Assert.False(result.Succeeded);
         Assert.Empty(rig.Handler.Requests);

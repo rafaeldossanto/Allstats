@@ -14,9 +14,10 @@ internal sealed record AuthorizationResponse(string? Code, string? Error, string
 /// <summary>
 /// The one-shot HTTP listener of the login: a <see cref="TcpListener"/> on <c>127.0.0.1</c> (an ephemeral port unless one
 /// is given) that exists only while <see cref="WaitAsync"/> runs. It takes the first request that carries <c>code</c> or
-/// <c>error</c>, checks <c>state</c>, answers with a small page and closes. Other requests (a browser asking for the icon,
-/// a stray probe) get a 404 and are ignored. A <c>TcpListener</c> is used instead of <c>HttpListener</c> because the latter
-/// can need a URL reservation (administrator rights) on Windows.
+/// <c>error</c> with the expected <c>state</c>, answers with a small page and closes. A return with another <c>state</c>
+/// (or none) gets a 400 and is ignored, so a stray or forged request can neither finish the login nor end it; other
+/// requests (a browser asking for the icon, a stray probe) get a 404. A <c>TcpListener</c> is used instead of
+/// <c>HttpListener</c> because the latter can need a URL reservation (administrator rights) on Windows.
 /// </summary>
 internal sealed class LoopbackAuthListener : IDisposable
 {
@@ -114,9 +115,10 @@ internal sealed class LoopbackAuthListener : IDisposable
 
         if (!string.Equals(state, expectedState, StringComparison.Ordinal))
         {
-            await RespondAsync(stream, 400, "Bad Request", Page("Login recusado", "A resposta não pertence a este login. Feche esta aba e tente de novo no Allstats."), cancellationToken)
+            // Not this login's return: refused, and the login goes on waiting for its own (or for its timeout).
+            await RespondAsync(stream, 400, "Bad Request", Page("Login recusado", "A resposta não pertence a este login. Feche esta aba e volte ao Allstats."), cancellationToken)
                 .ConfigureAwait(false);
-            throw new OAuthException(OAuthFailure.Provider, "A resposta do login não confere com o pedido. Tente entrar de novo.");
+            return null;
         }
 
         if (error is not null)

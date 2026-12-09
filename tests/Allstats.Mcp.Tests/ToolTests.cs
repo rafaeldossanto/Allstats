@@ -275,18 +275,15 @@ public sealed class ToolTests(MongoFixture mongo)
             Assert.DoesNotContain("latlng", text);
             Assert.DoesNotContain("polyline", text);
             Assert.DoesNotContain("\"athlete\"", text);
-            Assert.DoesNotContain("Cidade Exemplo", text);
-            Assert.DoesNotContain("Estado Exemplo", text);
-            Assert.DoesNotContain("Pais Exemplo", text);
-            Assert.DoesNotContain("latitude", text);
-            Assert.DoesNotContain("location", text);
+            string[] places = ["Cidade Exemplo", "Estado Exemplo", "Pais Exemplo", "Rua Exemplo", "America/Exemplo", "Subida Exemplo", "latitude", "location", "timezone", "description", "\"id\":77"];
+            Assert.All(places, place => Assert.DoesNotContain(place, text, StringComparison.Ordinal));
+
             Assert.Equal("Relógio Exemplo", detail.GetProperty("detail").GetProperty("device_name").GetString());
-            Assert.Equal(3, detail.GetProperty("detail").GetProperty("resource_state").GetInt32());
-            JsonElement segment = detail.GetProperty("detail").GetProperty("segment_efforts")[0].GetProperty("segment");
-            Assert.Equal(800, segment.GetProperty("distance").GetDouble());
-            Assert.False(segment.TryGetProperty("city", out _));
-            Assert.False(segment.TryGetProperty("state", out _));
-            Assert.False(segment.TryGetProperty("country", out _));
+            Assert.Equal("Lap 1", detail.GetProperty("detail").GetProperty("laps")[0].GetProperty("name").GetString());
+            JsonElement effort = detail.GetProperty("detail").GetProperty("segment_efforts")[0];
+            Assert.Equal(120, effort.GetProperty("elapsed_time").GetInt32());
+            Assert.Equal(800, effort.GetProperty("segment").GetProperty("distance").GetDouble());
+            Assert.False(effort.TryGetProperty("name", out _));
             JsonElement heartRate = detail.GetProperty("streams").EnumerateArray().Single();
             Assert.Equal("heartrate", heartRate.GetProperty("type").GetString());
             Assert.Equal(150, heartRate.GetProperty("mean").GetDouble());
@@ -296,11 +293,9 @@ public sealed class ToolTests(MongoFixture mongo)
             JsonElement profile = athlete.GetProperty("profile");
             Assert.Equal("Tênis Exemplo", profile.GetProperty("shoes")[0].GetProperty("name").GetString());
             Assert.Equal("Ana", profile.GetProperty("firstname").GetString());
-            Assert.Equal(3, profile.GetProperty("resource_state").GetInt32());
-            Assert.False(profile.TryGetProperty("city", out _));
-            Assert.False(profile.TryGetProperty("state", out _));
-            Assert.False(profile.TryGetProperty("country", out _));
+            Assert.Equal(["firstname", "shoes"], profile.EnumerateObject().Select(p => p.Name));
             Assert.DoesNotContain("Cidade Exemplo", athlete.GetRawText());
+            Assert.DoesNotContain("Clube", athlete.GetRawText());
             Assert.Equal(10, athlete.GetProperty("stats").GetProperty("all_run_totals").GetProperty("count").GetInt32());
 
             (bool missing, string message) = await McpHost.CallRawAsync(client, "strava_activity", new { activity_id = 1 });
