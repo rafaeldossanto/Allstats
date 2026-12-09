@@ -7,12 +7,13 @@ using MongoDB.Driver;
 namespace Allstats.Worker;
 
 /// <summary>
-/// Starts the scheduler once the database is ready, then keeps the heartbeat and the settings file fresh. Any problem at
-/// startup (configuration, data key, database) stops the process with exit code 1 and one safe log line.
+/// Starts the scheduler once the database is ready, then keeps the heartbeat and the settings file fresh and handles the
+/// sign-outs the app asked for (<see cref="SignOutProcessor"/>). Any problem at startup (configuration, data key, database)
+/// stops the process with exit code 1 and one safe log line.
 /// </summary>
 internal sealed partial class CollectionWorker : BackgroundService
 {
-    /// <summary>How often the heartbeat is written and the settings file is checked.</summary>
+    /// <summary>How often the heartbeat is written, the settings file is checked and sign-out requests are read.</summary>
     public static readonly TimeSpan Tick = TimeSpan.FromSeconds(30);
 
     private readonly IServiceProvider _services;
@@ -35,6 +36,7 @@ internal sealed partial class CollectionWorker : BackgroundService
         ReadOnlySettingsStore settings;
         CollectorScheduler scheduler;
         Heartbeat heartbeat;
+        SignOutProcessor signOuts;
         try
         {
             settings = _services.GetRequiredService<ReadOnlySettingsStore>();
@@ -46,6 +48,7 @@ internal sealed partial class CollectionWorker : BackgroundService
             await _services.GetRequiredService<DatabaseInitializer>().InitializeExistingAsync(stoppingToken).ConfigureAwait(false);
             scheduler = _services.GetRequiredService<CollectorScheduler>();
             heartbeat = _services.GetRequiredService<Heartbeat>();
+            signOuts = _services.GetRequiredService<SignOutProcessor>();
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -81,6 +84,15 @@ internal sealed partial class CollectionWorker : BackgroundService
                     LogSettingsInvalid(_logger, ex.Message);
                 }
 
+                try
+                {
+                    await signOuts.ProcessAsync(stoppingToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is MongoException or TimeoutException)
+                {
+                    LogSignOutsUnreadable(_logger);
+                }
+
                 await Task.Delay(Tick, _time, stoppingToken).ConfigureAwait(false);
             }
         }
@@ -111,4 +123,7 @@ internal sealed partial class CollectionWorker : BackgroundService
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Settings file ignored, the previous settings stay: {Reason}")]
     private static partial void LogSettingsInvalid(ILogger logger, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Sign-out requests could not be read; they are tried again in the next round.")]
+    private static partial void LogSignOutsUnreadable(ILogger logger);
 }

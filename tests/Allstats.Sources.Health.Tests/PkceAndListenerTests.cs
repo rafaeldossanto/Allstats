@@ -68,29 +68,38 @@ public sealed class LoopbackAuthListenerTests
         await Assert.ThrowsAnyAsync<SocketException>(async () => await late.ConnectAsync(IPAddress.Loopback, listener.Port, TestContext.Current.CancellationToken));
     }
 
-    [Fact]
-    public async Task A_wrong_state_fails_the_login_and_the_code_is_not_returned()
+    [Theory]
+    [InlineData("/?state=other&code=forged-code")]
+    [InlineData("/?code=forged-code")]
+    [InlineData("/?state=other&error=access_denied")]
+    public async Task A_return_with_another_state_is_refused_and_the_login_keeps_waiting_for_its_own(string forged)
     {
         using LoopbackAuthListener listener = LoopbackAuthListener.Start(0);
         Task<AuthorizationResponse> waiting = listener.WaitAsync("state-1", TestContext.Current.CancellationToken);
 
-        string answer = await GetAsync(listener.RedirectUri, "/?state=other&code=" + TestValues.Code);
-        OAuthException failure = await Assert.ThrowsAsync<OAuthException>(() => waiting);
-
+        string answer = await GetAsync(listener.RedirectUri, forged);
         Assert.StartsWith("HTTP/1.1 400", answer, StringComparison.Ordinal);
-        Assert.Equal(OAuthFailure.Provider, failure.Failure);
-        Assert.DoesNotContain(TestValues.Code, failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("forged-code", answer, StringComparison.Ordinal);
+        Assert.False(waiting.IsCompleted);
+
+        await GetAsync(listener.RedirectUri, "/?state=state-1&code=" + TestValues.Code);
+        AuthorizationResponse response = await waiting;
+        Assert.Equal(TestValues.Code, response.Code);
+        Assert.Null(response.Error);
     }
 
     [Fact]
-    public async Task A_missing_state_also_fails_the_login()
+    public async Task A_refused_return_does_not_outlive_the_login_timeout()
     {
         using LoopbackAuthListener listener = LoopbackAuthListener.Start(0);
-        Task<AuthorizationResponse> waiting = listener.WaitAsync("state-1", TestContext.Current.CancellationToken);
+        using var cancellation = new CancellationTokenSource();
+        Task<AuthorizationResponse> waiting = listener.WaitAsync("state-1", cancellation.Token);
 
-        await GetAsync(listener.RedirectUri, "/?code=" + TestValues.Code);
+        await GetAsync(listener.RedirectUri, "/?state=other&code=forged-code");
+        cancellation.Cancel();
 
-        await Assert.ThrowsAsync<OAuthException>(() => waiting);
+        OAuthException failure = await Assert.ThrowsAsync<OAuthException>(() => waiting);
+        Assert.Equal(OAuthFailure.Cancelled, failure.Failure);
     }
 
     [Fact]

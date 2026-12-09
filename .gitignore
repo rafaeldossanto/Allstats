@@ -18,3 +18,11 @@ TestResults/
 # Installer build output
 installer/out/
 installer/dist/
+
+# The release signing private key lives outside the repository (Docs/Release.md): never commit one
+*.key
+
+# Database dumps hold personal data: never in the repository
+*.archive
+*.archive.gz
+dump/

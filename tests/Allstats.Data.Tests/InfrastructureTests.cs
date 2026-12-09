@@ -54,6 +54,7 @@ public class InfrastructureTests(MongoFixture mongo)
     [Theory]
     [InlineData(CollectionNames.SitesChecks, "at_ttl", 30)]
     [InlineData(CollectionNames.SyncRuns, "startedAt_ttl", 90)]
+    [InlineData(CollectionNames.SignOutRequests, "requestedAt_ttl", 30)]
     public async Task Short_lived_collections_expire(string collection, string indexName, int days)
     {
         await using TestHost host = new(mongo);

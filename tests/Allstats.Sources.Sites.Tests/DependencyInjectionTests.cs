@@ -52,6 +52,28 @@ public sealed class DependencyInjectionTests
     }
 
     [Fact]
+    public void The_cloudflare_client_follows_no_redirect()
+    {
+        ServiceCollection services = Services();
+        services.AddAllstatsSitesSource();
+        using ServiceProvider provider = services.BuildServiceProvider();
+
+        Assert.False(PrimaryHandler(provider, nameof(CloudflareClient)).AllowAutoRedirect);
+    }
+
+    // The handler at the end of the client's pipeline: the one that connects and decides about redirects.
+    private static SocketsHttpHandler PrimaryHandler(IServiceProvider provider, string client)
+    {
+        HttpMessageHandler handler = provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(client);
+        while (handler is DelegatingHandler delegating)
+        {
+            handler = delegating.InnerHandler!;
+        }
+
+        return Assert.IsType<SocketsHttpHandler>(handler);
+    }
+
+    [Fact]
     public void The_http_clients_log_nothing_that_could_carry_a_url()
     {
         ServiceCollection services = Services();

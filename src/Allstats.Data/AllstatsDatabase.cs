@@ -37,6 +37,13 @@ public sealed class AllstatsDatabase
     /// <summary>A typed collection of the current database.</summary>
     public IMongoCollection<T> Collection<T>(string name) => Database.GetCollection<T>(name);
 
+    /// <summary>
+    /// The owner's database (<see cref="AllstatsSettings.DatabaseName"/>), even in demonstration mode. Only what the server
+    /// worker must see goes here, the sign-out requests: the worker never reads the demonstration copy.
+    /// </summary>
+    /// <exception cref="AllstatsConfigurationException">The connection string is not configured.</exception>
+    public IMongoDatabase OwnerDatabase => Client.GetDatabase(_settings.Current.DatabaseName);
+
     private MongoClient Client
     {
         get
@@ -144,6 +151,12 @@ public sealed class AllstatsDatabase
             new CreateIndexModel<SyncRunDocument>(
                 Keys<SyncRunDocument>().Ascending(d => d.StartedAt),
                 new CreateIndexOptions { Name = "startedAt_ttl", ExpireAfter = SyncRunsRetention })).ConfigureAwait(false);
+
+        await CreateAsync<SignOutRequestDocument>(CollectionNames.SignOutRequests, cancellationToken,
+            Plain("outcome_requestedAt", Keys<SignOutRequestDocument>().Ascending(d => d.Outcome).Ascending(d => d.RequestedAt)),
+            new CreateIndexModel<SignOutRequestDocument>(
+                Keys<SignOutRequestDocument>().Ascending(d => d.RequestedAt),
+                new CreateIndexOptions { Name = "requestedAt_ttl", ExpireAfter = SignOutRequestsRetention })).ConfigureAwait(false);
     }
 
     /// <summary>How long <c>sites_checks</c> documents live.</summary>
@@ -151,6 +164,9 @@ public sealed class AllstatsDatabase
 
     /// <summary>How long <c>sync_runs</c> documents live.</summary>
     public static TimeSpan SyncRunsRetention { get; } = TimeSpan.FromDays(90);
+
+    /// <summary>How long <c>sign_out_requests</c> documents live.</summary>
+    public static TimeSpan SignOutRequestsRetention { get; } = TimeSpan.FromDays(30);
 
     private static IndexKeysDefinitionBuilder<T> Keys<T>() => Builders<T>.IndexKeys;
 

@@ -20,8 +20,12 @@ public interface IHealthAccount
     /// </summary>
     Task<HealthSignInResult> SignInAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Forgets the login: deletes the refresh token from the vault and asks Google to revoke it (best effort).</summary>
-    Task SignOutAsync(CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Forgets the login: deletes the refresh token from the vault and asks Google to revoke it. Returns whether Google
+    /// confirmed the revocation (<c>false</c> when it could not be reached or there was no token); the token is deleted
+    /// either way. Throws only when the vault cannot delete it.
+    /// </summary>
+    Task<bool> SignOutAsync(CancellationToken cancellationToken = default);
 }
 
 /// <summary>Opens a URL in the system browser. A seam so tests never open one.</summary>
@@ -99,14 +103,11 @@ internal sealed class GoogleHealthAccount : IHealthAccount
     }
 
     /// <inheritdoc />
-    public async Task SignOutAsync(CancellationToken cancellationToken = default)
+    public async Task<bool> SignOutAsync(CancellationToken cancellationToken = default)
     {
         string? refreshToken = _tokens.ReadRefreshToken();
         _tokens.Forget();
-        if (refreshToken is not null)
-        {
-            await _oauth.TryRevokeAsync(refreshToken, cancellationToken).ConfigureAwait(false);
-        }
+        return refreshToken is not null && await _oauth.TryRevokeAsync(refreshToken, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task SignInCoreAsync(CancellationToken cancellationToken)

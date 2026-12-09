@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Allstats.Data.Documents;
 using MongoDB.Driver;
 
@@ -57,13 +58,19 @@ public sealed class ArchiveReader
             cancellationToken);
     }
 
-    /// <summary>Strava activities whose local day is in the range, newest first.</summary>
+    /// <summary>
+    /// Strava activities whose local day is in the range, newest first, without the raw JSON (<see
+    /// cref="StravaActivityDocument.SummaryCipher"/> empty, <see cref="StravaActivityDocument.DetailCipher"/> <c>null</c>):
+    /// lists and totals never use it, and a long range would load every activity's detail. <see cref="StravaActivityAsync"/>
+    /// reads one activity whole.
+    /// </summary>
     public Task<Page<StravaActivityDocument>> StravaActivitiesAsync(string fromDay, string toDay, int limit, CancellationToken cancellationToken = default)
     {
         FilterDefinitionBuilder<StravaActivityDocument> f = Builders<StravaActivityDocument>.Filter;
         return PageAsync(
             _database.Collection<StravaActivityDocument>(CollectionNames.StravaActivities)
                 .Find(f.And(f.Gte(x => x.Day, fromDay), f.Lte(x => x.Day, toDay)))
+                .Project<StravaActivityDocument>(Builders<StravaActivityDocument>.Projection.Exclude(x => x.SummaryCipher).Exclude(x => x.DetailCipher))
                 .SortByDescending(x => x.Start),
             limit,
             cancellationToken);
@@ -87,16 +94,33 @@ public sealed class ArchiveReader
             .Find(Builders<StravaAthleteDocument>.Filter.Eq(x => x.Key, StravaAthleteDocument.SingleKey))
             .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
-    /// <summary>The raw points of one Google Health data type, day by day, oldest first.</summary>
-    public Task<Page<HealthPointsDocument>> HealthPointsAsync(string dataType, string fromDay, string toDay, int limit, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// The raw points of one Google Health data type, day by day, oldest first, at most <paramref name="limit"/> days. The
+    /// days come one at a time from the database: one day of a dense type can take megabytes, so the caller stops reading
+    /// as soon as it has enough.
+    /// </summary>
+    public async IAsyncEnumerable<HealthPointsDocument> HealthPointsAsync(
+        string dataType,
+        string fromDay,
+        string toDay,
+        int limit,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         FilterDefinitionBuilder<HealthPointsDocument> f = Builders<HealthPointsDocument>.Filter;
-        return PageAsync(
-            _database.Collection<HealthPointsDocument>(CollectionNames.HealthPoints)
-                .Find(f.And(f.Eq(x => x.DataType, dataType), f.Gte(x => x.Day, fromDay), f.Lte(x => x.Day, toDay)))
-                .SortBy(x => x.Day),
-            limit,
-            cancellationToken);
+        using IAsyncCursor<HealthPointsDocument> cursor = await _database.Collection<HealthPointsDocument>(CollectionNames.HealthPoints)
+            .Find(f.And(f.Eq(x => x.DataType, dataType), f.Gte(x => x.Day, fromDay), f.Lte(x => x.Day, toDay)), new FindOptions { BatchSize = 1 })
+            .SortBy(x => x.Day)
+            .Limit(limit)
+            .ToCursorAsync(cancellationToken)
+            .ConfigureAwait(false);
+        while (await cursor.MoveNextAsync(cancellationToken).ConfigureAwait(false))
+        {
+            foreach (HealthPointsDocument document in cursor.Current)
+            {
+                yield return document;
+            }
+        }
     }
 
     /// <summary>The Google Health data types stored in each archive collection.</summary>

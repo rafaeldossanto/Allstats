@@ -11,7 +11,8 @@ public static class FinanceSourceServiceCollectionExtensions
     /// <summary>
     /// Registers the typed Pluggy client and the finance collector as an <see cref="ICollector"/>. Requires
     /// <c>AddAllstatsCore</c> and <c>AddAllstatsData</c>. The HTTP client's built-in request logging is removed: it would write
-    /// the full URL, which carries the Item ID, to the log.
+    /// the full URL, which carries the Item ID, to the log. It follows no redirect (<see cref="ApiHttpHandler"/>): one would carry
+    /// the API key header to another host.
     /// </summary>
     public static IServiceCollection AddAllstatsFinanceSource(this IServiceCollection services)
     {
@@ -23,7 +24,7 @@ public static class FinanceSourceServiceCollectionExtensions
                 http.BaseAddress = PluggyClient.BaseAddress;
                 http.Timeout = PluggyClient.RequestTimeout;
             })
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+            .ConfigurePrimaryHttpMessageHandler(() => ApiHttpHandler.Create())
             .RemoveAllLoggers();
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ICollector, FinanceCollector>());
