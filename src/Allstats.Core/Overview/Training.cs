@@ -3,12 +3,13 @@ using Allstats.Core.Collection;
 namespace Allstats.Core.Overview;
 
 /// <summary>
-/// The workouts block of the Saúde page, from Strava: what the Google data does not have (sport, pace, elevation, relative
-/// effort, personal records, gear). Activity names are personal text: the screen masks them while values are hidden, and
-/// nothing logs them.
+/// The workouts block of the Saúde page. Strava comes first (sport, pace, elevation, relative effort, personal records, gear);
+/// a Google Health exercise session joins only when no Strava activity covers the same time (<see cref="TrainingRules.Merge"/>),
+/// so a workout recorded by both shows once, with Strava's numbers. Activity names are personal text: the screen masks them
+/// while values are hidden, and nothing logs them.
 /// </summary>
 /// <param name="LastSuccessAt">End of the last successful <see cref="SourceIds.Strava"/> run.</param>
-/// <param name="Recent">The latest activities, newest first.</param>
+/// <param name="Recent">The latest activities, newest first, Strava's and Google's that Strava does not have.</param>
 /// <param name="Weeks">The last <see cref="TrainingRules.WeeksShown"/> weeks (Monday to Sunday), oldest first, the current one last.</param>
 /// <param name="YearTotals">This year's totals per sport group, largest time first.</param>
 /// <param name="Records">The best time ever on each standard running distance that has one, shortest distance first.</param>
@@ -21,21 +22,37 @@ public sealed record TrainingOverview(
     IReadOnlyList<TrainingRecord> Records,
     IReadOnlyList<TrainingGear> Gear)
 {
-    /// <summary>Activities stored in all.</summary>
+    /// <summary>Activities stored in all: every Strava activity plus the Google sessions of the last year that Strava does not have.</summary>
     public int ActivityCount { get; init; }
 
     /// <summary>The activity streak and this week day by day; <c>null</c> when it was not read.</summary>
     public TrainingStreak? Streak { get; init; }
 }
 
+/// <summary>Where a workout came from.</summary>
+public enum TrainingSource
+{
+    /// <summary>Strava: the source that wins whenever it has the workout.</summary>
+    Strava,
+
+    /// <summary>A Google Health exercise session that no Strava activity covers.</summary>
+    Google,
+}
+
 /// <summary>One activity.</summary>
-/// <param name="Id">Strava's activity id.</param>
+/// <param name="Id">Strava's activity id; 0 for a Google session.</param>
 /// <param name="Day">The local day it started, <c>yyyy-MM-dd</c>.</param>
 /// <param name="Start">When it started (UTC).</param>
-/// <param name="SportType">Strava's sport type (<c>Run</c>, <c>Ride</c>, <c>WeightTraining</c>…).</param>
-/// <param name="Name">The name given on Strava. Personal text.</param>
+/// <param name="SportType">Strava's sport type (<c>Run</c>, <c>Ride</c>, <c>WeightTraining</c>…); a Google session is mapped to one (<see cref="GoogleWorkouts.SportType"/>).</param>
+/// <param name="Name">The name given on Strava (or Google's display name). Personal text.</param>
 public sealed record TrainingActivity(long Id, string Day, DateTimeOffset Start, string SportType, string? Name)
 {
+    /// <summary>Where it came from.</summary>
+    public TrainingSource Source { get; init; } = TrainingSource.Strava;
+
+    /// <summary>Total time from start to end, pauses included, seconds.</summary>
+    public int? ElapsedSeconds { get; init; }
+
     /// <summary>Distance in meters.</summary>
     public double? DistanceMeters { get; init; }
 
@@ -124,6 +141,43 @@ public static class TrainingRules
 
     /// <summary>Activities in the recent list.</summary>
     public const int RecentShown = 8;
+
+    /// <summary>
+    /// How far apart a Google session and a Strava activity may be and still be the same workout: the clocks of two devices (or
+    /// of a watch and the phone that uploaded it) rarely agree to the second.
+    /// </summary>
+    public static readonly TimeSpan SameWorkoutTolerance = TimeSpan.FromMinutes(2);
+
+    /// <summary>When an activity ended: its start plus the elapsed time (or the moving time without it).</summary>
+    public static DateTimeOffset End(TrainingActivity activity)
+    {
+        ArgumentNullException.ThrowIfNull(activity);
+        return activity.Start.AddSeconds(Math.Max(0, activity.ElapsedSeconds ?? activity.MovingSeconds ?? 0));
+    }
+
+    /// <summary>Whether two activities are the same workout: their times overlap, give or take <see cref="SameWorkoutTolerance"/>.</summary>
+    public static bool IsSameWorkout(TrainingActivity a, TrainingActivity b)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+        return a.Start < End(b) + SameWorkoutTolerance && b.Start < End(a) + SameWorkoutTolerance;
+    }
+
+    /// <summary>
+    /// Strava's activities plus the Google sessions that no Strava activity covers, newest first. Strava always wins: a run, a walk
+    /// or any other workout recorded by both is kept once, from Strava, whatever sport each side called it; Google fills in only
+    /// the workouts Strava does not have.
+    /// </summary>
+    public static IReadOnlyList<TrainingActivity> Merge(IEnumerable<TrainingActivity> strava, IEnumerable<TrainingActivity> google)
+    {
+        ArgumentNullException.ThrowIfNull(strava);
+        ArgumentNullException.ThrowIfNull(google);
+        List<TrainingActivity> fromStrava = strava.ToList();
+        IEnumerable<TrainingActivity> missing = google
+            .Where(g => !fromStrava.Exists(s => IsSameWorkout(s, g)))
+            .Select(g => g with { Source = TrainingSource.Google });
+        return fromStrava.Concat(missing).OrderByDescending(a => a.Start).ToList();
+    }
 
     /// <summary>The Monday of the week <paramref name="day"/> is in.</summary>
     public static string WeekStart(string day)

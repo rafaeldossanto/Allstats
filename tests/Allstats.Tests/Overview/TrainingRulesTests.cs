@@ -103,6 +103,59 @@ public class TrainingRulesTests
         Assert.Equal([false, false, false, true, true, true, true], streak.Days.Select(d => d.IsFuture));
     }
 
+    private static TrainingActivity At(string start, int seconds, string sport = "Run", long id = 1) =>
+        new(id, start[..10], DateTimeOffset.Parse(start, System.Globalization.CultureInfo.InvariantCulture), sport, null) { MovingSeconds = seconds };
+
+    [Fact]
+    public void Strava_wins_over_a_google_session_at_the_same_time_whatever_the_sport()
+    {
+        TrainingActivity strava = At("2026-12-01T09:00:00Z", 3000) with { ElapsedSeconds = 3300 };
+        TrainingActivity sameRun = At("2026-12-01T09:01:00Z", 2900, id: 0);
+        TrainingActivity sameAsWalk = At("2026-12-01T09:40:00Z", 1200, "Walk", 0);     // starts before Strava's run ends
+        TrainingActivity justAfter = At("2026-12-01T09:56:00Z", 600, "Walk", 0);       // 1 min after the end: within the tolerance
+        TrainingActivity evening = At("2026-12-01T19:00:00Z", 1800, "Walk", 0);
+
+        IReadOnlyList<TrainingActivity> merged = TrainingRules.Merge([strava], [sameRun, sameAsWalk, justAfter, evening]);
+
+        Assert.Equal([TrainingSource.Google, TrainingSource.Strava], merged.Select(a => a.Source)); // newest first
+        Assert.Equal(evening.Start, merged[0].Start);
+        Assert.Same(strava, merged[1]);
+    }
+
+    [Fact]
+    public void A_google_session_away_from_every_strava_activity_is_kept()
+    {
+        TrainingActivity strava = At("2026-12-01T09:00:00Z", 1800);
+        TrainingActivity later = At("2026-12-01T09:33:00Z", 900, "Walk", 0);             // 3 min after the end
+        TrainingActivity earlier = At("2026-12-01T08:00:00Z", 1200, "Yoga", 0);         // ends 40 min before
+
+        IReadOnlyList<TrainingActivity> merged = TrainingRules.Merge([strava], [later, earlier]);
+
+        Assert.Equal(3, merged.Count);
+        Assert.Equal(["Walk", "Run", "Yoga"], merged.Select(a => a.SportType));
+        Assert.All(merged.Where(a => a.SportType != "Run"), a => Assert.Equal(TrainingSource.Google, a.Source));
+    }
+
+    [Fact]
+    public void Without_strava_every_google_session_is_kept_and_without_google_strava_is_unchanged()
+    {
+        TrainingActivity walk = At("2026-12-01T09:00:00Z", 1800, "Walk", 0);
+        TrainingActivity run = At("2026-12-02T09:00:00Z", 1800);
+
+        Assert.Equal([TrainingSource.Google], TrainingRules.Merge([], [walk]).Select(a => a.Source));
+        Assert.Equal([run], TrainingRules.Merge([run], []));
+    }
+
+    [Fact]
+    public void An_activity_without_times_ends_where_it_starts()
+    {
+        TrainingActivity manual = new(1, "2026-12-01", DateTimeOffset.Parse("2026-12-01T09:00:00Z", System.Globalization.CultureInfo.InvariantCulture), "Run", null);
+
+        Assert.Equal(manual.Start, TrainingRules.End(manual));
+        Assert.True(TrainingRules.IsSameWorkout(manual, At("2026-12-01T09:01:00Z", 600, id: 0)));
+        Assert.False(TrainingRules.IsSameWorkout(manual, At("2026-12-01T09:03:00Z", 600, id: 0)));
+    }
+
     private static IEnumerable<string> DayKeys(string from, int count) =>
         Enumerable.Range(0, count).Select(i => Allstats.Core.Collection.DayKey.AddDays(from, i));
 }

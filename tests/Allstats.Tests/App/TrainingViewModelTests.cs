@@ -101,6 +101,30 @@ public class TrainingViewModelTests
     }
 
     [Fact]
+    public void A_google_session_is_marked_and_the_title_names_both_sources()
+    {
+        var vm = new TrainingViewModel();
+        TrainingOverview sample = Sample();
+        TrainingActivity walk = new(0, "2026-12-02", new DateTimeOffset(2026, 12, 2, 7, 0, 0, TimeSpan.Zero), "Walk", null)
+        {
+            Source = TrainingSource.Google, DistanceMeters = 3000, MovingSeconds = 1800,
+        };
+
+        vm.Project(sample, Display(false), Today, Ok);
+        Assert.Equal(" · Strava", vm.SourcesText);
+
+        vm.Project(sample with { Recent = [walk, .. sample.Recent] }, Display(false), Today, Ok);
+        Assert.Equal(" · Strava e Google", vm.SourcesText);
+        Assert.Equal("Caminhada · Google", vm.Recent[0].SportText);
+        Assert.Equal("Caminhada", vm.Recent[0].Name);
+        Assert.Equal("Corrida", vm.Recent[1].SportText);
+
+        vm.Project(new TrainingOverview(null, [walk], sample.Weeks, [], [], []) { ActivityCount = 1 }, Display(false), Today, Ok);
+        Assert.Equal(" · Google", vm.SourcesText);
+        Assert.True(vm.HasData);
+    }
+
+    [Fact]
     public void Records_year_totals_and_gear_are_written_in_portuguese()
     {
         var vm = new TrainingViewModel();
