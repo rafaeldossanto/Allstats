@@ -1,31 +1,31 @@
 # Collection worker (Docs/Servidor.md), on top of compose.yaml (and usually compose.mcp.yaml):
 #   docker compose -f compose.yaml -f compose.mcp.yaml -f compose.worker.yaml up -d --build
-# It publishes no port. Every secret comes from .env or from AWS Secrets Manager (ALLSTATS_VAULT=aws); there are no
-# defaults on purpose. A .env from when the app was called Cockpit (COCKPIT_*) still works when the ALLSTATS_* variable
+# It publishes no port. Every secret comes from .env or from AWS Secrets Manager (MYSTATS_VAULT=aws); there are no
+# defaults on purpose. A .env from when the app was called Cockpit (COCKPIT_*) still works when the MYSTATS_* variable
 # is not set. The settings file lives outside the repository and is mounted read only; its databaseName must be the
 # app's (cockpit for data created when the app was called Cockpit).
 services:
   worker:
     build:
       context: .
-      dockerfile: src/Allstats.Worker/Dockerfile
+      dockerfile: src/Mystats.Worker/Dockerfile
     restart: unless-stopped
     depends_on:
       mongo:
         condition: service_healthy
     environment:
-      ALLSTATS_MONGO_URI: mongodb://${ALLSTATS_MONGO_USER:-${COCKPIT_MONGO_USER:?Set ALLSTATS_MONGO_USER in .env}}:${ALLSTATS_MONGO_PASSWORD:-${COCKPIT_MONGO_PASSWORD:?Set ALLSTATS_MONGO_PASSWORD in .env}}@mongo:27017/?authSource=admin
-      ALLSTATS_DATA_KEY: ${ALLSTATS_DATA_KEY:-${COCKPIT_DATA_KEY:?Set ALLSTATS_DATA_KEY in .env (see Docs/MCP.md)}}
-      ALLSTATS_VAULT: ${ALLSTATS_VAULT:-${COCKPIT_VAULT:-}}
-      ALLSTATS_VAULT_AWS_PREFIX: ${ALLSTATS_VAULT_AWS_PREFIX:-${COCKPIT_VAULT_AWS_PREFIX:-}}
+      MYSTATS_MONGO_URI: mongodb://${MYSTATS_MONGO_USER:-${COCKPIT_MONGO_USER:?Set MYSTATS_MONGO_USER in .env}}:${MYSTATS_MONGO_PASSWORD:-${COCKPIT_MONGO_PASSWORD:?Set MYSTATS_MONGO_PASSWORD in .env}}@mongo:27017/?authSource=admin
+      MYSTATS_DATA_KEY: ${MYSTATS_DATA_KEY:-${COCKPIT_DATA_KEY:?Set MYSTATS_DATA_KEY in .env (see Docs/MCP.md)}}
+      MYSTATS_VAULT: ${MYSTATS_VAULT:-${COCKPIT_VAULT:-}}
+      MYSTATS_VAULT_AWS_PREFIX: ${MYSTATS_VAULT_AWS_PREFIX:-${COCKPIT_VAULT_AWS_PREFIX:-}}
       AWS_REGION: ${AWS_REGION:-}
       PLUGGY_CLIENT_ID: ${PLUGGY_CLIENT_ID:-}
       PLUGGY_CLIENT_SECRET: ${PLUGGY_CLIENT_SECRET:-}
-      ALLSTATS_CLOUDFLARE_API_TOKEN: ${ALLSTATS_CLOUDFLARE_API_TOKEN:-${COCKPIT_CLOUDFLARE_API_TOKEN:-}}
-      ALLSTATS_GOOGLE_CLIENT_ID: ${ALLSTATS_GOOGLE_CLIENT_ID:-${COCKPIT_GOOGLE_CLIENT_ID:-}}
-      ALLSTATS_GOOGLE_CLIENT_SECRET: ${ALLSTATS_GOOGLE_CLIENT_SECRET:-${COCKPIT_GOOGLE_CLIENT_SECRET:-}}
-      ALLSTATS_STRAVA_CLIENT_ID: ${ALLSTATS_STRAVA_CLIENT_ID:-${COCKPIT_STRAVA_CLIENT_ID:-}}
-      ALLSTATS_STRAVA_CLIENT_SECRET: ${ALLSTATS_STRAVA_CLIENT_SECRET:-${COCKPIT_STRAVA_CLIENT_SECRET:-}}
+      MYSTATS_CLOUDFLARE_API_TOKEN: ${MYSTATS_CLOUDFLARE_API_TOKEN:-${COCKPIT_CLOUDFLARE_API_TOKEN:-}}
+      MYSTATS_GOOGLE_CLIENT_ID: ${MYSTATS_GOOGLE_CLIENT_ID:-${COCKPIT_GOOGLE_CLIENT_ID:-}}
+      MYSTATS_GOOGLE_CLIENT_SECRET: ${MYSTATS_GOOGLE_CLIENT_SECRET:-${COCKPIT_GOOGLE_CLIENT_SECRET:-}}
+      MYSTATS_STRAVA_CLIENT_ID: ${MYSTATS_STRAVA_CLIENT_ID:-${COCKPIT_STRAVA_CLIENT_ID:-}}
+      MYSTATS_STRAVA_CLIENT_SECRET: ${MYSTATS_STRAVA_CLIENT_SECRET:-${COCKPIT_STRAVA_CLIENT_SECRET:-}}
       TZ: ${TZ:?Set TZ in .env to the PC time zone, e.g. America/Sao_Paulo (see Docs/Servidor.md)}
     volumes:
-      - ${ALLSTATS_SETTINGS_FILE:-${COCKPIT_SETTINGS_FILE:?Set ALLSTATS_SETTINGS_FILE in .env (see Docs/Servidor.md)}}:/config/settings.json:ro
+      - ${MYSTATS_SETTINGS_FILE:-${COCKPIT_SETTINGS_FILE:?Set MYSTATS_SETTINGS_FILE in .env (see Docs/Servidor.md)}}:/config/settings.json:ro

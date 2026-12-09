@@ -1,0 +1,164 @@
+<UserControl x:Class="Mystats.App.Views.AiView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:Mystats.App.Controls">
+  <UserControl.Resources>
+    <!-- One limit: label, percent, bar (blue up to 70%, yellow up to 90%, red above) and the reset time. -->
+    <DataTemplate x:Key="MeterTemplate">
+      <StackPanel Margin="0,0,0,8">
+        <Grid>
+          <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}" />
+          <TextBlock Text="{Binding PercentText}" HorizontalAlignment="Right" FontWeight="SemiBold"
+                     Foreground="{Binding Tone, Converter={StaticResource ToneBrush}}" />
+        </Grid>
+        <ProgressBar Value="{Binding Fraction, Mode=OneWay}" Margin="0,5,0,4"
+                     Foreground="{Binding Tone, Converter={StaticResource ToneBrush}}" />
+        <TextBlock Text="{Binding ResetText}" Style="{StaticResource Caption}" />
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="28,0,28,28">
+      <c:AreaHeader Margin="0,0,0,20" />
+      <c:EmptyState Visibility="{Binding ShowEmpty, Converter={StaticResource BoolVisible}}" />
+      <TextBlock Text="{Binding LoadError}" Foreground="{StaticResource BadBrush}" Margin="0,0,0,12"
+                 Visibility="{Binding LoadError, Converter={StaticResource TextVisible}}" />
+      <StackPanel Visibility="{Binding HasData, Converter={StaticResource BoolVisible}}">
+        <!-- Summary: today, 7 and 30 days, the best day, the days in use. -->
+        <ItemsControl ItemsSource="{Binding Summary}" Margin="0,0,-12,4">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <UniformGrid Rows="1" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Style="{StaticResource Card}" Margin="0,0,12,12" Padding="16,12">
+                <StackPanel>
+                  <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}" />
+                  <TextBlock Text="{Binding Value}" FontFamily="{StaticResource DisplayFont}" FontSize="20" FontWeight="Bold" Margin="0,2,0,0" />
+                  <TextBlock Text="{Binding Caption}" Style="{StaticResource Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- Tokens per day of each AI over 30 days, and a table of each AI under it (colors match the lines). -->
+        <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+          <StackPanel>
+            <TextBlock Style="{StaticResource SectionTitle}" Margin="0,0,0,4">
+              <Run Text="Tokens por IA" /><Run Text=" · últimos 30 dias" Foreground="{StaticResource MutedBrush}" FontWeight="Normal" />
+            </TextBlock>
+            <c:ChartView Model="{Binding UsageChart}" Height="170" ShowsLegend="False" />
+            <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="0,10,0,6">
+              <Grid TextElement.FontSize="11" TextElement.FontWeight="SemiBold" TextElement.Foreground="{StaticResource MutedBrush}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="1.4*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="1.3*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="1.4*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="IA" />
+                <TextBlock Grid.Column="1" Text="Hoje" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="2" Text="7 dias" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="3" Text="30 dias" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="4" Text="Média/dia" HorizontalAlignment="Right" ToolTip="Média dos dias com uso" />
+                <TextBlock Grid.Column="5" Text="Maior dia" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="6" Text="Dias com uso" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="7" Text="Participação" Margin="16,0,0,0" />
+              </Grid>
+            </Border>
+            <ItemsControl ItemsSource="{Binding UsageRows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="0,7">
+                    <Grid TextElement.FontSize="12.5">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.4*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="1.3*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="1.4*" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="9" Height="9" Fill="{Binding Color}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="1" Text="{Binding TodayText}" HorizontalAlignment="Right" />
+                      <TextBlock Grid.Column="2" Text="{Binding WeekText}" HorizontalAlignment="Right" />
+                      <TextBlock Grid.Column="3" Text="{Binding MonthText}" HorizontalAlignment="Right" FontWeight="SemiBold" />
+                      <TextBlock Grid.Column="4" Text="{Binding AverageText}" HorizontalAlignment="Right" Style="{StaticResource Caption}" FontSize="12.5" />
+                      <TextBlock Grid.Column="5" Text="{Binding PeakText}" HorizontalAlignment="Right" Style="{StaticResource Caption}" FontSize="12.5" />
+                      <TextBlock Grid.Column="6" Text="{Binding ActiveDaysText}" HorizontalAlignment="Right" Style="{StaticResource Caption}" FontSize="12.5" />
+                      <Grid Grid.Column="7" Margin="16,0,0,0">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="40" />
+                        </Grid.ColumnDefinitions>
+                        <ProgressBar Value="{Binding Share, Mode=OneWay}" Foreground="{Binding Color}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding ShareText}" HorizontalAlignment="Right" />
+                      </Grid>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <ItemsControl ItemsSource="{Binding Providers}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Style="{StaticResource Card}" Margin="0,0,0,12" Padding="20,16">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="24" />
+                    <ColumnDefinition Width="2*" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel>
+                    <TextBlock Text="{Binding Name}" Style="{StaticResource SectionTitle}" Margin="0" />
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,4">
+                      <TextBlock Text="{Binding TokensTodayText}" FontFamily="{StaticResource DisplayFont}" FontSize="22" FontWeight="Bold" />
+                      <TextBlock Text=" tokens hoje" Style="{StaticResource Caption}" VerticalAlignment="Bottom" Margin="4,0,0,4" />
+                    </StackPanel>
+                    <c:ChartView Model="{Binding Last7Days}" IsColumns="True" Height="140" />
+                    <TextBlock Text="últimos 7 dias" Style="{StaticResource Caption}" HorizontalAlignment="Center" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" VerticalAlignment="Top">
+                    <ContentControl Content="{Binding FiveHour}" ContentTemplate="{StaticResource MeterTemplate}" Margin="0,2,0,0" />
+                    <ContentControl Content="{Binding Weekly}" ContentTemplate="{StaticResource MeterTemplate}" />
+                    <Grid Margin="0,2,0,0">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
+                      <Grid.RowDefinitions>
+                        <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                      </Grid.RowDefinitions>
+                      <TextBlock Text="Últimas 5 h" Style="{StaticResource Caption}" Margin="0,1,16,1" />
+                      <TextBlock Grid.Column="1" Text="{Binding FiveHourTokensText}" HorizontalAlignment="Right" Margin="0,1" />
+                      <TextBlock Grid.Row="1" Text="Última semana" Style="{StaticResource Caption}" Margin="0,1,16,1" />
+                      <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding WeekTokensText}" HorizontalAlignment="Right" Margin="0,1" />
+                      <TextBlock Grid.Row="2" Text="Ciclo" Style="{StaticResource Caption}" Margin="0,1,16,1" />
+                      <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CycleTokensText}" HorizontalAlignment="Right" Margin="0,1" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Row="3" Text="Assinatura" Style="{StaticResource Caption}" Margin="0,1,16,1" />
+                      <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SubscriptionText}" HorizontalAlignment="Right" Margin="0,1" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Row="4" Text="Custo por milhão" Style="{StaticResource Caption}" Margin="0,1,16,1" />
+                      <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding CostPerMillionText}" HorizontalAlignment="Right" Margin="0,1" />
+                    </Grid>
+                  </StackPanel>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

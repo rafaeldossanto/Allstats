@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- Only for the tray icon (NotifyIcon), as MiniInfos does. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Infrastructure/AppIconPainter.cs is also compiled by the build as the WriteAppIcon task; this keeps the task out of the app. -->
+    <DefineConstants>$(DefineConstants);MYSTATS_APP</DefineConstants>
+    <!-- Written by the WriteAppIcon target below (never committed: the repository holds no binary asset) and embedded in the .exe. -->
+    <ApplicationIcon>$(BaseIntermediateOutputPath)mystats.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- WPF and Windows Forms both define Application, Color, Button...: keep Forms out of the implicit usings. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="LiveChartsCore.SkiaSharpView.WPF" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Mystats.Core\Mystats.Core.csproj" />
+    <ProjectReference Include="..\Mystats.Data\Mystats.Data.csproj" />
+    <ProjectReference Include="..\Mystats.Sources.Ai\Mystats.Sources.Ai.csproj" />
+    <ProjectReference Include="..\Mystats.Sources.Finance\Mystats.Sources.Finance.csproj" />
+    <ProjectReference Include="..\Mystats.Sources.Health\Mystats.Sources.Health.csproj" />
+    <ProjectReference Include="..\Mystats.Sources.Sites\Mystats.Sources.Sites.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Mystats.Tests" />
+  </ItemGroup>
+
+  <!-- The .exe icon (Explorer, Start menu, shortcuts, Installed apps) is painted at build time by the same code the app
+       uses at run time, so the icon lives only as code. It runs before the WPF markup pass, whose temporary project
+       compiles with the same ApplicationIcon. -->
+  <UsingTask TaskName="WriteAppIcon" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)Infrastructure\AppIconPainter.cs" />
+    </Task>
+  </UsingTask>
+
+  <Target Name="WriteAppIcon" BeforeTargets="MarkupCompilePass1;CoreCompile" Inputs="$(MSBuildThisFileDirectory)Infrastructure\AppIconPainter.cs;$(MSBuildThisFileFullPath)" Outputs="$(ApplicationIcon)">
+    <WriteAppIcon OutputPath="$(ApplicationIcon)" />
+    <ItemGroup>
+      <FileWrites Include="$(ApplicationIcon)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

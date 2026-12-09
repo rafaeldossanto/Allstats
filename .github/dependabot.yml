@@ -3,7 +3,7 @@
 version: 2
 updates:
   - package-ecosystem: docker
-    directory: /src/Allstats.Mcp
+    directory: /src/Mystats.Mcp
     target-branch: dev
     schedule:
       interval: monthly
@@ -11,7 +11,7 @@ updates:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
-    directory: /src/Allstats.Worker
+    directory: /src/Mystats.Worker
     target-branch: dev
     schedule:
       interval: monthly

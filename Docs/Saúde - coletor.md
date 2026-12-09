@@ -1,6 +1,6 @@
 # Saúde — login do Google e coletor (T10)
 
-Projeto `src/Allstats.Sources.Health`, testes em `tests/Allstats.Sources.Health.Tests`. Liga-se no host com `services.AddAllstatsHealthSource()` (depois de `AddAllstatsCore` e `AddAllstatsData`): registra o coletor `health` como `ICollector` (a cada **2 horas**), o login (`IHealthAccount`) e os clientes HTTP. Nenhum teste chama o Google nem abre um navegador: tudo usa respostas fictícias, um relógio falso e um listener em `127.0.0.1` de porta efêmera.
+Projeto `src/Mystats.Sources.Health`, testes em `tests/Mystats.Sources.Health.Tests`. Liga-se no host com `services.AddMystatsHealthSource()` (depois de `AddMystatsCore` e `AddMystatsData`): registra o coletor `health` como `ICollector` (a cada **2 horas**), o login (`IHealthAccount`) e os clientes HTTP. Nenhum teste chama o Google nem abre um navegador: tudo usa respostas fictícias, um relógio falso e um listener em `127.0.0.1` de porta efêmera.
 
 > **Confirmado vs. suposição.** Esta página separa o que foi **visto** nas páginas oficiais do Google (`developers.google.com/health` e `developers.google.com/identity/protocols/oauth2`, lidas em 2026-12-03) do que é **suposição** ainda por validar com a conta real. Quando a T09 estiver feita, o primeiro teste real fecha as suposições (veja "Para validar com a conta real").
 
@@ -11,31 +11,31 @@ Projeto `src/Allstats.Sources.Health`, testes em `tests/Allstats.Sources.Health.
    - `https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly`
    - `https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly`
    - `https://www.googleapis.com/auth/googlehealth.sleep.readonly`
-3. **Publique o app como "Em produção"** (sem verificação: só você usa; o limite é 100 usuários). Em modo *Teste*, o refresh token vence a cada 7 dias e o Allstats pede o login de novo toda semana.
+3. **Publique o app como "Em produção"** (sem verificação: só você usa; o limite é 100 usuários). Em modo *Teste*, o refresh token vence a cada 7 dias e o Mystats pede o login de novo toda semana.
 4. Crie o **cliente OAuth**. Tente primeiro o tipo **"App para computador"** (*Desktop app*):
-   - não precisa cadastrar redirecionamento; o Allstats usa `http://127.0.0.1:<porta aleatória>/` e PKCE;
-   - copie o **Client ID** e o **Client Secret** (num cliente de computador o segredo não é confidencial, mas o Allstats o trata como segredo mesmo assim).
+   - não precisa cadastrar redirecionamento; o Mystats usa `http://127.0.0.1:<porta aleatória>/` e PKCE;
+   - copie o **Client ID** e o **Client Secret** (num cliente de computador o segredo não é confidencial, mas o Mystats o trata como segredo mesmo assim).
 5. Se o Google recusar o tipo "App para computador" para a Health API, crie um cliente **"Aplicativo da Web"** (*Web Server*, o tipo que o guia de configuração da Health API descreve) e cadastre em "URIs de redirecionamento autorizados" **`http://127.0.0.1:PORTA/`** com uma porta fixa de sua escolha (por exemplo `53682`, entre 1024 e 65535). Depois, em Configurações → Saúde (Google), preencha "Porta fixa do login" com a mesma porta e salve.
-6. No Allstats, em **Configurações → Segredos**, salve o **Client ID** e o **Client Secret** (ficam no Gerenciador de Credenciais do Windows; variáveis de ambiente alternativas: `ALLSTATS_GOOGLE_CLIENT_ID`, `ALLSTATS_GOOGLE_CLIENT_SECRET`).
-7. Em **Configurações → Saúde (Google)**, clique em **Entrar com Google**, escolha a conta e **deixe marcadas todas as permissões** pedidas. Se alguma faltar, o Allstats recusa o login e avisa.
-8. Abra o app **Google Health** com a mesma conta ao menos uma vez e confira que o relógio sincroniza (sem a conta vinculada a API responde `ACCOUNT_NOT_LINKED` e o Allstats explica).
+6. No Mystats, em **Configurações → Segredos**, salve o **Client ID** e o **Client Secret** (ficam no Gerenciador de Credenciais do Windows; variáveis de ambiente alternativas: `MYSTATS_GOOGLE_CLIENT_ID`, `MYSTATS_GOOGLE_CLIENT_SECRET`).
+7. Em **Configurações → Saúde (Google)**, clique em **Entrar com Google**, escolha a conta e **deixe marcadas todas as permissões** pedidas. Se alguma faltar, o Mystats recusa o login e avisa.
+8. Abra o app **Google Health** com a mesma conta ao menos uma vez e confira que o relógio sincroniza (sem a conta vinculada a API responde `ACCOUNT_NOT_LINKED` e o Mystats explica).
 
-Quem baixar o Allstats repete esses passos no próprio projeto do Google Cloud: não existe um cliente embutido.
+Quem baixar o Mystats repete esses passos no próprio projeto do Google Cloud: não existe um cliente embutido.
 
 ## Login (OAuth 2.0 com PKCE, navegador do sistema)
 
-| Passo | O que o Allstats faz |
+| Passo | O que o Mystats faz |
 |---|---|
 | 1 | Gera `code_verifier` (32 bytes aleatórios em base64url, 43 caracteres), `code_challenge` = `BASE64URL(SHA256(verifier))` (`S256`) e um `state` aleatório. |
 | 2 | Abre um listener **só** em `127.0.0.1` (porta efêmera, ou a porta fixa das configurações). Usa `TcpListener` com uma resposta HTTP mínima, porque `HttpListener` pode exigir reserva de URL (administrador) no Windows. |
 | 3 | Abre no navegador padrão `https://accounts.google.com/o/oauth2/v2/auth?client_id=…&redirect_uri=http://127.0.0.1:PORTA/&response_type=code&scope=<3 escopos .readonly>&code_challenge=…&code_challenge_method=S256&state=…&access_type=offline&prompt=consent`. |
 | 4 | Espera **uma** volta (até 5 minutos, medidos com `TimeProvider`). Pedidos que não são a volta (por exemplo `/favicon.ico`) levam 404 e são ignorados. Uma volta com `state` diferente ou ausente leva **400 e é descartada**, sem trocar o código, e o login continua esperando a volta certa até o prazo: um pedido forjado na porta local não encerra o login. |
 | 5 | Fecha o listener (a porta deixa de existir) e troca o código em `POST https://oauth2.googleapis.com/token` (formulário no corpo: `grant_type=authorization_code`, `code`, `code_verifier`, `client_id`, `client_secret`, `redirect_uri`). |
-| 6 | Confere que os **três escopos** vieram e que houve `refresh_token`. Grava só o **refresh token** no cofre (`Allstats:GoogleRefreshToken`). O **access token** fica apenas na memória (renovado com `grant_type=refresh_token` 2 min antes de vencer). |
+| 6 | Confere que os **três escopos** vieram e que houve `refresh_token`. Grava só o **refresh token** no cofre (`Mystats:GoogleRefreshToken`). O **access token** fica apenas na memória (renovado com `grant_type=refresh_token` 2 min antes de vencer). |
 
 Nunca vão para log, mensagem de erro, tela ou URL: o código de autorização, os tokens e o Client Secret. As mensagens de erro são textos fixos em português.
 
-**Sair** apaga o refresh token do cofre e pede ao Google para revogá-lo (`POST https://oauth2.googleapis.com/revoke`, `token` no corpo; se falhar, o token local já foi apagado). A mensagem diz se o Google confirmou a revogação; se não confirmou, ela fica em vermelho e aponta `myaccount.google.com/connections` para tirar o acesso à mão. No modo "Coleta no servidor", o worker sai primeiro, porque é ele quem tem o token em uso (`Docs/Servidor.md`, "Sair de uma conta no modo remoto"). Atenção: a documentação do Google diz que a revogação "remove todos os escopos concedidos ao projeto"; o Allstats é o único cliente do seu projeto, então isso não afeta mais nada.
+**Sair** apaga o refresh token do cofre e pede ao Google para revogá-lo (`POST https://oauth2.googleapis.com/revoke`, `token` no corpo; se falhar, o token local já foi apagado). A mensagem diz se o Google confirmou a revogação; se não confirmou, ela fica em vermelho e aponta `myaccount.google.com/connections` para tirar o acesso à mão. No modo "Coleta no servidor", o worker sai primeiro, porque é ele quem tem o token em uso (`Docs/Servidor.md`, "Sair de uma conta no modo remoto"). Atenção: a documentação do Google diz que a revogação "remove todos os escopos concedidos ao projeto"; o Mystats é o único cliente do seu projeto, então isso não afeta mais nada.
 
 ## Coletor `health` — a cada 2 horas
 
@@ -90,7 +90,7 @@ O corpo do `dailyRollUp` é `{"range":{"start":{"date":{year,month,day},"time":{
 - **Sem dado não é zero.** Um dia sem nenhuma métrica não é gravado; uma métrica que a leitura não trouxe mantém o valor já gravado (mescla com o documento existente, pois o upsert substitui o documento inteiro).
 - **Falha de uma métrica** (400/404 sem ser `ACCOUNT_NOT_LINKED`) não derruba as outras: elas são gravadas e o fim da coleta é um `ProviderError` que **nomeia as métricas** ("passos", "peso"…) sem dado nenhum. As métricas da aba são lidas primeiro; o resto do arquivo vem depois.
 - **429** (`RESOURCE_EXHAUSTED`): grava o que já foi lido (em todas as coleções) e termina com `RateLimited`, com o `Retry-After` quando houver; sem ele, o backoff é o do agendador. **401**: renova o access token uma vez e repete. **403**: `Unauthorized` ("confira se a API do Google Health está ativada e entre de novo concedendo todas as permissões"). **5xx** e rede: erros fixos, sem URL.
-- **Login perdido.** Se o Google responde `invalid_grant` ao renovar (token revogado ou vencido, inclusive os 7 dias do modo Teste), o Allstats **apaga o refresh token do cofre** e a fonte passa a dizer "O login com o Google expirou ou foi revogado. Entre de novo." (`Unauthorized`): o cartão e a aba de saúde mostram esse aviso com o atalho para Configurações, **continuam exibindo os dados já guardados** e nada mais é pedido ao Google até um novo login. Sem login algum e sem coleta anterior, a fonte fica "não configurada".
+- **Login perdido.** Se o Google responde `invalid_grant` ao renovar (token revogado ou vencido, inclusive os 7 dias do modo Teste), o Mystats **apaga o refresh token do cofre** e a fonte passa a dizer "O login com o Google expirou ou foi revogado. Entre de novo." (`Unauthorized`): o cartão e a aba de saúde mostram esse aviso com o atalho para Configurações, **continuam exibindo os dados já guardados** e nada mais é pedido ao Google até um novo login. Sem login algum e sem coleta anterior, a fonte fica "não configurada".
 
 ## Tela
 
@@ -112,14 +112,14 @@ O corpo do `dailyRollUp` é `{"range":{"start":{"date":{year,month,day},"time":{
 
 ## O que é suposição (a validar com a conta real)
 
-1. **Que o cliente "App para computador" é aceito pela Health API.** A documentação da Health API só descreve "Web Server" e não menciona "Desktop app", loopback nem PKCE. As páginas gerais de OAuth do Google valem para apps de computador, então o Allstats tenta isso primeiro; se for recusado (`redirect_uri_mismatch`, `invalid_client`), use o cliente "Web Server" com a porta fixa (passo 5 acima). **Um cliente "Web Server" aceitar `http://127.0.0.1:PORTA/` também é suposição**: o guia geral só cita `http://localhost:8080` como exemplo para testes.
-2. **Que o Google devolve `refresh_token` com `access_type=offline&prompt=consent`** num cliente de computador (a página de apps nativos diz que "refresh tokens são sempre devolvidos para apps instalados"; a de servidor web documenta `access_type=offline`). O Allstats pede ambos.
+1. **Que o cliente "App para computador" é aceito pela Health API.** A documentação da Health API só descreve "Web Server" e não menciona "Desktop app", loopback nem PKCE. As páginas gerais de OAuth do Google valem para apps de computador, então o Mystats tenta isso primeiro; se for recusado (`redirect_uri_mismatch`, `invalid_client`), use o cliente "Web Server" com a porta fixa (passo 5 acima). **Um cliente "Web Server" aceitar `http://127.0.0.1:PORTA/` também é suposição**: o guia geral só cita `http://localhost:8080` como exemplo para testes.
+2. **Que o Google devolve `refresh_token` com `access_type=offline&prompt=consent`** num cliente de computador (a página de apps nativos diz que "refresh tokens são sempre devolvidos para apps instalados"; a de servidor web documenta `access_type=offline`). O Mystats pede ambos.
 3. **Pedir `client_secret` na troca.** Enviamos quando está salvo; a documentação diz "opcional".
-4. **FC de repouso, VFC e SpO2 pelo `dataPoints:reconcile`, não pelo `dailyRollUp`.** A tabela de operações dos tipos diários só lista `list` e `reconcile` (sem rollup), enquanto a página do `dailyRollUp` cita `restingHeartRatePersonalRange` e `heartRateVariabilityPersonalRange` (faixa mínimo–máximo, sem média). Como a faixa não é o valor do dia, o Allstats lê o ponto diário (`beatsPerMinute`, `averageHeartRateVariabilityMilliseconds`, `averagePercentage`). **Os nomes desses campos, a chave do ponto (`dailyRestingHeartRate`…) e o filtro `daily_oxygen_saturation.date` vêm de um resumo da referência, não de texto literal.** O filtro de `daily_resting_heart_rate.date` e `daily_heart_rate_variability.date` apareceu literalmente na página de filtros. Se o Google mudar, os testes de mapeamento (`HealthMapperTests`) mostram onde ajustar.
+4. **FC de repouso, VFC e SpO2 pelo `dataPoints:reconcile`, não pelo `dailyRollUp`.** A tabela de operações dos tipos diários só lista `list` e `reconcile` (sem rollup), enquanto a página do `dailyRollUp` cita `restingHeartRatePersonalRange` e `heartRateVariabilityPersonalRange` (faixa mínimo–máximo, sem média). Como a faixa não é o valor do dia, o Mystats lê o ponto diário (`beatsPerMinute`, `averageHeartRateVariabilityMilliseconds`, `averagePercentage`). **Os nomes desses campos, a chave do ponto (`dailyRestingHeartRate`…) e o filtro `daily_oxygen_saturation.date` vêm de um resumo da referência, não de texto literal.** O filtro de `daily_resting_heart_rate.date` e `daily_heart_rate_variability.date` apareceu literalmente na página de filtros. Se o Google mudar, os testes de mapeamento (`HealthMapperTests`) mostram onde ajustar.
 5. **"Minutos em zona ativa" = soma dos três campos** (`sumIn…HeartZone`). A documentação não traz um campo de total nem diz se o Google já pesa a zona de pico em dobro, como o app faz.
 6. **Peso pelo `dailyRollUp`** (`weightGramsAvg`): visto na página do valor, mas a lista de operações do peso veio de um resumo.
-7. **Limite de pedidos.** A página de limites diz 300 pedidos por minuto por usuário; o Allstats espaça os pedidos em 250 ms (até 240 por minuto) e não presume `Retry-After`: usa o cabeçalho quando vier e, sem ele, o backoff do agendador.
-8. **Paginação do `dailyRollUp`.** O corpo aceita `pageToken`, mas a resposta documentada não traz `nextPageToken`. O Allstats segue `nextPageToken` se ele aparecer (até 20 páginas) e, como 90 dias cabem em um pedido de `pageSize` 90, não depende disso.
+7. **Limite de pedidos.** A página de limites diz 300 pedidos por minuto por usuário; o Mystats espaça os pedidos em 250 ms (até 240 por minuto) e não presume `Retry-After`: usa o cabeçalho quando vier e, sem ele, o backoff do agendador.
+8. **Paginação do `dailyRollUp`.** O corpo aceita `pageToken`, mas a resposta documentada não traz `nextPageToken`. O Mystats segue `nextPageToken` se ele aparecer (até 20 páginas) e, como 90 dias cabem em um pedido de `pageSize` 90, não depende disso.
 9. **O dia dos pontos do `dailyRollUp`** é a data civil do fuso da conta (o resumo da página de tipos diz "dia local do usuário"); não há campo de fuso no pedido.
 10. **Unidade do sono** (`minutesAsleep` em minutos, como texto): vista em exemplos; a unidade da VFC (ms) vem do nome do campo.
 11. **O formato exato de cada tipo do arquivo.** Os pontos e os valores são guardados como a API manda, sem mapear campo a campo, então um nome de campo diferente não perde nada. Fica por confirmar: que `reconcile` aceita todos os tipos diários e de amostra da lista, que o `rollUp` de 5 minutos funciona para os 11 fluxos e que o fuso do PC é o da conta (as janelas usam o do PC).
@@ -136,7 +136,7 @@ O corpo do `dailyRollUp` é `{"range":{"start":{"date":{year,month,day},"time":{
 ## Limites e pendências
 
 - Sem sandbox: todos os ambientes da Health API são produção; por isso nenhum teste automático chama a API.
-- O Allstats lê só dados; os escopos são todos `.readonly`.
+- O Mystats lê só dados; os escopos são todos `.readonly`.
 - Modo Teste do consentimento: refresh token de 7 dias. Publique em produção (sem verificação).
 - Várias contas do Google não são suportadas: um login por vez (o novo login substitui o token).
 - O histórico vai até 90 dias antes do primeiro login. A API não limita o passado; ler mais para trás (em blocos de 90 dias, em segundo plano) fica para depois.

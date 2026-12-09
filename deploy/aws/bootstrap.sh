@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup of the Allstats EC2 instance (Docs/AWS.md), Ubuntu 24.04. The instance's user data runs it as root on
+# One-time setup of the Mystats EC2 instance (Docs/AWS.md), Ubuntu 24.04. The instance's user data runs it as root on
 # the first boot; it is safe to run again. It never formats a disk that already has a file system.
 set -euo pipefail
 
@@ -8,11 +8,11 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
-BASE=/opt/allstats
+BASE=/opt/mystats
 SRC="$BASE/src"
 CONFIG="$BASE/config"
 DATA=/data
-LABEL=allstats-data
+LABEL=mystats-data
 export DEBIAN_FRONTEND=noninteractive
 
 # --- Data volume: the disk that is not the root disk (CloudFormation attaches it a little after the boot) ---
@@ -80,7 +80,7 @@ JSON
 # Docker must never start while the data volume is missing: MongoDB would start over with an empty database on the
 # root disk.
 mkdir -p /etc/systemd/system/docker.service.d
-cat > /etc/systemd/system/docker.service.d/allstats-data.conf <<UNIT
+cat > /etc/systemd/system/docker.service.d/mystats-data.conf <<UNIT
 [Unit]
 RequiresMountsFor=$DATA
 UNIT
@@ -100,11 +100,11 @@ if ! command -v tailscale >/dev/null; then
   apt-get install -y tailscale
 fi
 
-# --- Configuration folder (outside the repository) and the allstats command ---
+# --- Configuration folder (outside the repository) and the mystats command ---
 install -d -m 700 "$CONFIG"
 if [ ! -f "$CONFIG/.env" ]; then
   install -m 600 "$SRC/deploy/aws/env.example" "$CONFIG/.env"
 fi
-ln -sf "$SRC/deploy/aws/allstats.sh" /usr/local/bin/allstats
+ln -sf "$SRC/deploy/aws/mystats.sh" /usr/local/bin/mystats
 
-echo "Allstats bootstrap done. Next steps: Docs/AWS.md."
+echo "Mystats bootstrap done. Next steps: Docs/AWS.md."
