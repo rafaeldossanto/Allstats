@@ -94,11 +94,17 @@ public sealed record McpServerConfig
         var networks = new List<IPNetwork>();
         foreach (string entry in text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (IPNetwork.TryParse(entry, out IPNetwork network))
+            // .NET accepts a range with host bits set and masks them: the written address must be the range's own.
+            int slash = entry.IndexOf('/', StringComparison.Ordinal);
+            if (slash > 0 && IPNetwork.TryParse(entry, out IPNetwork network)
+                && IPAddress.TryParse(entry[..slash], out IPAddress? written) && written.Equals(network.BaseAddress))
             {
                 networks.Add(network);
             }
-            else if ((entry.Count(c => c == '.') == 3 || entry.Contains(':', StringComparison.Ordinal)) && IPAddress.TryParse(entry, out IPAddress? address))
+            // A range with host bits set (10.0.0.5/29) is refused, never read as the bare address before the slash.
+            else if (!entry.Contains('/', StringComparison.Ordinal)
+                && (entry.Count(c => c == '.') == 3 || entry.Contains(':', StringComparison.Ordinal))
+                && IPAddress.TryParse(entry, out IPAddress? address))
             {
                 networks.Add(new IPNetwork(address, address.AddressFamily == AddressFamily.InterNetworkV6 ? 128 : 32));
             }

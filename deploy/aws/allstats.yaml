@@ -81,7 +81,7 @@ Resources:
         - { Key: Name, Value: allstats }
 
   # One instance has one role, shared by the Session Manager agent and the worker (the only container that reaches the
-  # instance metadata). So the role holds only what those two need: no AmazonSSMManagedInstanceCore (it can read any
+  # instance metadata). So the role holds only what those two need: not AWS's broad managed Session Manager policy (it can read any
   # Parameter Store parameter of the account), and in Secrets Manager only the sources' secrets, with writes limited to the
   # two refresh tokens. The data key and the MongoDB passwords never come from here: they are in the instance's .env.
   InstanceRole:
