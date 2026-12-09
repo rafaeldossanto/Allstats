@@ -14,7 +14,8 @@ public static class HealthSourceServiceCollectionExtensions
     /// Registers the <c>health</c> collector (every 2 hours) and the <c>health.strava</c> collector (every hour) as
     /// <see cref="ICollector"/>, the Google login (<see cref="IHealthAccount"/>), the Strava login (<see cref="IStravaAccount"/>) and
     /// their HTTP clients. Requires <c>AddAllstatsCore</c> and <c>AddAllstatsData</c>. The HTTP
-    /// clients' built-in request logging is removed: it would write URLs to the log.
+    /// clients' built-in request logging is removed: it would write URLs to the log. They follow no redirect
+    /// (<see cref="ApiHttpHandler"/>): a 307 would resend the client secret and the refresh token to another host.
     /// </summary>
     public static IServiceCollection AddAllstatsHealthSource(this IServiceCollection services)
     {
@@ -22,7 +23,7 @@ public static class HealthSourceServiceCollectionExtensions
 
         services
             .AddHttpClient<GoogleOAuthClient>(http => http.Timeout = GoogleOAuthClient.RequestTimeout)
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+            .ConfigurePrimaryHttpMessageHandler(() => ApiHttpHandler.Create())
             .RemoveAllLoggers();
         services
             .AddHttpClient<GoogleHealthClient>(http =>
@@ -30,12 +31,12 @@ public static class HealthSourceServiceCollectionExtensions
                 http.BaseAddress = GoogleHealthClient.BaseAddress;
                 http.Timeout = GoogleHealthClient.RequestTimeout;
             })
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+            .ConfigurePrimaryHttpMessageHandler(() => ApiHttpHandler.Create())
             .RemoveAllLoggers();
 
         services
             .AddHttpClient<StravaOAuthClient>(http => http.Timeout = StravaOAuthClient.RequestTimeout)
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+            .ConfigurePrimaryHttpMessageHandler(() => ApiHttpHandler.Create())
             .RemoveAllLoggers();
         services
             .AddHttpClient<StravaClient>(http =>
@@ -43,7 +44,7 @@ public static class HealthSourceServiceCollectionExtensions
                 http.BaseAddress = StravaClient.BaseAddress;
                 http.Timeout = StravaClient.RequestTimeout;
             })
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) })
+            .ConfigurePrimaryHttpMessageHandler(() => ApiHttpHandler.Create())
             .RemoveAllLoggers();
 
         services.TryAddSingleton<GoogleAccessTokenProvider>();

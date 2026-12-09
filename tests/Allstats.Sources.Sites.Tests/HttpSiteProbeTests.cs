@@ -15,6 +15,13 @@ public sealed class HttpSiteProbeTests : IAsyncDisposable
     private readonly List<Task> _handlers = [];
     private Func<string, string, Task<string?>> _respond = (_, _) => Task.FromResult<string?>("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     private X509Certificate2? _serverCertificate;
+    private int _accepted;
+
+    // The tests' server is on the loopback interface, which the real probe never contacts.
+    private static bool LoopbackOnly(IPAddress address) => address.Equals(IPAddress.Loopback) || address.Equals(IPAddress.IPv6Loopback);
+
+    private static HttpSiteProbe Probe(TimeProvider? time = null, TimeSpan? timeout = null) =>
+        new(time ?? TimeProvider.System, timeout ?? HttpSiteProbe.Timeout, LoopbackOnly);
 
     public HttpSiteProbeTests()
     {
@@ -52,6 +59,7 @@ public sealed class HttpSiteProbeTests : IAsyncDisposable
             try
             {
                 client = await _listener.AcceptTcpClientAsync(_stop.Token);
+                Interlocked.Increment(ref _accepted);
             }
             catch (Exception)
             {
@@ -101,7 +109,7 @@ public sealed class HttpSiteProbeTests : IAsyncDisposable
     [Fact]
     public async Task A_200_is_up_with_a_latency_and_no_certificate_over_plain_http()
     {
-        SiteProbeResult result = await new HttpSiteProbe(TimeProvider.System).ProbeAsync(Url(), TestContext.Current.CancellationToken);
+        SiteProbeResult result = await Probe().ProbeAsync(Url(), TestContext.Current.CancellationToken);
 
         Assert.Equal(200, result.HttpStatus);
         Assert.True(result.IsUp);
@@ -120,7 +128,7 @@ public sealed class HttpSiteProbeTests : IAsyncDisposable
             return Task.FromResult<string?>("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         };
 
-        SiteProbeResult result = await new HttpSiteProbe(time).ProbeAsync(Url(), TestContext.Current.CancellationToken);
+        SiteProbeResult result = await Probe(time).ProbeAsync(Url(), TestContext.Current.CancellationToken);
 
         Assert.Equal(TimeSpan.FromMilliseconds(250), result.Latency);
     }
@@ -133,7 +141,7 @@ public sealed class HttpSiteProbeTests : IAsyncDisposable
     {
         _respond = (_, _) => Task.FromResult<string?>($"HTTP/1.1 {status} X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
 
-        SiteProbeResult result = await new HttpSiteProbe(TimeProvider.System).ProbeAsync(Url(), TestContext.Current.CancellationToken);
+        SiteProbeResult result = await Probe().ProbeAsync(Url(), TestContext.Current.CancellationToken);
 
         Assert.Equal(status, result.HttpStatus);
         Assert.False(result.IsUp);
@@ -149,7 +157,7 @@ public sealed class HttpSiteProbeTests : IAsyncDisposable
             _ => "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         });
 
-        SiteProbeResult result = await new HttpSiteProbe(TimeProvider.System).ProbeAsync(Url(), TestContext.Current.CancellationToken);
+        SiteProbeResult result = await Probe().ProbeAsync(Url(), TestContext.Current.CancellationToken);
 
         Assert.Equal(200, result.HttpStatus);
     }
@@ -164,7 +172,7 @@ public sealed class HttpSiteProbeTests : IAsyncDisposable
             return Task.FromResult<string?>(Redirect(302, "/outra"));
         };
 
-        SiteProbeResult result = await new HttpSiteProbe(TimeProvider.System).ProbeAsync(Url(), TestContext.Current.CancellationToken);
+        SiteProbeResult result = await Probe().ProbeAsync(Url(), TestContext.Current.CancellationToken);
 
         Assert.Equal(6, requests); // the first request and five redirects
         Assert.Equal(302, result.HttpStatus);
@@ -172,11 +180,59 @@ public sealed class HttpSiteProbeTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task By_default_a_site_on_the_machine_itself_is_down_and_never_contacted()
+    {
+        SiteProbeResult result = await new HttpSiteProbe(TimeProvider.System).ProbeAsync(Url(), TestContext.Current.CancellationToken);
+        SiteProbeResult named = await new HttpSiteProbe(TimeProvider.System)
+            .ProbeAsync(new Uri($"http://localhost:{Port}/"), TestContext.Current.CancellationToken);
+
+        Assert.Null(result.HttpStatus);
+        Assert.Null(named.HttpStatus);
+        Assert.False(result.IsUp);
+        Assert.Equal(0, Volatile.Read(ref _accepted));
+    }
+
+    [Fact]
+    public async Task A_redirect_is_checked_too_and_one_to_an_address_the_filter_refuses_is_not_followed()
+    {
+        // A second server on another loopback address, which the filter of the first probe refuses.
+        var other = new TcpListener(IPAddress.Parse("127.0.0.2"), 0);
+        other.Start();
+        try
+        {
+            int otherPort = ((IPEndPoint)other.LocalEndpoint).Port;
+            _respond = (_, _) => Task.FromResult<string?>(Redirect(302, $"http://127.0.0.2:{otherPort}/"));
+
+            SiteProbeResult refused = await Probe().ProbeAsync(Url(), TestContext.Current.CancellationToken);
+
+            Assert.Null(refused.HttpStatus);
+            Assert.False(other.Pending()); // no connection reached the second server
+
+            Task answer = Task.Run(async () =>
+            {
+                using TcpClient client = await other.AcceptTcpClientAsync(TestContext.Current.CancellationToken);
+                NetworkStream stream = client.GetStream();
+                _ = await stream.ReadAsync(new byte[4096], TestContext.Current.CancellationToken);
+                await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"), TestContext.Current.CancellationToken);
+            }, TestContext.Current.CancellationToken);
+            var allowsBoth = new HttpSiteProbe(TimeProvider.System, HttpSiteProbe.Timeout, a => LoopbackOnly(a) || a.Equals(IPAddress.Parse("127.0.0.2")));
+            SiteProbeResult followed = await allowsBoth.ProbeAsync(Url(), TestContext.Current.CancellationToken);
+            await answer;
+
+            Assert.Equal(200, followed.HttpStatus);
+        }
+        finally
+        {
+            other.Stop();
+        }
+    }
+
+    [Fact]
     public async Task A_refused_connection_is_down_not_an_exception()
     {
         _listener.Stop();
 
-        SiteProbeResult result = await new HttpSiteProbe(TimeProvider.System).ProbeAsync(Url(), TestContext.Current.CancellationToken);
+        SiteProbeResult result = await Probe().ProbeAsync(Url(), TestContext.Current.CancellationToken);
 
         Assert.Null(result.HttpStatus);
         Assert.Null(result.Latency);
@@ -192,7 +248,7 @@ public sealed class HttpSiteProbeTests : IAsyncDisposable
             return null;
         };
 
-        SiteProbeResult result = await new HttpSiteProbe(TimeProvider.System, TimeSpan.FromMilliseconds(300))
+        SiteProbeResult result = await Probe(timeout: TimeSpan.FromMilliseconds(300))
             .ProbeAsync(Url(), TestContext.Current.CancellationToken);
 
         Assert.Null(result.HttpStatus);
@@ -210,7 +266,7 @@ public sealed class HttpSiteProbeTests : IAsyncDisposable
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => new HttpSiteProbe(TimeProvider.System).ProbeAsync(Url(), cancellation.Token));
+            () => Probe().ProbeAsync(Url(), cancellation.Token));
     }
 
     [Fact]
@@ -219,7 +275,7 @@ public sealed class HttpSiteProbeTests : IAsyncDisposable
         DateTimeOffset expires = DateTimeOffset.UtcNow.AddDays(20);
         _serverCertificate = CertificateCaptureTests.SelfSigned("localhost", DateTimeOffset.UtcNow.AddDays(-5), expires);
 
-        SiteProbeResult result = await new HttpSiteProbe(TimeProvider.System)
+        SiteProbeResult result = await Probe()
             .ProbeAsync(new Uri($"https://localhost:{Port}/"), TestContext.Current.CancellationToken);
 
         Assert.Null(result.HttpStatus); // a self-signed certificate is not trusted: the handshake fails
