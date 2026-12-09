@@ -11,3 +11,8 @@ installer
 external
 tests
 Docs
+
+# Database dumps
+*.archive
+*.archive.gz
+dump/

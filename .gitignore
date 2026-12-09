@@ -18,3 +18,8 @@ TestResults/
 # Installer build output
 installer/out/
 installer/dist/
+
+# Database dumps hold personal data: never in the repository
+*.archive
+*.archive.gz
+dump/

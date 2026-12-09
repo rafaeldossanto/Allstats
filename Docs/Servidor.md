@@ -45,10 +45,10 @@ Cada segredo é um secret com o nome `allstats/<Chave>`, com o valor em texto pu
 
 O worker lê com cache de 5 minutos e grava uma versão nova quando o Google ou o Strava trocam o refresh token. Para apagar, ele grava uma marca que vale como "vazio", em vez de excluir o secret, que a AWS deixaria bloqueado por dias.
 
-Permissões IAM, restritas a `arn:aws:secretsmanager:<região>:<conta>:secret:allstats/*`:
+Permissões IAM:
 
-- **Role do worker:** `secretsmanager:GetSecretValue` e `secretsmanager:PutSecretValue`.
-- **Seu usuário, para o `seed-secrets`:** as duas acima e `secretsmanager:CreateSecret`.
+- **Role do worker:** `secretsmanager:GetSecretValue` só nos secrets das fontes (`PluggyClientId`, `PluggyClientSecret`, `CloudflareApiToken`, `GoogleClientId`, `GoogleClientSecret`, `GoogleRefreshToken`, `StravaClientId`, `StravaClientSecret`, `StravaRefreshToken`) e `secretsmanager:PutSecretValue` só nos dois refresh tokens. O cofre do worker pede à AWS só esses nomes; a chave de dados e a connection string do Mongo vêm sempre do ambiente. Na EC2, a stack de `Docs/AWS.md` já cria a role assim.
+- **Seu usuário, para o `seed-secrets`:** `GetSecretValue`, `PutSecretValue` e `CreateSecret` em `arn:aws:secretsmanager:<região>:<conta>:secret:allstats/*`.
 
 ## Passo a passo (uma vez)
 
@@ -61,17 +61,21 @@ Permissões IAM, restritas a `arn:aws:secretsmanager:<região>:<conta>:secret:al
 
    Ele lê as entradas `Allstats:*` do Gerenciador de Credenciais. Se o app veio do Cockpit, abra-o uma vez antes: é na primeira abertura que ele copia os segredos para os nomes novos. Ele mostra só o nome de cada chave e se foi `copiado` ou está `ausente`, nunca os valores. O que já existe na AWS é mantido, porque o worker pode ter trocado o token; `--overwrite` substitui. Depois de entrar de novo no Google pelo app, copie só aquela chave: `seed-secrets --overwrite --only GoogleRefreshToken`.
 3. **Leve as configurações:** copie o seu `settings.json` para o servidor, fora do repositório, e aponte `ALLSTATS_SETTINGS_PATH` para ele.
-4. **Leve o banco com a mesma chave:** `mongodump` do Mongo local e `mongorestore` no da nuvem. Os campos sensíveis já estão cifrados e continuam assim; a marca da chave vai junto, por isso o worker e o MCP precisam da **mesma** `ALLSTATS_DATA_KEY` do PC.
+4. **Leve o banco com a mesma chave:** `mongodump` do Mongo local e `mongorestore` no da nuvem. Os campos sensíveis já estão cifrados e continuam assim; a marca da chave vai junto, por isso o worker e o MCP precisam da **mesma** `ALLSTATS_DATA_KEY` do PC. Na EC2, siga o passo 8 de `Docs/AWS.md`. O dump leva os seus dados: gere-o na pasta temporária (nunca no repositório ou no OneDrive), passe só `--username` para a ferramenta pedir a senha, e apague o arquivo no fim.
 
    ```powershell
-   mongodump --uri "<uri do Mongo local>" --db allstats --archive=allstats.archive
+   $dump = Join-Path $env:TEMP "allstats-migracao.archive"
    ```
 
    ```powershell
-   mongorestore --uri "<uri do Mongo da nuvem>" --archive=allstats.archive
+   mongodump --uri "mongodb://127.0.0.1:27017/?authSource=admin" --username <usuário local> --db allstats --archive=$dump
    ```
 
-   Troque `--db allstats` pelo `databaseName` do seu `settings.json` (`cockpit` com dados de quando o app se chamava Cockpit). Apague o `allstats.archive` depois.
+   ```powershell
+   mongorestore --uri "<uri do Mongo da nuvem, sem usuário e senha>" --username <usuário da nuvem> --nsInclude "allstats.*" --archive=$dump
+   ```
+
+   Troque `allstats` pelo `databaseName` do seu `settings.json` (`cockpit` com dados de quando o app se chamava Cockpit). Depois, `Remove-Item $dump`.
 5. **Suba o worker e o MCP.** Na nuvem, numa EC2: siga `Docs/AWS.md`, que tem a ordem certa destes passos com a infraestrutura. Localmente, para testar:
 
    ```powershell

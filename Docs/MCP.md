@@ -108,21 +108,21 @@ O servidor lê tudo do ambiente, nunca de um cofre, e nenhuma variável tem valo
 
 ## Gerar o token
 
-O token é uma senha longa e aleatória. Ela vai no conector do Claude; o servidor recebe só o hash. Os comandos mostram os dois valores no terminal e não gravam nada em arquivo.
+O token é uma senha longa e aleatória. Ela vai no conector do Claude; o servidor recebe só o hash. Nenhum dos comandos grava em arquivo.
 
-PowerShell:
+PowerShell, que põe o token na área de transferência (cole-o no gerenciador de senhas) e mostra só o hash:
 
 ```powershell
-$bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); $token = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_'); "token:  $token"; "sha256: " + (-join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($token)) | ForEach-Object { $_.ToString('x2') }))
+$bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); $token = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_'); $token | Set-Clipboard; "sha256: " + (-join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($token)) | ForEach-Object { $_.ToString('x2') })); Remove-Variable token
 ```
 
-bash:
+bash, que mostra os dois:
 
 ```bash
 token=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '='); echo "token:  $token"; printf '%s' "$token" | sha256sum | cut -d' ' -f1 | sed 's/^/sha256: /'
 ```
 
-Guarde o token no gerenciador de senhas. Para trocar, gere outro e atualize o hash no servidor; o antigo para de valer na hora.
+Guarde o token no gerenciador de senhas. Para trocar, gere outro, ponha o hash novo no servidor e **reinicie o MCP**: ele lê o hash só ao subir, então o token antigo vale até o reinício. Na EC2, `sudo allstats up mcp` recria o contêiner, e `sudo allstats check-token` confere qual token o servidor aceita (`Docs/AWS.md`). Localmente, `docker compose -f compose.yaml -f compose.mcp.yaml up -d mcp`.
 
 ## Rodar localmente
 
@@ -147,7 +147,7 @@ O conector é o mesmo em toda superfície do Claude que aceite conectores person
 - URL: `https://<seu-host>/mcp`
 - Autenticação: credencial fixa no cabeçalho `Authorization`, com o valor `Bearer <token>`. O Claude aceita esse tipo (cabeçalho estático) em conectores personalizados; nunca ponha o token na URL.
 
-As chamadas chegam dos servidores da Anthropic, não do seu PC, pela faixa `160.79.104.0/21`. O transporte é HTTP *streamable* sem estado.
+As chamadas chegam dos servidores da Anthropic, não do seu PC, pelas faixas de saída dela: `160.79.104.0/21` e `153.61.208.0/20` (lista oficial em https://platform.claude.com/docs/en/api/ip-addresses). O transporte é HTTP *streamable* sem estado.
 
 Depois de ligar, teste com o prompt `resumo_do_dia` ou pergunte "como estou hoje?": o assistente deve chamar `allstats_overview`.
 
@@ -158,5 +158,5 @@ Depois de ligar, teste com o prompt `resumo_do_dia` ou pergunte "como estou hoje
 - **Limite por IP** (120 por minuto por padrão), corpo de no máximo 1 MB e sem cabeçalho `Server`.
 - **Logs sem dados.** O log de acesso registra método, rota, método JSON-RPC, nome da ferramenta ou do prompt, status, duração e IP, nunca argumentos (nem o texto buscado) ou respostas. Os logs internos do SDK do MCP, do ASP.NET Core e do driver do Mongo ficam em `Warning`, porque em nível de depuração eles escrevem as mensagens inteiras.
 - **Mongo nunca público.** Só o servidor MCP fala com o banco, pela rede privada.
-- **Na nuvem**, o balanceador termina o HTTPS e deve aceitar só a faixa de saída da Anthropic (`160.79.104.0/21`, conforme a documentação de conectores dela; confira se mudou); ligue `ALLSTATS_MCP_TRUST_PROXY=true` só quando houver um balanceador na frente.
+- **Na nuvem**, o proxy termina o HTTPS e deve aceitar só as faixas de saída da Anthropic (`160.79.104.0/21` e `153.61.208.0/20`; confira na lista oficial se mudaram).
 - **A chave de dados nunca é criada aqui.** Sem a marca do app no banco, sem a chave ou com uma chave diferente, o servidor recusa subir.
