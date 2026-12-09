@@ -340,7 +340,7 @@
           </StackPanel>
         </Border>
 
-        <!-- Workouts (Strava): what the Google data does not have. -->
+        <!-- Workouts: Strava first; a Google session shows only when Strava has nothing at that time. -->
         <StackPanel DataContext="{Binding Training}" Margin="0,22,0,0">
           <DockPanel Margin="0,0,0,12">
             <TextBlock Text="{Binding StatusText}" Style="{StaticResource Caption}" DockPanel.Dock="Right" VerticalAlignment="Bottom" />
@@ -349,7 +349,7 @@
                 <TextBlock Text="&#xE7C1;" Style="{StaticResource Icon}" FontSize="13" />
               </Border>
               <TextBlock Style="{StaticResource SectionTitle}" FontSize="17" Margin="10,0,0,0" VerticalAlignment="Center">
-                <Run Text="Treinos" /><Run Text=" · Strava" Foreground="{StaticResource MutedBrush}" FontWeight="Normal" />
+                <Run Text="Treinos" /><Run Text="{Binding SourcesText, Mode=OneWay}" Foreground="{StaticResource MutedBrush}" FontWeight="Normal" />
               </TextBlock>
             </StackPanel>
           </DockPanel>

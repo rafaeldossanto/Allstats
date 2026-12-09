@@ -57,6 +57,8 @@ O traçado e as coordenadas ficam **só cifrados**; a tela não mostra mapa.
 
 ## Tela (aba Saúde → "Treinos · Strava")
 
+**O Strava tem prioridade nos treinos.** A seção também mostra as sessões de exercício do Google Health (`exercise` em `health_points`, do último ano), mas **só as que o Strava não tem**: uma sessão do Google cujo horário se sobrepõe ao de uma atividade do Strava (com 2 minutos de folga para relógios diferentes, qualquer que seja o esporte de cada lado) é descartada, e fica a do Strava, com os números dele (`TrainingRules.Merge`). Assim uma corrida ou caminhada gravada nos dois aparece uma vez só. Uma sessão sem par no Strava entra com "· Google" depois do esporte, conta nas semanas, no ano e na sequência, e o título vira "Treinos · Strava e Google" (ou "· Google" quando só há treinos do Google). Os recordes e os equipamentos continuam só do Strava; o resto da aba (passos, distância do dia, sono, FC…) continua vindo do Google.
+
 - **Esta semana:** distância (ou tempo, se nenhuma semana tem distância), atividades, tempo, subida, esforço relativo e a comparação com a média das 4 semanas anteriores.
 - **Últimas 12 semanas:** barras por semana, a atual em azul.
 - **Recordes de corrida:** o melhor tempo em cada distância padrão, com pace e data.

@@ -8,13 +8,17 @@ namespace Allstats.Data.Overview;
 
 /// <summary>
 /// <see cref="IHealthOverviewQuery"/> over <c>health_daily</c>. The value is today's, or the latest of the last 90 days;
-/// the 7- and 30-day averages cover the days <b>before</b> today so today can be compared with them.
+/// the 7- and 30-day averages cover the days <b>before</b> today so today can be compared with them. The workouts come from
+/// <c>strava_activities</c>, plus the Google <c>exercise</c> sessions of <c>health_points</c> that Strava does not have.
 /// </summary>
 public sealed class HealthOverviewQuery : IHealthOverviewQuery
 {
     private const int LookbackDays = 90;
     private const int SeriesDays = 30;
     private const int SleepLookbackDays = 7;
+
+    /// <summary>How far back Google sessions are read for the workouts block: a year and a week, enough for the year and the streak.</summary>
+    private const int GoogleWorkoutDays = 371;
 
     private static readonly (HealthMetric Metric, Func<HealthDailyDocument, double?> Read)[] Metrics =
     [
@@ -31,16 +35,23 @@ public sealed class HealthOverviewQuery : IHealthOverviewQuery
     private readonly IHealthDailyRepository _daily;
     private readonly IStravaActivityRepository _activities;
     private readonly IStravaAthleteRepository _athlete;
+    private readonly IHealthPointRepository _points;
     private readonly ISyncRunStore _runs;
     private readonly TimeProvider _time;
 
     /// <summary>Creates the query.</summary>
     public HealthOverviewQuery(
-        IHealthDailyRepository daily, IStravaActivityRepository activities, IStravaAthleteRepository athlete, ISyncRunStore runs, TimeProvider time)
+        IHealthDailyRepository daily,
+        IStravaActivityRepository activities,
+        IStravaAthleteRepository athlete,
+        IHealthPointRepository points,
+        ISyncRunStore runs,
+        TimeProvider time)
     {
         _daily = daily;
         _activities = activities;
         _athlete = athlete;
+        _points = points;
         _runs = runs;
         _time = time;
     }
@@ -103,25 +114,39 @@ public sealed class HealthOverviewQuery : IHealthOverviewQuery
         MinutesToFallAsleep = night.SleepToFallAsleepMinutes,
     };
 
-    /// <summary>The workouts block, or <c>null</c> when Strava never gave anything.</summary>
+    /// <summary>
+    /// The workouts block, or <c>null</c> when neither Strava nor Google ever gave a workout. Strava wins: a Google session is
+    /// shown only when no Strava activity covers its time (<see cref="TrainingRules.Merge"/>).
+    /// </summary>
     private async Task<TrainingOverview?> GetTrainingAsync(string today, CancellationToken cancellationToken)
     {
+        string yearStart = today[..4] + "-01-01";
+        string weeksStart = DayKey.AddDays(TrainingRules.WeekStart(today), -7 * (TrainingRules.WeeksShown - 1));
+        string from = string.CompareOrdinal(yearStart, weeksStart) < 0 ? yearStart : weeksStart;
+        string googleFrom = DayKey.AddDays(today, -(GoogleWorkoutDays - 1));
+        string readFrom = string.CompareOrdinal(from, googleFrom) < 0 ? from : googleFrom;
+
         int count = await _activities.CountAsync(cancellationToken).ConfigureAwait(false);
         StravaAthleteData? athlete = await _athlete.GetAsync(cancellationToken).ConfigureAwait(false);
-        if (count == 0 && athlete is null)
+        List<TrainingActivity> google = (await _points.GetRangeAsync(GoogleWorkouts.DataType, readFrom, today, cancellationToken).ConfigureAwait(false))
+            .SelectMany(d => GoogleWorkouts.Read(d.Day, d.Points))
+            .ToList();
+        if (count == 0 && athlete is null && google.Count == 0)
         {
             return null;
         }
 
         DateTimeOffset? lastSuccess = await _runs.GetLastSuccessAsync(SourceIds.Strava, cancellationToken).ConfigureAwait(false);
-        string yearStart = today[..4] + "-01-01";
-        string weeksStart = DayKey.AddDays(TrainingRules.WeekStart(today), -7 * (TrainingRules.WeeksShown - 1));
-        string from = string.CompareOrdinal(yearStart, weeksStart) < 0 ? yearStart : weeksStart;
 
-        IReadOnlyList<TrainingActivity> recentRange = await _activities.GetFromDayAsync(from, cancellationToken).ConfigureAwait(false);
-        IReadOnlyList<TrainingActivity> recent = recentRange.Count >= TrainingRules.RecentShown
-            ? recentRange.Take(TrainingRules.RecentShown).ToList()
-            : await _activities.GetLatestAsync(TrainingRules.RecentShown, cancellationToken).ConfigureAwait(false);
+        // Strava over the whole range read from Google, so every Google session is checked against the Strava activities of its time.
+        IReadOnlyList<TrainingActivity> merged = TrainingRules.Merge(
+            await _activities.GetFromDayAsync(readFrom, cancellationToken).ConfigureAwait(false), google);
+        int fromGoogle = merged.Count(a => a.Source == TrainingSource.Google);
+        List<TrainingActivity> recentRange = merged.Where(a => string.CompareOrdinal(a.Day, from) >= 0).ToList();
+        IReadOnlyList<TrainingActivity> recent = merged.Count >= TrainingRules.RecentShown
+            ? merged.Take(TrainingRules.RecentShown).ToList()
+            : TrainingRules.Merge(await _activities.GetLatestAsync(TrainingRules.RecentShown, cancellationToken).ConfigureAwait(false), google)
+                .Take(TrainingRules.RecentShown).ToList();
 
         List<TrainingTotal> year = recentRange
             .Where(a => string.CompareOrdinal(a.Day, yearStart) >= 0)
@@ -136,7 +161,11 @@ public sealed class HealthOverviewQuery : IHealthOverviewQuery
             .ToList();
 
         IReadOnlyList<TrainingRecord> records = TrainingRules.Records(await _activities.GetRunBestEffortsAsync(cancellationToken).ConfigureAwait(false));
-        TrainingStreak streak = TrainingRules.Streak(await _activities.GetDaySportsAsync(cancellationToken).ConfigureAwait(false), today);
+        // The streak: Strava's whole history before the range read, then the merged activities (no workout counted twice).
+        IEnumerable<TrainingDaySport> daySports = (await _activities.GetDaySportsAsync(cancellationToken).ConfigureAwait(false))
+            .Where(a => string.CompareOrdinal(a.Day, readFrom) < 0)
+            .Concat(merged.Select(a => new TrainingDaySport(a.Day, a.SportType, a.MovingSeconds)));
+        TrainingStreak streak = TrainingRules.Streak(daySports, today);
 
         return new TrainingOverview(
             lastSuccess,
@@ -146,7 +175,7 @@ public sealed class HealthOverviewQuery : IHealthOverviewQuery
             records,
             athlete is null ? [] : ReadGear(athlete.AthleteJson))
         {
-            ActivityCount = count,
+            ActivityCount = count + fromGoogle,
             Streak = streak,
         };
     }

@@ -7,9 +7,9 @@ Painel para Windows, open source, que junta numa tela só o que você acompanha 
 - **Sites**: visitas, disponibilidade e validade do certificado, via Cloudflare.
 - **Saúde**: passos, sono, frequência cardíaca e outras métricas, via Google Health API, e treinos (pace, subida, recordes, equipamentos), via Strava.
 
-Nada é fixo para uma pessoa: contas, domínios e fontes são configuração, e haverá um modo demonstração com dados sintéticos.
+Nada é fixo para uma pessoa: contas, domínios e fontes são configuração, e há um modo demonstração com dados sintéticos.
 
-> **Estado: em construção.** Já existem a base (configuração, cofre, criptografia de campo, agendador, modelo de dados, consultas e modo demonstração), as telas (visão geral, finanças, IA, sites, saúde e configurações), o coletor da Pluggy, os testes e o CI.
+> **Estado: primeira versão.** As quatro áreas já coletam e aparecem na tela: finanças (Pluggy: saldo, patrimônio, gastos do mês e faturas), uso de IA, sites (checagem própria e Cloudflare) e saúde (Google Health API e treinos do Strava). A visão geral junta o principal de cada área, os alertas, o calendário de atividade e os próximos dias. Há modo demonstração, instalador e atualização automática. Limitações: o instalador não é assinado (o SmartScreen pode avisar) e o MongoDB é instalado à parte (veja "MongoDB local" abaixo).
 
 ## Instalar
 

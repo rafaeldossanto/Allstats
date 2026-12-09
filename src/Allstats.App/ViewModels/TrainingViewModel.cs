@@ -8,7 +8,7 @@ namespace Allstats.App.ViewModels;
 
 /// <summary>One activity of the recent list.</summary>
 /// <param name="DateText">Weekday and date: <c>ter 01/12</c>.</param>
-/// <param name="SportText">The sport in Portuguese.</param>
+/// <param name="SportText">The sport in Portuguese, with <c>· Google</c> for a session that came from Google Health.</param>
 /// <param name="Name">The name given on Strava (masked while values are hidden).</param>
 /// <param name="DistanceText">Distance, or empty.</param>
 /// <param name="TimeText">Time in motion.</param>
@@ -64,8 +64,9 @@ public sealed record StreakDayItem(string Letter, string DayNumber, Geometry? Ic
 }
 
 /// <summary>
-/// The workouts block of the Saúde page, from Strava: this week against the last four, the last 12 weeks, the latest activities,
-/// the year per sport, the running records and the gear. Activity and gear names are masked while values are hidden.
+/// The workouts block of the Saúde page, from Strava (and the Google sessions Strava does not have): this week against the last
+/// four, the last 12 weeks, the latest activities, the year per sport, the running records and the gear. Activity and gear names
+/// are masked while values are hidden.
 /// </summary>
 public sealed partial class TrainingViewModel : ObservableObject
 {
@@ -75,9 +76,13 @@ public sealed partial class TrainingViewModel : ObservableObject
     /// <summary>A typical running shoe life, used for the wear bar: 800 km.</summary>
     public const double ShoeLifeMeters = 800_000;
 
-    /// <summary>Whether there is anything from Strava to show.</summary>
+    /// <summary>Whether there is any workout to show.</summary>
     [ObservableProperty]
     private bool _hasData;
+
+    /// <summary>Where the workouts shown came from, after the title: <c> · Strava</c> or <c> · Strava e Google</c>.</summary>
+    [ObservableProperty]
+    private string _sourcesText = " · Strava";
 
     /// <summary>The Strava source's state: "atualizado há 5 min", "não configurado"…</summary>
     [ObservableProperty]
@@ -163,6 +168,7 @@ public sealed partial class TrainingViewModel : ObservableObject
         StatusText = status.Text;
         bool hide = display.HideValues;
         HasData = overview is { ActivityCount: > 0 } || overview?.Gear.Count > 0;
+        SourcesText = Sources(overview);
         EmptyText = status.Kind == AreaStatusKind.Error
             ? status.Text
             : "Conecte o Strava em Configurações → Treinos (Strava) para ver treinos, recordes e equipamentos aqui.";
@@ -216,7 +222,7 @@ public sealed partial class TrainingViewModel : ObservableObject
 
         Recent = overview.Recent.Select(a => new TrainingActivityItem(
             DayKey.Parse(a.Day).ToString("ddd dd/MM", PtBr.Culture),
-            TrainingFormat.Sport(a.SportType),
+            a.Source == TrainingSource.Google ? TrainingFormat.Sport(a.SportType) + " · Google" : TrainingFormat.Sport(a.SportType),
             hide ? PtBr.Mask : a.Name ?? TrainingFormat.Sport(a.SportType),
             a.DistanceMeters is > 0 and var meters ? display.Sensitive(TrainingFormat.Distance(meters)) : string.Empty,
             a.MovingSeconds is { } moving ? display.Sensitive(TrainingFormat.Clock(moving)) : PtBr.Missing,
@@ -272,6 +278,19 @@ public sealed partial class TrainingViewModel : ObservableObject
                 d.SportType is { } sport ? SportIcon(sport) : null,
                 d.IsToday,
                 d.IsFuture)).ToList();
+    }
+
+    /// <summary>The sources after the title: Strava always (it comes first), Google when one of its sessions is shown.</summary>
+    private static string Sources(TrainingOverview? overview)
+    {
+        bool google = overview is not null && overview.Recent.Any(a => a.Source == TrainingSource.Google);
+        bool strava = overview is null || overview.Recent.Any(a => a.Source == TrainingSource.Strava) || overview.Gear.Count > 0 || !google;
+        return (strava, google) switch
+        {
+            (true, true) => " · Strava e Google",
+            (false, true) => " · Google",
+            _ => " · Strava",
+        };
     }
 
     private static readonly string[] WeekLetters = ["S", "T", "Q", "Q", "S", "S", "D"];
