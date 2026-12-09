@@ -175,6 +175,61 @@ public class StravaRepositoryTests(MongoFixture mongo)
     }
 
     [Fact]
+    public async Task Google_sessions_fill_in_only_the_workouts_strava_does_not_have()
+    {
+        await using TestHost host = await new TestHost(mongo).InitializedAsync(); // today is Friday 2026-03-20
+        await host.StravaActivities.UpsertSummariesAsync(
+        [
+            Activity(1, "2026-03-18") with { ElapsedSeconds = 3100 },                        // 09:00 to 09:51:40
+            Activity(2, "2026-03-19", "Walk", "Caminhada Exemplo", 3000, 2400),           // 09:00, no elapsed: ends with the moving time
+        ], Ct);
+        await host.HealthPoints.UpsertAsync(
+        [
+            new HealthPointsData(GoogleWorkouts.DataType, "2026-03-18", [Exercise("2026-03-18T09:01:00Z", "2026-03-18T09:50:00Z", "RUNNING", 9800)]), // Strava's run
+            new HealthPointsData(GoogleWorkouts.DataType, "2026-03-19",
+            [
+                Exercise("2026-03-19T09:00:30Z", "2026-03-19T09:41:00Z", "WALKING", 3100),  // Strava's walk
+                Exercise("2026-03-19T18:00:00Z", "2026-03-19T18:45:00Z", "WALKING", 4000),  // not on Strava
+            ]),
+            new HealthPointsData(GoogleWorkouts.DataType, "2026-03-20", [Exercise("2026-03-20T07:00:00Z", "2026-03-20T07:30:00Z", "YOGA", null)]),
+        ], Ct);
+
+        TrainingOverview training = (await host.HealthQuery.GetAsync(Ct)).Training!;
+
+        Assert.Equal(4, training.ActivityCount);
+        Assert.Equal(
+            [("Yoga", TrainingSource.Google), ("Walk", TrainingSource.Google), ("Walk", TrainingSource.Strava), ("Run", TrainingSource.Strava)],
+            training.Recent.Select(a => (a.SportType, a.Source)));
+        Assert.Equal(10_000, training.Recent[3].DistanceMeters); // Strava's numbers, not Google's
+        Assert.Equal(4000, training.Recent[1].DistanceMeters);
+        Assert.Equal(4, training.Weeks[^1].Count);               // this week: two from Strava, two from Google
+        Assert.Equal(17_000, training.Weeks[^1].DistanceMeters);
+        Assert.Equal(["Run", "Walk", "Yoga"], training.Streak!.Days.Skip(2).Take(3).Select(d => d.SportType));
+    }
+
+    [Fact]
+    public async Task Google_sessions_alone_make_a_workouts_block()
+    {
+        await using TestHost host = await new TestHost(mongo).InitializedAsync();
+        await host.HealthPoints.UpsertAsync(
+            [new HealthPointsData(GoogleWorkouts.DataType, "2026-03-17", [Exercise("2026-03-17T10:00:00Z", "2026-03-17T10:40:00Z", "RUNNING", 7000)])], Ct);
+
+        TrainingOverview training = (await host.HealthQuery.GetAsync(Ct)).Training!;
+
+        TrainingActivity run = Assert.Single(training.Recent);
+        Assert.Equal(TrainingSource.Google, run.Source);
+        Assert.Equal(1, training.ActivityCount);
+        Assert.Equal(1, training.Streak!.Weeks);
+    }
+
+    private static string Exercise(string start, string end, string type, double? meters)
+    {
+        string summary = meters is { } m ? ",\"metricsSummary\":{\"distanceMillimeters\":\"" + (m * 1000).ToString(System.Globalization.CultureInfo.InvariantCulture) + "\"}" : "";
+        return "{\"dataPointName\":\"users/me/dataTypes/exercise/dataPoints/x\",\"exercise\":{\"interval\":{\"startTime\":\"" + start + "\",\"endTime\":\"" + end
+            + "\"},\"exerciseType\":\"" + type + "\"" + summary + "}}";
+    }
+
+    [Fact]
     public void Gear_from_an_unreadable_profile_is_empty()
     {
         Assert.Empty(HealthOverviewQuery.ReadGear("not json"));

@@ -123,7 +123,8 @@ O corpo do `dailyRollUp` é `{"range":{"start":{"date":{year,month,day},"time":{
 9. **O dia dos pontos do `dailyRollUp`** é a data civil do fuso da conta (o resumo da página de tipos diz "dia local do usuário"); não há campo de fuso no pedido.
 10. **Unidade do sono** (`minutesAsleep` em minutos, como texto): vista em exemplos; a unidade da VFC (ms) vem do nome do campo.
 11. **O formato exato de cada tipo do arquivo.** Os pontos e os valores são guardados como a API manda, sem mapear campo a campo, então um nome de campo diferente não perde nada. Fica por confirmar: que `reconcile` aceita todos os tipos diários e de amostra da lista, que o `rollUp` de 5 minutos funciona para os 11 fluxos e que o fuso do PC é o da conta (as janelas usam o do PC).
-12. **Dados do Fitbit Air chegam pela API:** a documentação lista o Fitbit Air, mas só a conta real confirma (a pendência da seção "Riscos" do plano).
+12. **Os campos do exercício** (`exercise` em `health_points`), lidos por `GoogleWorkouts` para a seção de treinos: o intervalo (`interval.startTime`/`endTime`) tem a forma do intervalo do sono; `exerciseType` (`RUNNING`, `WALKING`…), `displayName`, `activeDuration` (`"2700s"`) e `metricsSummary` (`distanceMillimeters`, `caloriesKcal`, `averageHeartRateBeatsPerMinute`, `elevationGainMillimeters`) são suposição. Um campo ausente ou com outro nome só fica vazio; sem o início a sessão é ignorada. O Strava tem prioridade: a sessão só aparece se nenhuma atividade do Strava cobre o mesmo horário (`Docs/Strava - coletor.md`).
+13. **Dados do Fitbit Air chegam pela API:** a documentação lista o Fitbit Air, mas só a conta real confirma (a pendência da seção "Riscos" do plano).
 
 ## Para validar com a conta real (depois da T09)
 

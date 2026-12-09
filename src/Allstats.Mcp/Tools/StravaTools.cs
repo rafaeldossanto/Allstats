@@ -45,7 +45,8 @@ public sealed class StravaTools
     [McpServerTool(Name = "strava_training", Title = "Resumo dos treinos", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description(
         "Os treinos como na tela de saúde do Allstats: atividades recentes, as últimas 12 semanas (quantidade, distância, tempo, elevação e esforço), " +
-        "a sequência de semanas com atividade e a semana atual dia a dia, os totais do ano por esporte, os recordes de corrida (1k a maratona) e os tênis e bikes com a quilometragem.")]
+        "a sequência de semanas com atividade e a semana atual dia a dia, os totais do ano por esporte, os recordes de corrida (1k a maratona) e os tênis e bikes com a quilometragem. " +
+        "O Strava tem prioridade: uma sessão de exercício do Google Health entra (source google) só quando nenhuma atividade do Strava cobre o mesmo horário.")]
     public async Task<string> Training(CancellationToken cancellationToken)
     {
         HealthOverview overview = await _health.GetAsync(cancellationToken).ConfigureAwait(false);

@@ -69,7 +69,7 @@ Todas são marcadas como somente leitura, não destrutivas, idempotentes e sem m
 | `health_rollups` | Agregados diários de um tipo (`type`, `from`, `to`) |
 | `health_intraday` | Janelas de 5 minutos de um tipo num dia (`type`, `date`) |
 | `health_points` | Pontos brutos de um tipo (`type`, `from`, `to`, até 31 dias) |
-| `strava_training` | O bloco de treinos da tela de saúde: recentes, 12 semanas, sequência, totais do ano, recordes e equipamentos |
+| `strava_training` | O bloco de treinos da tela de saúde: recentes, 12 semanas, sequência, totais do ano, recordes e equipamentos. Inclui as sessões do Google Health que o Strava não tem (`source: google`); o Strava tem prioridade |
 | `strava_totals` | Atividades somadas por grupo de esporte, tipo, semana ou mês: distância, tempo, ritmo, velocidade, FC média, esforço e calorias, com a comparação com o período anterior (`group_by`, `sport`) |
 | `strava_athlete` | Perfil, estatísticas e zonas |
 | `strava_activities` | Atividades de um período (`from`, `to`, `limit`) |

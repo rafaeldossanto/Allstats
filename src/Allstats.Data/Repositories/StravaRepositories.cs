@@ -350,6 +350,7 @@ public sealed class StravaActivityRepository : RepositoryBase<StravaActivityDocu
         {
             DistanceMeters = d.DistanceMeters,
             MovingSeconds = d.MovingSeconds,
+            ElapsedSeconds = d.ElapsedSeconds,
             ElevationGainMeters = d.ElevationGainMeters,
             AverageSpeed = d.AverageSpeed,
             AverageHeartRate = d.AverageHeartRate,
