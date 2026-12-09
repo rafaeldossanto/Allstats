@@ -1,6 +1,6 @@
 # Local MongoDB for Mystats. Reachable only from this machine (127.0.0.1).
-# Credentials come from .env (see .env.example); there are no defaults on purpose. The app used to be called Cockpit:
-# a .env from then (COCKPIT_*) still works when the MYSTATS_* variable is not set.
+# Credentials come from .env (see .env.example); there are no defaults on purpose. The app used to be called Allstats, and
+# before that Cockpit: a .env from then (ALLSTATS_*, COCKPIT_*) still works when the MYSTATS_* variable is not set.
 name: mystats
 
 services:
@@ -9,10 +9,10 @@ services:
     image: mongo:8@sha256:19ff07e5287e53fda5f44b72880109fda006d97f3120f512b10af9ccbf6c2b77
     restart: unless-stopped
     environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MYSTATS_MONGO_USER:-${COCKPIT_MONGO_USER:?Set MYSTATS_MONGO_USER in .env (see .env.example)}}
-      MONGO_INITDB_ROOT_PASSWORD: ${MYSTATS_MONGO_PASSWORD:-${COCKPIT_MONGO_PASSWORD:?Set MYSTATS_MONGO_PASSWORD in .env (see .env.example)}}
+      MONGO_INITDB_ROOT_USERNAME: ${MYSTATS_MONGO_USER:-${ALLSTATS_MONGO_USER:-${COCKPIT_MONGO_USER:?Set MYSTATS_MONGO_USER in .env (see .env.example)}}}
+      MONGO_INITDB_ROOT_PASSWORD: ${MYSTATS_MONGO_PASSWORD:-${ALLSTATS_MONGO_PASSWORD:-${COCKPIT_MONGO_PASSWORD:?Set MYSTATS_MONGO_PASSWORD in .env (see .env.example)}}}
     ports:
-      - "127.0.0.1:${MYSTATS_MONGO_PORT:-${COCKPIT_MONGO_PORT:-27017}}:27017"
+      - "127.0.0.1:${MYSTATS_MONGO_PORT:-${ALLSTATS_MONGO_PORT:-${COCKPIT_MONGO_PORT:-27017}}}:27017"
     volumes:
       - mystats-mongo:/data/db
     healthcheck:
@@ -26,4 +26,4 @@ volumes:
   mystats-mongo:
     # The volume keeps the name it got when the app was called Cockpit, so an existing database stays where it is.
     # Never remove it with "down -v": it holds every collected record.
-    name: ${MYSTATS_MONGO_VOLUME:-cockpit_cockpit-mongo}
+    name: ${MYSTATS_MONGO_VOLUME:-${ALLSTATS_MONGO_VOLUME:-cockpit_cockpit-mongo}}

@@ -139,8 +139,8 @@ public sealed record MystatsSettings
     public double EffectiveZoom => ZoomSteps.Nearest(Zoom);
 
     /// <summary>
-    /// Name of the real MongoDB database. Defaults to <c>mystats</c>; an install carried over from the former name keeps
-    /// <c>cockpit</c> (written here by <see cref="LegacyNameMigration"/>), so its data never moves.
+    /// Name of the real MongoDB database. Defaults to <c>mystats</c>; an install carried over from a former name keeps its
+    /// database, <c>allstats</c> or <c>cockpit</c> (written here by <see cref="LegacyNameMigration"/>), so its data never moves.
     /// </summary>
     public string DatabaseName { get; init; } = "mystats";
 

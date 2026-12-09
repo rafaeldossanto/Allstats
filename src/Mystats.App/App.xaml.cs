@@ -39,8 +39,8 @@ public partial class App : Application
             return;
         }
 
-        // Before the settings are read: an install from when the app was called Cockpit is carried over once. If that fails
-        // the app stops, so it never starts on a half-copied setup; the next start tries again.
+        // Before the settings are read: an install from when the app was called Allstats (or Cockpit) is carried over once. If
+        // that fails the app stops, so it never starts on a half-copied setup; the next start tries again.
         if (!CarryOverLegacyInstall(environment))
         {
             _instance.Dispose();
@@ -121,7 +121,7 @@ public partial class App : Application
         {
             // The message names no path and no value.
             MessageBox.Show(
-                "Não foi possível trazer as configurações da versão anterior (Cockpit). Feche o Cockpit, se ele estiver aberto, e abra de novo.",
+                "Não foi possível trazer as configurações da versão anterior. Feche o Allstats (ou o Cockpit), se estiver aberto, e abra de novo.",
                 "Mystats",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);

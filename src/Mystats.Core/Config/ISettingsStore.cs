@@ -49,8 +49,8 @@ public sealed class JsonSettingsStore : ISettingsStore
 
     /// <summary>
     /// Environment variable that, when set, names the database instead of <c>databaseName</c> in the file. It is meant for
-    /// servers without a settings file (the MCP server image), for example to read a database created when the app was
-    /// called Cockpit (<see cref="LegacyNames.DatabaseName"/>).
+    /// servers without a settings file (the MCP server image), for example to read a database created when the app had a
+    /// former name (<see cref="LegacyName.DatabaseName"/>: <c>allstats</c> or <c>cockpit</c>).
     /// </summary>
     public const string DatabaseNameVariable = "MYSTATS_DATABASE";
 

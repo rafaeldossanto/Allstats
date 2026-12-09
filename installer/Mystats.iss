@@ -11,8 +11,9 @@
 #endif
 
 [Setup]
-; The AppId of the installer from when the app was called Cockpit: installing Mystats upgrades a Cockpit install in place
-; (one entry in Apps). The code below moves it to the new folder and replaces the old shortcuts.
+; The AppId of the installer from when the app was called Cockpit, kept by Allstats: installing Mystats upgrades an
+; Allstats or Cockpit install in place (one entry in Apps). The code below moves it to the new folder and replaces the old
+; shortcuts.
 AppId={{E88AFA5F-4456-47D3-8A12-0A92141BA2B1}
 AppName={#AppName}
 AppVersion={#AppVersion}
@@ -21,7 +22,8 @@ AppComments={cm:AppDescription}
 ; Per user, no administrator: %LOCALAPPDATA%\Programs\Mystats.
 PrivilegesRequired=lowest
 DefaultDirName={autopf}\{#AppName}
-; Never reuse the folder of an earlier install: a Cockpit install lived in {autopf}\Cockpit.
+; Never reuse the folder of an earlier install: an Allstats install lived in {autopf}\Allstats, a Cockpit one in
+; {autopf}\Cockpit.
 UsePreviousAppDir=no
 DisableDirPage=yes
 DisableProgramGroupPage=yes
@@ -72,7 +74,8 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:OpenNow}"; Flags: nowait postinst
 Filename: "{app}\{#AppExe}"; Flags: nowait; Check: IsRelaunch
 
 [InstallDelete]
-; The Start menu shortcut from when the app was called Cockpit.
+; The Start menu shortcuts from when the app was called Allstats or Cockpit.
+Type: files; Name: "{userprograms}\Allstats.lnk"
 Type: files; Name: "{userprograms}\Cockpit.lnk"
 
 [UninstallDelete]
@@ -86,14 +89,29 @@ begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
 end;
 
+// The names the app had before, the newest first. Their installs are replaced by this one.
+const
+  FormerNameCount = 2;
+
+function FormerName(Index: Integer): String;
+begin
+  case Index of
+    0: Result := 'Allstats';
+  else
+    Result := 'Cockpit';
+  end;
+end;
+
 // The window only hides on close, so end the process to let its files be replaced.
 procedure QuitRunningApp();
 var
   Code: Integer;
+  I: Integer;
 begin
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe}', '', SW_HIDE, ewWaitUntilTerminated, Code);
-  // The same app under its former name, when this install replaces it.
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Cockpit.App.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  // The same app under its former names, when this install replaces it.
+  for I := 0 to FormerNameCount - 1 do
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM ' + FormerName(I) + '.App.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Sleep(500);
 end;
 
@@ -103,26 +121,32 @@ begin
   Result := '';
 end;
 
-// After installing over a Cockpit install: keep "open with Windows" on under the new name and remove the old program
-// folder (only when it holds the old app). The settings, data and vault entries are carried over by the app itself on
-// its first start, which copies them and leaves the originals.
+// After installing over an Allstats or Cockpit install: keep "open with Windows" on under the new name and remove the old
+// program folders (only when they hold the old app). The settings, data and vault entries are carried over by the app
+// itself on its first start, which copies them and leaves the originals.
 procedure CurStepChanged(CurStep: TSetupStep);
 var
+  I: Integer;
+  Former: String;
   OldStartup: String;
   OldApp: String;
 begin
   if CurStep = ssPostInstall then
   begin
-    OldStartup := ExpandConstant('{userstartup}\Cockpit.lnk');
-    if FileExists(OldStartup) then
+    for I := 0 to FormerNameCount - 1 do
     begin
-      CreateShellLink(ExpandConstant('{userstartup}\{#AppName}.lnk'), '{#AppName}', ExpandConstant('{app}\{#AppExe}'), '--tray', ExpandConstant('{app}'), '', 0, SW_SHOWNORMAL);
-      DeleteFile(OldStartup);
-    end;
+      Former := FormerName(I);
+      OldStartup := ExpandConstant('{userstartup}\') + Former + '.lnk';
+      if FileExists(OldStartup) then
+      begin
+        CreateShellLink(ExpandConstant('{userstartup}\{#AppName}.lnk'), '{#AppName}', ExpandConstant('{app}\{#AppExe}'), '--tray', ExpandConstant('{app}'), '', 0, SW_SHOWNORMAL);
+        DeleteFile(OldStartup);
+      end;
 
-    OldApp := ExpandConstant('{autopf}\Cockpit');
-    if FileExists(OldApp + '\Cockpit.App.exe') then
-      DelTree(OldApp, True, True, True);
+      OldApp := ExpandConstant('{autopf}\') + Former;
+      if FileExists(OldApp + '\' + Former + '.App.exe') then
+        DelTree(OldApp, True, True, True);
+    end;
   end;
 end;
 

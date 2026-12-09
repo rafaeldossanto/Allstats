@@ -11,8 +11,9 @@ public interface IEnvironmentVariables
 }
 
 /// <summary>
-/// Reads the real process environment. An <c>MYSTATS_*</c> variable that is unset falls back to its former name
-/// (<c>COCKPIT_*</c>, see <see cref="LegacyNames.EnvironmentVariable"/>), so a setup made before the rename keeps working.
+/// Reads the real process environment. A <c>MYSTATS_*</c> variable that is unset falls back to its former names, the newest
+/// first (<c>ALLSTATS_*</c>, then <c>COCKPIT_*</c>; see <see cref="LegacyNames.EnvironmentVariables"/>), so a setup made
+/// before a rename keeps working.
 /// </summary>
 public sealed class ProcessEnvironmentVariables : IEnvironmentVariables
 {
@@ -20,12 +21,20 @@ public sealed class ProcessEnvironmentVariables : IEnvironmentVariables
     public string? Get(string name)
     {
         string? value = Read(name);
-        if (value is null && LegacyNames.EnvironmentVariable(name) is { } legacy)
+        if (value is not null)
         {
-            value = Read(legacy);
+            return value;
         }
 
-        return value;
+        foreach (string legacy in LegacyNames.EnvironmentVariables(name))
+        {
+            if (Read(legacy) is { } former)
+            {
+                return former;
+            }
+        }
+
+        return null;
     }
 
     private static string? Read(string name)

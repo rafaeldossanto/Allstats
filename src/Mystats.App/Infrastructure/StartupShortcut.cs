@@ -30,13 +30,14 @@ public sealed class StartupShortcut : IStartupShortcut
     private string FilePath => Path.Combine(_folder, "Mystats.lnk");
 
     /// <summary>
-    /// Replaces the shortcut of the former name (<see cref="LegacyNames.StartupShortcutFileName"/>) with this one, so "open with
-    /// Windows" stays on after the rename. The old one is deleted only once the new one exists.
+    /// Replaces the shortcuts of the former names (<see cref="LegacyName.StartupShortcutFileName"/>: <c>Allstats.lnk</c>,
+    /// <c>Cockpit.lnk</c>) with this one, so "open with Windows" stays on after a rename. The old ones are deleted only once
+    /// the new one exists.
     /// </summary>
     public void ReplaceLegacy()
     {
-        string legacy = Path.Combine(_folder, LegacyNames.StartupShortcutFileName);
-        if (!File.Exists(legacy))
+        string[] legacy = [.. LegacyNames.All.Select(name => Path.Combine(_folder, name.StartupShortcutFileName)).Where(File.Exists)];
+        if (legacy.Length == 0)
         {
             return;
         }
@@ -47,12 +48,15 @@ public sealed class StartupShortcut : IStartupShortcut
             return;
         }
 
-        try
+        foreach (string shortcut in legacy)
         {
-            File.Delete(legacy);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
+            try
+            {
+                File.Delete(shortcut);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+            }
         }
     }
 

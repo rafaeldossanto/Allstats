@@ -18,10 +18,12 @@ public sealed class StartupShortcutTests : IDisposable
         }
     }
 
-    [Fact]
-    public void The_former_shortcut_is_replaced_by_the_new_one()
+    [Theory]
+    [InlineData("Allstats.lnk")]
+    [InlineData("Cockpit.lnk")]
+    public void A_former_shortcut_is_replaced_by_the_new_one(string former)
     {
-        string legacy = Path.Combine(_folder, LegacyNames.StartupShortcutFileName);
+        string legacy = Path.Combine(_folder, former);
         File.WriteAllText(legacy, "former shortcut");
         var shortcut = new StartupShortcut(_folder);
 
@@ -30,6 +32,22 @@ public sealed class StartupShortcutTests : IDisposable
         Assert.True(shortcut.IsOn);
         Assert.True(File.Exists(Path.Combine(_folder, "Mystats.lnk")));
         Assert.False(File.Exists(legacy));
+    }
+
+    [Fact]
+    public void Both_former_shortcuts_go_and_one_new_one_stays()
+    {
+        foreach (LegacyName name in LegacyNames.All)
+        {
+            File.WriteAllText(Path.Combine(_folder, name.StartupShortcutFileName), "former shortcut");
+        }
+
+        var shortcut = new StartupShortcut(_folder);
+
+        shortcut.ReplaceLegacy();
+
+        Assert.True(shortcut.IsOn);
+        Assert.Equal(new[] { "Mystats.lnk" }, Directory.EnumerateFiles(_folder).Select(file => Path.GetFileName(file)));
     }
 
     [Fact]
