@@ -1,6 +1,6 @@
 # Servidor MCP (T13)
 
-O `Allstats.Mcp` é um servidor [MCP](https://modelcontextprotocol.io) remoto e **somente leitura** sobre o mesmo MongoDB do app. Ele deixa um assistente (o Claude, inclusive o Duet, pelo conector personalizado) consultar finanças, uso de IA, sites, saúde e treinos do Strava: os mesmos números das telas do app, as análises que somam e comparam períodos, e o arquivo bruto. O servidor não grava nada no banco, nem cria a chave de dados: se ela não bater com a do banco, ele não sobe.
+O `Mystats.Mcp` é um servidor [MCP](https://modelcontextprotocol.io) remoto e **somente leitura** sobre o mesmo MongoDB do app. Ele deixa um assistente (o Claude, inclusive o Duet, pelo conector personalizado) consultar finanças, uso de IA, sites, saúde e treinos do Strava: os mesmos números das telas do app, as análises que somam e comparam períodos, e o arquivo bruto. O servidor não grava nada no banco, nem cria a chave de dados: se ela não bater com a do banco, ele não sobe.
 
 - Endpoint: `POST /mcp`, transporte HTTP *streamable* sem estado.
 - Liveness: `GET /healthz` responde `ok`, sem token e sem tocar no banco.
@@ -18,11 +18,11 @@ Todas são marcadas como somente leitura, não destrutivas, idempotentes e sem m
 
 | Ferramenta | O que devolve |
 |---|---|
-| `allstats_overview` | Tudo de uma vez, enxuto: finanças, IA, sites, saúde, treinos, avisos ativos e os próximos 7 dias. O primeiro passo para "como estou?" |
-| `allstats_status` | O dia de hoje e o fuso, o estado de cada fonte (última coleta, último sucesso, tipo do último erro, falhas seguidas, intervalo e se está atrasada) e o dia mais recente guardado em cada área |
-| `allstats_alerts` | Os avisos do sino, do mais urgente para o menos, com a explicação de cada um e os limites que disparam |
-| `allstats_agenda` | O que vem nos próximos dias: faturas, limites de IA que reiniciam, ciclos de assinatura e certificados (`days` até 60, `limit`) |
-| `allstats_activity` | O calendário de atividade (53 semanas) em tokens e em gastos, com os destaques (`metric`) |
+| `mystats_overview` | Tudo de uma vez, enxuto: finanças, IA, sites, saúde, treinos, avisos ativos e os próximos 7 dias. O primeiro passo para "como estou?" |
+| `mystats_status` | O dia de hoje e o fuso, o estado de cada fonte (última coleta, último sucesso, tipo do último erro, falhas seguidas, intervalo e se está atrasada) e o dia mais recente guardado em cada área |
+| `mystats_alerts` | Os avisos do sino, do mais urgente para o menos, com a explicação de cada um e os limites que disparam |
+| `mystats_agenda` | O que vem nos próximos dias: faturas, limites de IA que reiniciam, ciclos de assinatura e certificados (`days` até 60, `limit`) |
+| `mystats_activity` | O calendário de atividade (53 semanas) em tokens e em gastos, com os destaques (`metric`) |
 
 ### Finanças
 
@@ -89,22 +89,22 @@ O servidor também oferece prompts prontos, que levam o assistente às ferrament
 | `checkup_de_saude` | Saúde, sono e treinos (`days` opcional, de 7 a 90) |
 | `uso_de_ia` | Uso de cada IA, limites e custo por milhão |
 
-E um recurso, `allstats://guia` (Markdown): o que cada área guarda, as unidades, datas e fuso, a regra de gasto, a dívida de sono, os limites das respostas e a tabela de categorias da Pluggy com os nomes em português. As instruções do servidor apontam para ele.
+E um recurso, `mystats://guia` (Markdown): o que cada área guarda, as unidades, datas e fuso, a regra de gasto, a dívida de sono, os limites das respostas e a tabela de categorias da Pluggy com os nomes em português. As instruções do servidor apontam para ele.
 
 ## Variáveis de ambiente
 
-O servidor lê tudo do ambiente, nunca de um cofre, e nenhuma variável tem valor padrão para segredo. Os nomes de quando o app se chamava Cockpit (`COCKPIT_*`) ainda valem enquanto o `ALLSTATS_*` correspondente não existir.
+O servidor lê tudo do ambiente, nunca de um cofre, e nenhuma variável tem valor padrão para segredo. Os nomes de quando o app se chamava Allstats ou Cockpit (`ALLSTATS_*`, `COCKPIT_*`) ainda valem enquanto o `MYSTATS_*` correspondente não existir.
 
 | Variável | Obrigatória | O que é |
 |---|---|---|
-| `ALLSTATS_MONGO_URI` | sim | Connection string do Mongo, com usuário e senha |
-| `ALLSTATS_DATA_KEY` | sim | A chave de dados do app, em Base64. É a mesma que está no Gerenciador de Credenciais como `Allstats:DataKey`: **nunca gere outra** para um banco que já tem dados |
-| `ALLSTATS_MCP_TOKEN_SHA256` | sim | SHA-256 do token, em hexadecimal (64 caracteres). O token em si não fica no servidor |
-| `ALLSTATS_MCP_TRUST_PROXY` | não | `true` atrás de um proxy: o IP do cliente passa a vir do `X-Forwarded-For`, mas só nas conexões vindas de `ALLSTATS_MCP_TRUSTED_PROXIES` |
-| `ALLSTATS_MCP_TRUSTED_PROXIES` | com o anterior | IPs ou faixas CIDR do proxy, separados por vírgula. Na EC2, o endereço fixo do Caddy (`compose.cloud.yaml`). Sem ela, o servidor não sobe com `ALLSTATS_MCP_TRUST_PROXY=true` |
-| `ALLSTATS_MCP_REQUESTS_PER_MINUTE` | não | Limite por IP, de 1 a 10000 (padrão 120). Acima dele, 429 |
-| `ALLSTATS_SETTINGS_DIR` | não | Pasta do `settings.json`. A imagem usa `/config` |
-| `ALLSTATS_DATABASE` | não | Banco a ler, no lugar do `databaseName` do `settings.json` (padrão `allstats`). Um banco criado quando o app se chamava Cockpit: `cockpit` |
+| `MYSTATS_MONGO_URI` | sim | Connection string do Mongo, com usuário e senha |
+| `MYSTATS_DATA_KEY` | sim | A chave de dados do app, em Base64. É a mesma que está no Gerenciador de Credenciais como `Mystats:DataKey`: **nunca gere outra** para um banco que já tem dados |
+| `MYSTATS_MCP_TOKEN_SHA256` | sim | SHA-256 do token, em hexadecimal (64 caracteres). O token em si não fica no servidor |
+| `MYSTATS_MCP_TRUST_PROXY` | não | `true` atrás de um proxy: o IP do cliente passa a vir do `X-Forwarded-For`, mas só nas conexões vindas de `MYSTATS_MCP_TRUSTED_PROXIES` |
+| `MYSTATS_MCP_TRUSTED_PROXIES` | com o anterior | IPs ou faixas CIDR do proxy, separados por vírgula. Na EC2, o endereço fixo do Caddy (`compose.cloud.yaml`). Sem ela, o servidor não sobe com `MYSTATS_MCP_TRUST_PROXY=true` |
+| `MYSTATS_MCP_REQUESTS_PER_MINUTE` | não | Limite por IP, de 1 a 10000 (padrão 120). Acima dele, 429 |
+| `MYSTATS_SETTINGS_DIR` | não | Pasta do `settings.json`. A imagem usa `/config` |
+| `MYSTATS_DATABASE` | não | Banco a ler, no lugar do `databaseName` do `settings.json` (padrão `mystats`). Um banco criado quando o app se chamava Allstats ou Cockpit: `allstats` ou `cockpit` |
 | `TZ` | sim | O mesmo fuso do PC e do worker, por exemplo `America/Sao_Paulo`: é ele que diz qual é o "hoje" e o mês corrente nas respostas. O compose não sobe sem ele |
 
 ## Gerar o token
@@ -123,17 +123,17 @@ bash, que mostra os dois:
 token=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '='); echo "token:  $token"; printf '%s' "$token" | sha256sum | cut -d' ' -f1 | sed 's/^/sha256: /'
 ```
 
-Guarde o token no gerenciador de senhas. Para trocar, gere outro, ponha o hash novo no servidor e **reinicie o MCP**: ele lê o hash só ao subir, então o token antigo vale até o reinício. Na EC2, `sudo allstats up mcp` recria o contêiner, e `sudo allstats check-token` confere qual token o servidor aceita (`Docs/AWS.md`). Localmente, `docker compose -f compose.yaml -f compose.mcp.yaml up -d mcp`.
+Guarde o token no gerenciador de senhas. Para trocar, gere outro, ponha o hash novo no servidor e **reinicie o MCP**: ele lê o hash só ao subir, então o token antigo vale até o reinício. Na EC2, `sudo mystats up mcp` recria o contêiner, e `sudo mystats check-token` confere qual token o servidor aceita (`Docs/AWS.md`). Localmente, `docker compose -f compose.yaml -f compose.mcp.yaml up -d mcp`.
 
 ## Rodar localmente
 
-Com o `.env` preenchido (`ALLSTATS_MONGO_USER`, `ALLSTATS_MONGO_PASSWORD`, `ALLSTATS_DATA_KEY`, `ALLSTATS_MCP_TOKEN_SHA256`):
+Com o `.env` preenchido (`MYSTATS_MONGO_USER`, `MYSTATS_MONGO_PASSWORD`, `MYSTATS_DATA_KEY`, `MYSTATS_MCP_TOKEN_SHA256`):
 
 ```powershell
 docker compose -f compose.yaml -f compose.mcp.yaml up -d --build
 ```
 
-O servidor fica só em `127.0.0.1:8080` (ou `ALLSTATS_MCP_PORT`). Para testar:
+O servidor fica só em `127.0.0.1:8080` (ou `MYSTATS_MCP_PORT`). Para testar:
 
 ```powershell
 curl.exe -s http://127.0.0.1:8080/healthz
@@ -150,7 +150,7 @@ O conector é o mesmo em toda superfície do Claude que aceite conectores person
 
 As chamadas chegam dos servidores da Anthropic, não do seu PC, pelas faixas de saída dela: `160.79.104.0/21` e `153.61.208.0/20` (lista oficial em https://platform.claude.com/docs/en/api/ip-addresses). O transporte é HTTP *streamable* sem estado.
 
-Depois de ligar, teste com o prompt `resumo_do_dia` ou pergunte "como estou hoje?": o assistente deve chamar `allstats_overview`.
+Depois de ligar, teste com o prompt `resumo_do_dia` ou pergunte "como estou hoje?": o assistente deve chamar `mystats_overview`.
 
 ## Segurança
 
@@ -159,5 +159,5 @@ Depois de ligar, teste com o prompt `resumo_do_dia` ou pergunte "como estou hoje
 - **Limites.** Por IP, 120 pedidos por minuto (padrão). Para o servidor todo, 4 pedidos de cada vez e 32 esperando; acima disso, 429. O corpo vai até 1 MB, e a resposta não tem cabeçalho `Server`. As ferramentas pesadas leem só o que cabe na resposta: as listas de atividades do Strava não trazem o JSON bruto, e `health_points` lê um dia por vez e para quando a resposta enche.
 - **Logs sem dados.** O log de acesso registra método, rota, método JSON-RPC, nome da ferramenta ou do prompt, status, duração e IP, nunca argumentos (nem o texto buscado) ou respostas. O corpo só é lido depois de conferido o token, e só até 64 KB, para achar o método e o nome da ferramenta. Os logs internos do SDK do MCP, do ASP.NET Core e do driver do Mongo ficam em `Warning`, porque em nível de depuração eles escrevem as mensagens inteiras.
 - **Mongo nunca público.** Só o servidor MCP fala com o banco, pela rede privada; na EC2, com um usuário que só lê.
-- **Na nuvem**, o proxy termina o HTTPS e deve aceitar só as faixas de saída da Anthropic (`160.79.104.0/21` e `153.61.208.0/20`; confira na lista oficial se mudaram). O `X-Forwarded-For` vale só nas conexões do proxy (`ALLSTATS_MCP_TRUSTED_PROXIES`): quem chegar ao MCP por outro caminho não escolhe o próprio IP no limite por IP.
+- **Na nuvem**, o proxy termina o HTTPS e deve aceitar só as faixas de saída da Anthropic (`160.79.104.0/21` e `153.61.208.0/20`; confira na lista oficial se mudaram). O `X-Forwarded-For` vale só nas conexões do proxy (`MYSTATS_MCP_TRUSTED_PROXIES`): quem chegar ao MCP por outro caminho não escolhe o próprio IP no limite por IP.
 - **A chave de dados nunca é criada aqui.** Sem a marca do app no banco, sem a chave ou com uma chave diferente, o servidor recusa subir.

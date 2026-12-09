@@ -1,0 +1,592 @@
+<UserControl x:Class="Mystats.App.Views.HealthView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:Mystats.App.Controls">
+  <UserControl.Resources>
+    <!-- A metric tile; a click draws the metric in the chart below. -->
+    <!-- A bar of the sleep-debt chart: a bare button, so a click selects the night. -->
+    <Style x:Key="NightBarButton" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="VerticalAlignment" Value="Bottom" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <ContentPresenter />
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <DataTemplate x:Key="MetricTileTemplate">
+      <Button Style="{StaticResource MetricTile}" Margin="0,0,12,12" Tag="{Binding IsSelected}"
+              Command="{Binding DataContext.SelectMetricCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+              CommandParameter="{Binding}" ToolTip="Clique para ver os 30 dias no gráfico" AutomationProperties.Name="{Binding Name}">
+        <StackPanel>
+          <TextBlock Text="{Binding Name}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
+          <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
+            <TextBlock Text="{Binding TodayText}" FontFamily="{StaticResource DisplayFont}" FontSize="21" FontWeight="Bold" />
+            <TextBlock Text="{Binding TodayCaption}" Style="{StaticResource Caption}" FontSize="11.5" Margin="6,0,0,3" VerticalAlignment="Bottom" />
+          </StackPanel>
+          <TextBlock Style="{StaticResource Caption}" FontSize="11.5" TextTrimming="CharacterEllipsis">
+            <Run Text="7 d " /><Run Text="{Binding Average7Text, Mode=OneWay}" Foreground="{StaticResource TextBrush}" /><Run Text="  ·  30 d " /><Run Text="{Binding Average30Text, Mode=OneWay}" Foreground="{StaticResource TextBrush}" />
+          </TextBlock>
+          <c:Sparkline Values="{Binding Spark}" Height="26" Margin="0,6,0,0" />
+        </StackPanel>
+      </Button>
+    </DataTemplate>
+  </UserControl.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="28,0,28,28">
+      <c:AreaHeader Margin="0,0,0,14" />
+      <c:EmptyState Visibility="{Binding ShowEmpty, Converter={StaticResource BoolVisible}}" />
+      <TextBlock Text="{Binding LoadError}" Foreground="{StaticResource BadBrush}" Margin="0,0,0,12"
+                 Visibility="{Binding LoadError, Converter={StaticResource TextVisible}}" />
+      <Border Style="{StaticResource Notice}" Margin="0,0,0,12" HorizontalAlignment="Stretch"
+              Visibility="{Binding ShowSignInNotice, Converter={StaticResource BoolVisible}}">
+        <TextBlock Text="{Binding SignInNotice}" TextWrapping="Wrap" />
+      </Border>
+      <StackPanel Visibility="{Binding HasData, Converter={StaticResource BoolVisible}}">
+
+        <!-- Sleep: last night (window, stages, efficiency) | sleep debt of the week (7 nights against the goal) | averages. -->
+        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="1.35*" />
+              <ColumnDefinition Width="24" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="24" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Last night. -->
+            <StackPanel>
+              <StackPanel Orientation="Horizontal">
+                <Border Style="{StaticResource IconBadge}" Width="26" Height="26" CornerRadius="13" Tag="{StaticResource SleepBrush}">
+                  <TextBlock Text="&#xE708;" Style="{StaticResource Icon}" FontSize="12" />
+                </Border>
+                <TextBlock Style="{StaticResource Caption}" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center">
+                  <Run Text="Sono da última noite" Foreground="{StaticResource TextBrush}" /><Run Text="  ·  " /><Run Text="{Binding LastNightCaption, Mode=OneWay}" />
+                </TextBlock>
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                <!-- Last night against the goal, as a ring. -->
+                <Grid Width="62" Height="62" ToolTip="{Binding SleepGoalText}">
+                  <c:ProgressRing Value="{Binding SleepGoalShare}" Stroke="{StaticResource SleepBrush}" Thickness="7" />
+                  <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding SleepGoalShareText}" FontFamily="{StaticResource DisplayFont}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" />
+                    <TextBlock Text="da meta" Style="{StaticResource Caption}" FontSize="9.5" HorizontalAlignment="Center" Margin="0,-2,0,0" />
+                  </StackPanel>
+                </Grid>
+                <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding LastNightText}" FontFamily="{StaticResource DisplayFont}" FontSize="28" FontWeight="Bold" />
+                  <TextBlock Text="{Binding SleepWindowText}" Style="{StaticResource Caption}" />
+                </StackPanel>
+              </StackPanel>
+              <StackPanel Visibility="{Binding HasSleepStages, Converter={StaticResource BoolVisible}}" Margin="0,8,0,0">
+                <Border CornerRadius="5" Height="10" ClipToBounds="True">
+                  <ItemsControl ItemsSource="{Binding SleepStages}">
+                    <ItemsControl.ItemContainerStyle>
+                      <Style TargetType="ContentPresenter">
+                        <Setter Property="c:ProportionalPanel.Weight" Value="{Binding Weight}" />
+                      </Style>
+                    </ItemsControl.ItemContainerStyle>
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <c:ProportionalPanel />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border Background="{Binding Color}" Margin="0,0,2,0" ToolTip="{Binding Name}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Border>
+                <ItemsControl ItemsSource="{Binding SleepStages}" Margin="0,6,0,0">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <UniformGrid Columns="2" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <StackPanel Orientation="Horizontal" Margin="0,1,12,1">
+                        <Ellipse Width="8" Height="8" Fill="{Binding Color}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Name}" Width="62" FontSize="12.5" />
+                        <TextBlock Text="{Binding Text}" Style="{StaticResource Caption}" FontSize="12.5" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                <TextBlock Text="Eficiência " Style="{StaticResource Caption}" />
+                <TextBlock Text="{Binding SleepEfficiencyText}" FontSize="12.5" />
+                <TextBlock Text="   ·   Para adormecer " Style="{StaticResource Caption}" />
+                <TextBlock Text="{Binding SleepFallAsleepText}" FontSize="12.5" />
+              </StackPanel>
+            </StackPanel>
+
+            <!-- Sleep debt. -->
+            <StackPanel Grid.Column="2">
+              <TextBlock Text="Débito de sono · 7 noites" Style="{StaticResource Caption}"
+                         ToolTip="Soma do que faltou para a meta em cada noite registrada dos últimos 7 dias. Uma noite acima da meta não compensa outra." />
+              <TextBlock Text="{Binding SleepDebtText}" FontFamily="{StaticResource DisplayFont}" FontSize="28" FontWeight="Bold" Margin="0,2,0,0"
+                         Foreground="{Binding SleepDebtTone, Converter={StaticResource ToneBrush}}" />
+              <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap">
+                <Run Text="{Binding SleepDebtCaption, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding SleepGoalText, Mode=OneWay}" />
+              </TextBlock>
+              <Grid Height="64" Margin="0,8,0,0">
+                <ItemsControl ItemsSource="{Binding SleepWeekBars}" VerticalAlignment="Bottom">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <UniformGrid Rows="1" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Button Margin="3,0" ToolTip="{Binding Tooltip}"
+                              Command="{Binding DataContext.ToggleNightCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                              CommandParameter="{Binding}" AutomationProperties.Name="{Binding Tooltip}">
+                        <Button.Style>
+                          <Style TargetType="Button" BasedOn="{StaticResource NightBarButton}">
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding IsDimmed}" Value="True">
+                                <Setter Property="Opacity" Value="0.35" />
+                              </DataTrigger>
+                              <DataTrigger Binding="{Binding HasData}" Value="False">
+                                <Setter Property="Cursor" Value="Arrow" />
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </Button.Style>
+                        <Grid Height="{Binding Height}" Background="Transparent">
+                          <Border CornerRadius="5" Visibility="{Binding ShowsSegments, Converter={StaticResource NotBoolVisible}}">
+                            <Border.Style>
+                              <Style TargetType="Border">
+                                <Setter Property="Background" Value="#8C9EFF" />
+                                <Style.Triggers>
+                                  <DataTrigger Binding="{Binding IsBelowGoal}" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource WarnBrush}" />
+                                  </DataTrigger>
+                                </Style.Triggers>
+                              </Style>
+                            </Border.Style>
+                          </Border>
+                          <!-- The selected night split by stage, like last night's bar: one bar, no gaps. -->
+                          <Border CornerRadius="5" Background="{Binding StagesBrush}"
+                                  Visibility="{Binding ShowsSegments, Converter={StaticResource BoolVisible}}" />
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border Height="1" VerticalAlignment="Bottom" Margin="{Binding SleepGoalLineMargin}" BorderBrush="{StaticResource MutedBrush}"
+                        BorderThickness="0,1,0,0" Opacity="0.7" ToolTip="{Binding SleepGoalText}"
+                        Visibility="{Binding Privacy.HideValues, Converter={StaticResource NotBoolVisible}}" />
+              </Grid>
+              <ItemsControl ItemsSource="{Binding SleepWeekBars}" Margin="0,3,0,0">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <UniformGrid Rows="1" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}" FontSize="11" HorizontalAlignment="Center" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="Valores ocultos" Style="{StaticResource Caption}" Margin="0,6,0,0"
+                         Visibility="{Binding Privacy.HideValues, Converter={StaticResource BoolVisible}}" />
+            </StackPanel>
+
+            <!-- Averages. -->
+            <StackPanel Grid.Column="4" MinWidth="120" Visibility="{Binding HasSelectedNight, Converter={StaticResource NotBoolVisible}}">
+              <TextBlock Text="Média de 7 noites" Style="{StaticResource Caption}" />
+              <TextBlock Text="{Binding SleepAverage7Text}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="Bold" Margin="0,0,0,8" />
+              <TextBlock Text="Média de 30 noites" Style="{StaticResource Caption}" />
+              <TextBlock Text="{Binding SleepAverage30Text}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="Bold" Margin="0,0,0,8" />
+              <TextBlock Text="Meta por noite" Style="{StaticResource Caption}" />
+              <TextBlock Text="{Binding SleepGoalValueText}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="Bold" ToolTip="Ajuste em Configurações" />
+            </StackPanel>
+
+            <!-- The night clicked in the debt chart: its stages in time. Clicking it again brings the averages back. -->
+            <StackPanel Grid.Column="4" MinWidth="120" Visibility="{Binding HasSelectedNight, Converter={StaticResource BoolVisible}}">
+              <TextBlock Text="{Binding SelectedNightTitle}" Style="{StaticResource Caption}" />
+              <TextBlock Text="{Binding SelectedNightText}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="Bold" Margin="0,0,0,6" />
+              <ItemsControl ItemsSource="{Binding SelectedNightStages}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Grid Margin="0,1">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <Ellipse Width="8" Height="8" Fill="{Binding Color}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{Binding Name}" Style="{StaticResource Caption}" FontSize="12.5" Margin="0,0,10,0" />
+                      <TextBlock Grid.Column="2" Text="{Binding Text}" FontSize="12.5" FontWeight="SemiBold" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="Sem fases registradas" Style="{StaticResource Caption}"
+                         Visibility="{Binding SelectedNightHasNoStages, Converter={StaticResource BoolVisible}}" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- The metrics: compact tiles in two lines; the second line ends with the activity streak (Strava). -->
+        <ItemsControl ItemsSource="{Binding TilesTop}" ItemTemplate="{StaticResource MetricTileTemplate}" Margin="0,0,-12,0">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <UniformGrid Columns="4" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+        </ItemsControl>
+        <Grid Margin="0,0,-12,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="2*" />
+          </Grid.ColumnDefinitions>
+          <ItemsControl Grid.ColumnSpan="2" ItemsSource="{Binding TilesBottom}" ItemTemplate="{StaticResource MetricTileTemplate}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Rows="1" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+          </ItemsControl>
+
+          <!-- The activity streak: weeks in a row with a workout, and this week day by day. -->
+          <Border Grid.Column="2" Margin="0,0,12,12" Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource HairlineBrush}"
+                  BorderThickness="1" CornerRadius="18" Padding="16,12" DataContext="{Binding Training}">
+            <Grid>
+              <TextBlock Text="Conecte o Strava para ver a sequência de atividades." Style="{StaticResource Caption}" TextWrapping="Wrap"
+                         VerticalAlignment="Center" Visibility="{Binding HasStreak, Converter={StaticResource NotBoolVisible}}" />
+              <Grid Visibility="{Binding HasStreak, Converter={StaticResource BoolVisible}}">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.ColumnSpan="2" Text="Sequência de atividades" Style="{StaticResource Caption}" />
+
+                <!-- The flame with the weeks in a row. -->
+                <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,4,18,0">
+                  <Grid Width="34" Height="40" HorizontalAlignment="Center">
+                    <Path Data="M17,1 C19,8 30,12 30,24 C30,33 24,39 17,39 C10,39 4,33 4,25 C4,18 8,14 11,10 C11,16 13,19 16,20 C15,13 14,7 17,1 Z"
+                          Fill="{StaticResource WarnBrush}" Stretch="Uniform" />
+                    <TextBlock Text="{Binding StreakWeeksText}" FontFamily="{StaticResource DisplayFont}" FontWeight="Bold" FontSize="14"
+                               Foreground="{StaticResource BgBrush}" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,6" />
+                  </Grid>
+                  <TextBlock Text="{Binding StreakWeeksCaption}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource WarnBrush}"
+                             HorizontalAlignment="Center" Margin="0,2,0,0" />
+                </StackPanel>
+
+                <!-- Monday to Sunday: the sport's icon on a filled circle, otherwise the day of the month; today has a ring. -->
+                <ItemsControl Grid.Row="1" Grid.Column="1" ItemsSource="{Binding StreakDays}" VerticalAlignment="Center" Margin="0,4,0,0">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <UniformGrid Rows="1" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <StackPanel HorizontalAlignment="Center">
+                        <TextBlock Text="{Binding Letter}" Style="{StaticResource Caption}" FontSize="11.5" HorizontalAlignment="Center" Margin="0,0,0,6" />
+                        <Grid Width="30" Height="30">
+                          <Ellipse x:Name="Disc" Fill="{StaticResource Surface3Brush}" />
+                          <TextBlock x:Name="Number" Text="{Binding DayNumber}" FontSize="12" FontWeight="SemiBold"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+                          <Path x:Name="Sport" Data="{Binding Icon}" Width="16" Height="16" Stroke="{StaticResource BgBrush}" StrokeThickness="1.6"
+                                StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed" />
+                        </Grid>
+                      </StackPanel>
+                      <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsFuture}" Value="True">
+                          <Setter TargetName="Disc" Property="Fill" Value="Transparent" />
+                          <Setter TargetName="Number" Property="Foreground" Value="{StaticResource MutedBrush}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsToday}" Value="True">
+                          <Setter TargetName="Disc" Property="Fill" Value="Transparent" />
+                          <Setter TargetName="Disc" Property="Stroke" Value="{StaticResource TextBrush}" />
+                          <Setter TargetName="Disc" Property="StrokeThickness" Value="1.5" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding HasActivity}" Value="True">
+                          <Setter TargetName="Disc" Property="Fill" Value="{StaticResource TextBrush}" />
+                          <Setter TargetName="Number" Property="Visibility" Value="Collapsed" />
+                          <Setter TargetName="Sport" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                      </DataTemplate.Triggers>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Grid>
+            </Grid>
+          </Border>
+        </Grid>
+
+        <!-- The selected metric over 30 days. -->
+        <Border Style="{StaticResource Card}" DataContext="{Binding SelectedMetric}"
+                Visibility="{Binding Converter={StaticResource NotNullVisible}}">
+          <StackPanel>
+            <TextBlock Style="{StaticResource SectionTitle}" Margin="0,0,0,4">
+              <Run Text="{Binding Name, Mode=OneWay}" /><Run Text=" · últimos 30 dias" Foreground="{StaticResource MutedBrush}" FontWeight="Normal" />
+            </TextBlock>
+            <c:ChartView Model="{Binding Series30Days}" Height="150"
+                         IsMasked="{Binding DataContext.Privacy.HideValues, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+          </StackPanel>
+        </Border>
+
+        <!-- Workouts: Strava first; a Google session shows only when Strava has nothing at that time. -->
+        <StackPanel DataContext="{Binding Training}" Margin="0,22,0,0">
+          <DockPanel Margin="0,0,0,12">
+            <TextBlock Text="{Binding StatusText}" Style="{StaticResource Caption}" DockPanel.Dock="Right" VerticalAlignment="Bottom" />
+            <StackPanel Orientation="Horizontal">
+              <Border Style="{StaticResource IconBadge}" Width="28" Height="28" CornerRadius="14" Tag="{StaticResource HealthBrush}">
+                <TextBlock Text="&#xE7C1;" Style="{StaticResource Icon}" FontSize="13" />
+              </Border>
+              <TextBlock Style="{StaticResource SectionTitle}" FontSize="17" Margin="10,0,0,0" VerticalAlignment="Center">
+                <Run Text="Treinos" /><Run Text="{Binding SourcesText, Mode=OneWay}" Foreground="{StaticResource MutedBrush}" FontWeight="Normal" />
+              </TextBlock>
+            </StackPanel>
+          </DockPanel>
+
+          <Border Style="{StaticResource Notice}" HorizontalAlignment="Stretch"
+                  Visibility="{Binding HasData, Converter={StaticResource NotBoolVisible}}">
+            <TextBlock Text="{Binding EmptyText}" TextWrapping="Wrap" />
+          </Border>
+
+          <StackPanel Visibility="{Binding HasData, Converter={StaticResource BoolVisible}}">
+            <!-- This week | the last 12 weeks | running records. -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" MinWidth="190" />
+                  <ColumnDefinition Width="24" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="24" />
+                  <ColumnDefinition Width="Auto" MinWidth="210" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel>
+                  <TextBlock Text="Esta semana" Style="{StaticResource Caption}" />
+                  <TextBlock Text="{Binding WeekDistanceText}" FontFamily="{StaticResource DisplayFont}" FontSize="28" FontWeight="Bold" Margin="0,2,0,0" />
+                  <TextBlock Text="{Binding WeekDetailText}" Style="{StaticResource Caption}" TextWrapping="Wrap" MaxWidth="230" />
+                  <TextBlock Text="{Binding WeekTrendText}" FontSize="12.5" Margin="0,4,0,0"
+                             Foreground="{Binding WeekTrendTone, Converter={StaticResource ToneBrush}}"
+                             Visibility="{Binding WeekTrendText, Converter={StaticResource TextVisible}}" />
+                  <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0"
+                             ToolTip="Esforço relativo do Strava: quanto o coração trabalhou nos treinos da semana.">
+                    <Run Text="Esforço relativo " /><Run Text="{Binding WeekEffortText, Mode=OneWay}" Foreground="{StaticResource TextBrush}" FontWeight="SemiBold" />
+                  </TextBlock>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2">
+                  <TextBlock Text="Últimas 12 semanas" Style="{StaticResource Caption}" />
+                  <ItemsControl ItemsSource="{Binding WeekBars}" Height="64" Margin="0,8,0,0" VerticalAlignment="Bottom">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <UniformGrid Rows="1" />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border Height="{Binding Height}" Margin="3,0" CornerRadius="5" VerticalAlignment="Bottom" ToolTip="{Binding Tooltip}">
+                          <Border.Style>
+                            <Style TargetType="Border">
+                              <Setter Property="Background" Value="#8C9EFF" />
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                  <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </Border.Style>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <ItemsControl ItemsSource="{Binding WeekBars}" Margin="0,3,0,0">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <UniformGrid Rows="1" />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <TextBlock Text="{Binding Label}" Style="{StaticResource Caption}" FontSize="10" HorizontalAlignment="Center" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Text="Valores ocultos" Style="{StaticResource Caption}" Margin="0,6,0,0"
+                             Visibility="{Binding DataContext.Privacy.HideValues, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolVisible}}" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="4">
+                  <TextBlock Text="Recordes de corrida" Style="{StaticResource Caption}" />
+                  <TextBlock Text="Sem recordes ainda" Margin="0,6,0,0" Style="{StaticResource Caption}"
+                             Visibility="{Binding HasRecords, Converter={StaticResource NotBoolVisible}}" />
+                  <ItemsControl ItemsSource="{Binding Records}" Margin="0,4,0,0">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Grid Margin="0,2" ToolTip="{Binding DayText}">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="96" />
+                            <ColumnDefinition Width="64" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Text="{Binding Name}" Style="{StaticResource Caption}" />
+                          <TextBlock Grid.Column="1" Text="{Binding TimeText}" FontWeight="SemiBold" />
+                          <TextBlock Grid.Column="2" Text="{Binding PaceText}" Style="{StaticResource Caption}" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Grid>
+            </Border>
+
+            <!-- Recent activities | the year per sport and the gear. -->
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="290" />
+              </Grid.ColumnDefinitions>
+
+              <Border Style="{StaticResource Card}">
+                <StackPanel>
+                  <TextBlock Text="Atividades recentes" Style="{StaticResource SectionTitle}" />
+                  <!-- Column names, on the same columns as the rows below. -->
+                  <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,6">
+                    <Grid TextElement.FontSize="11" TextElement.FontWeight="SemiBold" TextElement.Foreground="{StaticResource MutedBrush}">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="72" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="82" />
+                        <ColumnDefinition Width="76" />
+                        <ColumnDefinition Width="92" />
+                        <ColumnDefinition Width="76" />
+                        <ColumnDefinition Width="52" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="Data" />
+                      <TextBlock Grid.Column="1" Text="Atividade" />
+                      <TextBlock Grid.Column="2" Text="Distância" HorizontalAlignment="Right" Margin="0,0,14,0" />
+                      <TextBlock Grid.Column="3" Text="Tempo" HorizontalAlignment="Right" Margin="0,0,14,0" />
+                      <TextBlock Grid.Column="4" Text="Ritmo" HorizontalAlignment="Right" Margin="0,0,14,0" />
+                      <TextBlock Grid.Column="5" Text="FC média" HorizontalAlignment="Right" Margin="0,0,14,0" />
+                      <TextBlock Grid.Column="6" Text="Subida" HorizontalAlignment="Right" />
+                    </Grid>
+                  </Border>
+                  <ItemsControl ItemsSource="{Binding Recent}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="0,7">
+                          <Grid>
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="72" />
+                              <ColumnDefinition Width="*" />
+                              <ColumnDefinition Width="82" />
+                              <ColumnDefinition Width="76" />
+                              <ColumnDefinition Width="92" />
+                              <ColumnDefinition Width="76" />
+                              <ColumnDefinition Width="52" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding DateText}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                              <TextBlock TextTrimming="CharacterEllipsis">
+                                <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" />
+                              </TextBlock>
+                              <TextBlock Style="{StaticResource Caption}" FontSize="11.5">
+                                <Run Text="{Binding SportText, Mode=OneWay}" /><Run Foreground="{StaticResource WarnBrush}">
+                                  <Run.Style>
+                                    <Style TargetType="Run">
+                                      <Setter Property="Text" Value="" />
+                                      <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasRecord}" Value="True">
+                                          <Setter Property="Text" Value="  ★ recorde" />
+                                        </DataTrigger>
+                                      </Style.Triggers>
+                                    </Style>
+                                  </Run.Style>
+                                </Run>
+                              </TextBlock>
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Text="{Binding DistanceText}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,14,0" ToolTip="Distância" />
+                            <TextBlock Grid.Column="3" Text="{Binding TimeText}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,14,0" ToolTip="Tempo em movimento" />
+                            <TextBlock Grid.Column="4" Text="{Binding PaceText}" Style="{StaticResource Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,14,0" ToolTip="Ritmo ou velocidade média" />
+                            <TextBlock Grid.Column="5" Text="{Binding HeartText}" Style="{StaticResource Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,14,0" ToolTip="Frequência cardíaca média" />
+                            <TextBlock Grid.Column="6" Text="{Binding ElevationText}" Style="{StaticResource Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" ToolTip="Subida acumulada" />
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+
+              <StackPanel Grid.Column="2">
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                  <StackPanel>
+                    <TextBlock Text="{Binding YearTitle}" Style="{StaticResource SectionTitle}" />
+                    <ItemsControl ItemsSource="{Binding YearTotals}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <StackPanel Margin="0,3">
+                            <DockPanel>
+                              <TextBlock Text="{Binding CountText}" Style="{StaticResource Caption}" DockPanel.Dock="Right" />
+                              <TextBlock Text="{Binding SportText}" FontWeight="SemiBold" />
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource Caption}" FontSize="11.5">
+                              <Run Text="{Binding DistanceText, Mode=OneWay}" Foreground="{StaticResource TextBrush}" /><Run Text="  " /><Run Text="{Binding TimeText, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding ElevationText, Mode=OneWay}" />
+                            </TextBlock>
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Visibility="{Binding HasGear, Converter={StaticResource BoolVisible}}">
+                  <StackPanel>
+                    <TextBlock Text="Equipamentos" Style="{StaticResource SectionTitle}" />
+                    <ItemsControl ItemsSource="{Binding Gear}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <StackPanel Margin="0,3">
+                            <DockPanel>
+                              <TextBlock Text="{Binding DistanceText}" FontWeight="SemiBold" DockPanel.Dock="Right" />
+                              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                            <ProgressBar Value="{Binding Wear, Mode=OneWay}" Maximum="1" Height="6" Margin="0,5,0,3" BorderThickness="0"
+                                         Background="{StaticResource Surface3Brush}"
+                                         Visibility="{Binding ShowWear, Converter={StaticResource BoolVisible}}">
+                              <ProgressBar.Style>
+                                <Style TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+                                  <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                  <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsWorn}" Value="True">
+                                      <Setter Property="Foreground" Value="{StaticResource WarnBrush}" />
+                                    </DataTrigger>
+                                  </Style.Triggers>
+                                </Style>
+                              </ProgressBar.Style>
+                            </ProgressBar>
+                            <TextBlock Text="{Binding Caption}" Style="{StaticResource Caption}" FontSize="11.5" />
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </StackPanel>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

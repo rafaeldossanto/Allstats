@@ -4,7 +4,7 @@
 	admin off
 }
 
-{$ALLSTATS_MCP_HOST} {
+{$MYSTATS_MCP_HOST} {
 	tls {
 		issuer acme {
 			disable_tlsalpn_challenge

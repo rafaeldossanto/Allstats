@@ -1,0 +1,24 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Mystats.App/Mystats.App.csproj" />
+    <Project Path="src/Mystats.Core/Mystats.Core.csproj" />
+    <Project Path="src/Mystats.Data/Mystats.Data.csproj" />
+    <Project Path="src/Mystats.Mcp/Mystats.Mcp.csproj" />
+    <Project Path="src/Mystats.Sources.Ai/Mystats.Sources.Ai.csproj" />
+    <Project Path="src/Mystats.Sources.Finance/Mystats.Sources.Finance.csproj" />
+    <Project Path="src/Mystats.Sources.Health/Mystats.Sources.Health.csproj" />
+    <Project Path="src/Mystats.Sources.Sites/Mystats.Sources.Sites.csproj" />
+    <Project Path="src/Mystats.Vault.Aws/Mystats.Vault.Aws.csproj" />
+    <Project Path="src/Mystats.Worker/Mystats.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Mystats.Data.Tests/Mystats.Data.Tests.csproj" />
+    <Project Path="tests/Mystats.Mcp.Tests/Mystats.Mcp.Tests.csproj" />
+    <Project Path="tests/Mystats.Sources.Ai.Tests/Mystats.Sources.Ai.Tests.csproj" />
+    <Project Path="tests/Mystats.Sources.Finance.Tests/Mystats.Sources.Finance.Tests.csproj" />
+    <Project Path="tests/Mystats.Sources.Health.Tests/Mystats.Sources.Health.Tests.csproj" />
+    <Project Path="tests/Mystats.Sources.Sites.Tests/Mystats.Sources.Sites.Tests.csproj" />
+    <Project Path="tests/Mystats.Tests/Mystats.Tests.csproj" />
+    <Project Path="tests/Mystats.Worker.Tests/Mystats.Worker.Tests.csproj" />
+  </Folder>
+</Solution>

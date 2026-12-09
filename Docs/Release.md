@@ -12,7 +12,7 @@ A atualização automática só instala o que você assinou. A chave privada fic
    dotnet run installer/release-signing.cs -- new-key
    ```
 
-   Ele pede uma senha (12 caracteres ou mais), grava a chave privada cifrada em `%USERPROFILE%\.allstats-release\release-signing.key` (fora do repositório; `--key <arquivo>` escolhe outro lugar) e a chave pública em `installer/release-signing.pub`, e mostra a impressão digital da chave. Guarde uma cópia da chave privada e a senha num gerenciador de senhas: sem elas, os apps instalados não aceitam mais atualizações automáticas.
+   Ele pede uma senha (12 caracteres ou mais), grava a chave privada cifrada em `%USERPROFILE%\.mystats-release\release-signing.key` (fora do repositório; `--key <arquivo>` escolhe outro lugar) e a chave pública em `installer/release-signing.pub`, e mostra a impressão digital da chave. Guarde uma cópia da chave privada e a senha num gerenciador de senhas: sem elas, os apps instalados não aceitam mais atualizações automáticas.
 2. Faça commit só de `installer/release-signing.pub`, num PR para a `dev`. Sem esse arquivo o workflow de release para, e um app compilado sem ele não procura atualizações.
 
 ## Passo a passo
@@ -27,27 +27,27 @@ A atualização automática só instala o que você assinou. A chave privada fic
 
    A versão do app e do instalador vem **da tag**: nada é fixo no código. Uma tag fora desse formato (por exemplo `v1.0.0-rc1`) faz o workflow parar.
 3. O workflow [`release.yml`](../.github/workflows/release.yml) roda (só para tags `v*` empurradas pelo dono do repositório):
-   - `build` (Windows, só leitura): roda os testes de `Allstats.Tests`, publica o app self-contained `win-x64`, compila o `installer/Allstats.iss` com o Inno Setup e gera o `Allstats-Setup.exe.sha256`;
+   - `build` (Windows, só leitura): roda os testes de `Mystats.Tests`, publica o app self-contained `win-x64`, compila o `installer/Mystats.iss` com o Inno Setup e gera o `Mystats-Setup.exe.sha256`;
    - `draft-release` (único job com `contents: write`): confere o `.sha256` e cria a release como **rascunho** com o instalador e o `.sha256`.
 4. Assine o instalador do rascunho e envie a assinatura:
 
    ```powershell
-   $pasta = Join-Path $env:TEMP "allstats-release"
+   $pasta = Join-Path $env:TEMP "mystats-release"
    ```
 
    ```powershell
-   gh release download v1.0.0 --pattern "Allstats-Setup.exe*" --dir $pasta
+   gh release download v1.0.0 --pattern "Mystats-Setup.exe*" --dir $pasta
    ```
 
    ```powershell
-   dotnet run installer/release-signing.cs -- sign --version 1.0.0 --installer (Join-Path $pasta "Allstats-Setup.exe")
+   dotnet run installer/release-signing.cs -- sign --version 1.0.0 --installer (Join-Path $pasta "Mystats-Setup.exe")
    ```
 
    ```powershell
-   gh release upload v1.0.0 (Join-Path $pasta "Allstats-Setup.exe.sig")
+   gh release upload v1.0.0 (Join-Path $pasta "Mystats-Setup.exe.sig")
    ```
 
-   O `sign` pede a senha, confere o instalador com o `.sha256` e a sua chave privada com `installer/release-signing.pub`, e só então grava `Allstats-Setup.exe.sig`. Para conferir um arquivo depois: `dotnet run installer/release-signing.cs -- verify --version 1.0.0 --installer <arquivo>`.
+   O `sign` pede a senha, confere o instalador com o `.sha256` e a sua chave privada com `installer/release-signing.pub`, e só então grava `Mystats-Setup.exe.sig`. Para conferir um arquivo depois: `dotnet run installer/release-signing.cs -- verify --version 1.0.0 --installer <arquivo>`.
 5. Abra a release em *Releases* no GitHub, confira os arquivos (instalador, `.sha256` e `.sig`) e as notas e clique em **Publish release**. Só depois de publicada, e com uma assinatura válida, ela aparece para a atualização automática.
 
 Para gerar o instalador na sua máquina, sem instalar nada (precisa do Inno Setup 6):
@@ -68,16 +68,16 @@ O resultado fica em `installer/dist/` (ignorado pelo git).
 
 ## Como a atualização automática decide
 
-- Lê `GET https://api.github.com/repos/<dono>/Allstats/releases/latest`, que só devolve a última release **publicada e que não é pré-lançamento**. A API pública não mostra rascunhos, e o código ignora `draft` e `prerelease` de novo por garantia.
+- Lê `GET https://api.github.com/repos/<dono>/Mystats/releases/latest`, que só devolve a última release **publicada e que não é pré-lançamento**. A API pública não mostra rascunhos, e o código ignora `draft` e `prerelease` de novo por garantia.
 - Compara a versão da tag com a do app (`1.4` e `1.4.0` são a mesma).
-- Procura o asset `Allstats-Setup.exe` em `https://github.com` e o SHA-256 dele: o campo `digest` que o GitHub calcula ou, se faltar, o conteúdo do `Allstats-Setup.exe.sha256`.
-- Só oferece a release que traz `Allstats-Setup.exe.sig` com a sua assinatura, conferida com a chave pública embutida no app. A assinatura cobre a versão, o nome do instalador e o SHA-256: assinatura de outra chave, de outra versão ou de outro arquivo faz a release ser ignorada.
+- Procura o asset `Mystats-Setup.exe` em `https://github.com` e o SHA-256 dele: o campo `digest` que o GitHub calcula ou, se faltar, o conteúdo do `Mystats-Setup.exe.sha256`.
+- Só oferece a release que traz `Mystats-Setup.exe.sig` com a sua assinatura, conferida com a chave pública embutida no app. A assinatura cobre a versão, o nome do instalador e o SHA-256: assinatura de outra chave, de outra versão ou de outro arquivo faz a release ser ignorada.
 - Só baixa quando o usuário clica em "Atualizar", para uma pasta temporária, confere de novo o SHA-256 e a assinatura com o arquivo baixado e então roda o instalador com `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH=1`. Hash ou assinatura diferente: o arquivo é apagado e nada roda. Sem rede: nada acontece.
 - Um app compilado sem `installer/release-signing.pub` nunca procura atualizações.
 - O repositório é uma constante pública (`GitHubReleases.DefaultRepository`), não um segredo. Não há telemetria.
 
 ## O que o instalador faz e não faz
 
-- Instala em `%LOCALAPPDATA%\Programs\Allstats`, sem administrador, e cria o atalho no menu Iniciar.
-- "Abrir com o Windows" (opcional) cria `Startup\Allstats.lnk` com `--tray`, o mesmo atalho do botão em Configurações.
-- O desinstalador remove o programa e o atalho de inicialização. **Não** apaga `%LOCALAPPDATA%\Allstats`, o cofre do Windows nem o banco. Numa desinstalação interativa ele só pergunta se quer apagar a pasta local, com "Não" como resposta padrão; numa silenciosa nunca apaga.
+- Instala em `%LOCALAPPDATA%\Programs\Mystats`, sem administrador, e cria o atalho no menu Iniciar.
+- "Abrir com o Windows" (opcional) cria `Startup\Mystats.lnk` com `--tray`, o mesmo atalho do botão em Configurações.
+- O desinstalador remove o programa e o atalho de inicialização. **Não** apaga `%LOCALAPPDATA%\Mystats`, o cofre do Windows nem o banco. Numa desinstalação interativa ele só pergunta se quer apagar a pasta local, com "Não" como resposta padrão; numa silenciosa nunca apaga.

@@ -1,31 +1,31 @@
 # Treinos — login do Strava e coletor
 
-O Strava entra **dentro da aba Saúde**, como segunda fonte ao lado do Google: o Google dá o dia (passos, sono, FC de repouso, VFC…), o Strava dá o **treino** (esporte, pace, subida, esforço relativo, recordes, equipamentos, voltas e fluxos por segundo). Código em `src/Allstats.Sources.Health/Strava`, testes em `tests/Allstats.Sources.Health.Tests/StravaTests.cs`. `services.AddAllstatsHealthSource()` registra os dois coletores; o do Strava é a fonte `health.strava` ("Treinos (Strava)"), a cada **1 hora**.
+O Strava entra **dentro da aba Saúde**, como segunda fonte ao lado do Google: o Google dá o dia (passos, sono, FC de repouso, VFC…), o Strava dá o **treino** (esporte, pace, subida, esforço relativo, recordes, equipamentos, voltas e fluxos por segundo). Código em `src/Mystats.Sources.Health/Strava`, testes em `tests/Mystats.Sources.Health.Tests/StravaTests.cs`. `services.AddMystatsHealthSource()` registra os dois coletores; o do Strava é a fonte `health.strava` ("Treinos (Strava)"), a cada **1 hora**.
 
 Nenhum teste chama o Strava nem abre um navegador: respostas fictícias, relógio falso e listener em `127.0.0.1` de porta efêmera, como no Google.
 
 ## O que o dono precisa fazer (uma vez)
 
 1. Em **strava.com/settings/api**, crie um app ("My API Application"):
-   - *Application Name*: o que quiser (por exemplo "Allstats pessoal");
+   - *Application Name*: o que quiser (por exemplo "Mystats pessoal");
    - *Category*: "Data Importer" ou "Other";
    - *Website*: qualquer endereço seu (o Strava exige um);
-   - ***Authorization Callback Domain*: `localhost`** (o Strava aceita `localhost` e `127.0.0.1` como domínio de volta; o Allstats usa `http://127.0.0.1:<porta aleatória>/`).
+   - ***Authorization Callback Domain*: `localhost`** (o Strava aceita `localhost` e `127.0.0.1` como domínio de volta; o Mystats usa `http://127.0.0.1:<porta aleatória>/`).
 2. Copie o **Client ID** e o **Client Secret** da página do app.
-3. No Allstats, em **Configurações → Segredos**, salve "Strava: Client ID" e "Strava: Client Secret" (Gerenciador de Credenciais do Windows; alternativas por variável de ambiente: `ALLSTATS_STRAVA_CLIENT_ID`, `ALLSTATS_STRAVA_CLIENT_SECRET`).
-4. Em **Configurações → Treinos (Strava)**, clique em **Entrar com Strava** e **deixe marcada** a opção de ver os dados das atividades (inclusive as privadas). Sem `activity:read_all` o Allstats recusa o login e avisa.
+3. No Mystats, em **Configurações → Segredos**, salve "Strava: Client ID" e "Strava: Client Secret" (Gerenciador de Credenciais do Windows; alternativas por variável de ambiente: `MYSTATS_STRAVA_CLIENT_ID`, `MYSTATS_STRAVA_CLIENT_SECRET`).
+4. Em **Configurações → Treinos (Strava)**, clique em **Entrar com Strava** e **deixe marcada** a opção de ver os dados das atividades (inclusive as privadas). Sem `activity:read_all` o Mystats recusa o login e avisa.
 
-Quem baixar o Allstats cria o próprio app no Strava: não existe um cliente embutido. A assinatura paga não muda a API (os limites de pedidos são do app, não da conta), mas alguns campos — por exemplo o esforço relativo e algumas análises — só vêm preenchidos para assinantes.
+Quem baixar o Mystats cria o próprio app no Strava: não existe um cliente embutido. A assinatura paga não muda a API (os limites de pedidos são do app, não da conta), mas alguns campos — por exemplo o esforço relativo e algumas análises — só vêm preenchidos para assinantes.
 
 ## Login (OAuth 2.0, navegador do sistema)
 
-| Passo | O que o Allstats faz |
+| Passo | O que o Mystats faz |
 |---|---|
 | 1 | Abre um listener **só** em `127.0.0.1`, porta efêmera, e gera um `state` aleatório. |
 | 2 | Abre no navegador `https://www.strava.com/oauth/authorize?client_id=…&redirect_uri=http://127.0.0.1:PORTA/&response_type=code&approval_prompt=auto&scope=read,profile:read_all,activity:read_all&state=…`. |
 | 3 | Espera **uma** volta (até 5 minutos). `state` diferente encerra o login. A volta traz `scope` com o que o dono deixou marcado; sem `activity:read_all`, nada é trocado nem guardado. |
 | 4 | Fecha o listener e troca o código em `POST https://www.strava.com/oauth/token` (formulário: `client_id`, `client_secret`, `code`, `grant_type=authorization_code`). |
-| 5 | Grava só o **refresh token** no cofre (`Allstats:StravaRefreshToken`). O access token (6 h) fica na memória e é renovado com `grant_type=refresh_token` antes de vencer. **O Strava pode trocar o refresh token a cada renovação**: o Allstats grava sempre o último que recebeu. |
+| 5 | Grava só o **refresh token** no cofre (`Mystats:StravaRefreshToken`). O access token (6 h) fica na memória e é renovado com `grant_type=refresh_token` antes de vencer. **O Strava pode trocar o refresh token a cada renovação**: o Mystats grava sempre o último que recebeu. |
 
 **Sair** apaga o refresh token e chama `POST https://www.strava.com/oauth/deauthorize` (o app some de "Meus apps" no Strava). A mensagem diz se o Strava confirmou; se não confirmou, ela fica em vermelho e aponta `strava.com/settings/apps`. No modo "Coleta no servidor", o worker sai primeiro, porque o token que vale é o dele, trocado a cada renovação (`Docs/Servidor.md`, "Sair de uma conta no modo remoto"). Um refresh recusado (400/401) apaga o token e a fonte passa a "entre de novo"; o aviso "Entre de novo no Strava" aparece na Visão geral.
 
@@ -43,7 +43,7 @@ Todos os pedidos são `GET` em `https://www.strava.com/api/v3/`:
 
    Um histórico longo chega aos poucos: a cada hora entram mais 30 atividades completas.
 
-**Limite de pedidos.** O Strava responde em cada pedido `X-ReadRateLimit-Limit`/`-Usage` (ou `X-RateLimit-*`) no formato "15 minutos,dia" (o padrão de um app é 100 leituras por 15 minutos e 1.000 por dia). O Allstats para de pedir detalhes quando faltam **10** pedidos na janela de 15 minutos ou **50** no dia, e retoma na coleta seguinte. Um 429 vira "limite de pedidos" com a espera do `Retry-After` (ou até o fim da janela de 15 minutos).
+**Limite de pedidos.** O Strava responde em cada pedido `X-ReadRateLimit-Limit`/`-Usage` (ou `X-RateLimit-*`) no formato "15 minutos,dia" (o padrão de um app é 100 leituras por 15 minutos e 1.000 por dia). O Mystats para de pedir detalhes quando faltam **10** pedidos na janela de 15 minutos ou **50** no dia, e retoma na coleta seguinte. Um 429 vira "limite de pedidos" com a espera do `Retry-After` (ou até o fim da janela de 15 minutos).
 
 ## O que fica guardado (MongoDB local)
 
@@ -72,4 +72,4 @@ Com os valores ocultos (o olho), nomes, números e o gráfico são mascarados. O
 
 - Testado só com respostas fictícias; o primeiro login real confirma os campos (`suffer_score`, `best_efforts`, `calories` vêm no detalhe e dependem do aparelho e da assinatura).
 - Um login por vez (o novo substitui o anterior).
-- O Strava não manda atividades de outros atletas, segmentos de terceiros nem dados de clubes: o Allstats não pede.
+- O Strava não manda atividades de outros atletas, segmentos de terceiros nem dados de clubes: o Mystats não pede.
