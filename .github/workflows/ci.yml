@@ -30,6 +30,10 @@ jobs:
       - name: Build
         run: dotnet build Allstats.slnx -c Release
 
+      # The owner's release signing tool must keep compiling; CI never runs it and never sees the key.
+      - name: Build the release signing tool
+        run: dotnet build installer/release-signing.cs -c Release
+
       # Allstats.Data.Tests needs Docker (Linux containers), which this runner cannot run: see the data-tests job.
       - name: Test
         run: dotnet test --project tests/Allstats.Tests/Allstats.Tests.csproj -c Release --no-build

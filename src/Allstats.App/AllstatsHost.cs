@@ -57,6 +57,7 @@ public static class AllstatsHost
             sp.GetRequiredService<ISettingsStore>(),
             sp.GetRequiredService<TimeProvider>(),
             AppVersion.Current,
+            ReleaseSigningKey.Embedded(),
             sp.GetRequiredService<IInstallerLauncher>().Run));
         services.AddSingleton<UpdateViewModel>();
         services.AddSingleton<TrayAlertSink>();
