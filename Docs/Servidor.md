@@ -59,7 +59,7 @@ Permissões IAM:
    $env:AWS_PROFILE = "<seu-perfil>"; $env:AWS_REGION = "<sua-região>"; dotnet run --project src/Mystats.Worker -c Release -- seed-secrets
    ```
 
-   Ele lê as entradas `Mystats:*` do Gerenciador de Credenciais. Se o app veio do Cockpit, abra-o uma vez antes: é na primeira abertura que ele copia os segredos para os nomes novos. Ele mostra só o nome de cada chave e se foi `copiado` ou está `ausente`, nunca os valores. O que já existe na AWS é mantido, porque o worker pode ter trocado o token; `--overwrite` substitui. Depois de entrar de novo no Google pelo app, copie só aquela chave: `seed-secrets --overwrite --only GoogleRefreshToken`.
+   Ele lê as entradas `Mystats:*` do Gerenciador de Credenciais. Se o app veio do Allstats ou do Cockpit, abra-o uma vez antes: é na primeira abertura que ele copia os segredos para os nomes novos. Ele mostra só o nome de cada chave e se foi `copiado` ou está `ausente`, nunca os valores. O que já existe na AWS é mantido, porque o worker pode ter trocado o token; `--overwrite` substitui. Depois de entrar de novo no Google pelo app, copie só aquela chave: `seed-secrets --overwrite --only GoogleRefreshToken`.
 3. **Leve as configurações:** copie o seu `settings.json` para o servidor, fora do repositório, e aponte `MYSTATS_SETTINGS_PATH` para ele.
 4. **Leve o banco com a mesma chave:** `mongodump` do Mongo local e `mongorestore` no da nuvem. Os campos sensíveis já estão cifrados e continuam assim; a marca da chave vai junto, por isso o worker e o MCP precisam da **mesma** `MYSTATS_DATA_KEY` do PC. Na EC2, siga o passo 8 de `Docs/AWS.md`. O dump leva os seus dados: gere-o na pasta temporária (nunca no repositório ou no OneDrive), passe só `--username` para a ferramenta pedir a senha, e apague o arquivo no fim.
 
@@ -75,14 +75,14 @@ Permissões IAM:
    mongorestore --uri "<uri do Mongo da nuvem, sem usuário e senha>" --username <usuário da nuvem> --nsInclude "mystats.*" --archive=$dump
    ```
 
-   Troque `mystats` pelo `databaseName` do seu `settings.json` (`cockpit` com dados de quando o app se chamava Cockpit). Depois, `Remove-Item $dump`.
+   Troque `mystats` pelo `databaseName` do seu `settings.json` (`allstats` ou `cockpit` com dados de quando o app tinha esses nomes). Depois, `Remove-Item $dump`.
 5. **Suba o worker e o MCP.** Na nuvem, numa EC2: siga `Docs/AWS.md`, que tem a ordem certa destes passos com a infraestrutura. Localmente, para testar:
 
    ```powershell
    docker compose -f compose.yaml -f compose.mcp.yaml -f compose.worker.yaml up -d --build
    ```
 
-   O MCP não tem `settings.json`: com o banco `cockpit`, ponha `MYSTATS_DATABASE=cockpit` no `.env`.
+   O MCP não tem `settings.json`: com outro banco que não o `mystats`, ponha o nome dele no `.env` (por exemplo `MYSTATS_DATABASE=cockpit`).
 
 6. **No app do PC:** aponte a connection string do Mongo para o banco da nuvem (pela Tailscale) e ligue "Coleta no servidor" em Configurações → Geral. A partir daí, o PC coleta só o uso de IA.
 

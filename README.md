@@ -17,17 +17,17 @@ Baixe o `Mystats-Setup.exe` da [última release](https://github.com/rafaeldossan
 
 O Mystats ainda precisa de um MongoDB (veja "MongoDB local" abaixo). Desinstalar não apaga o banco nem as credenciais do Gerenciador de Credenciais do Windows, e a pasta `%LOCALAPPDATA%\Mystats` só é apagada se você responder "Sim" à pergunta do desinstalador (a resposta padrão é "Não").
 
-### Vindo do Cockpit
+### Vindo do Allstats ou do Cockpit
 
-O app se chamava Cockpit. Uma instalação daquela época passa para o Mystats sozinha:
+O app se chamava Allstats e, antes, Cockpit. Uma instalação de qualquer um dos dois passa para o Mystats sozinha:
 
-- O instalador do Mystats substitui o do Cockpit (a mesma entrada em Aplicativos), troca os atalhos do menu Iniciar e de "abrir com o Windows" e apaga a pasta `%LOCALAPPDATA%\Programs\Cockpit`.
-- Na primeira vez que abre, o Mystats **copia** (não move) `%APPDATA%\Cockpit`, `%LOCALAPPDATA%\Cockpit` e as credenciais `Cockpit:*` do Gerenciador de Credenciais para os nomes novos e continua usando o banco `cockpit`, onde estão os dados. Os originais ficam como estavam, como cópia de segurança: dá para apagá-los depois de conferir que está tudo no Mystats.
-- As variáveis `COCKPIT_*` (no `.env` ou no Windows) continuam valendo enquanto a `MYSTATS_*` correspondente não existir.
-- O MongoDB continua no mesmo volume do Docker (`cockpit_cockpit-mongo`). Como o projeto do Compose mudou de nome, pare uma vez o container antigo, na pasta do repositório, e suba o novo (`down` sem `-v` não apaga o volume):
+- O instalador do Mystats substitui o do Allstats ou do Cockpit (a mesma entrada em Aplicativos), troca os atalhos do menu Iniciar e de "abrir com o Windows" e apaga a pasta antiga em `%LOCALAPPDATA%\Programs`.
+- Na primeira vez que abre, o Mystats **copia** (não move) as pastas `%APPDATA%\Allstats` e `%LOCALAPPDATA%\Allstats` e as credenciais `Allstats:*` do Gerenciador de Credenciais para os nomes novos (sem uma instalação do Allstats, as do Cockpit) e continua usando o banco onde estão os dados (`allstats`, ou `cockpit` se ele veio do Cockpit). Os originais ficam como estavam, como cópia de segurança: dá para apagá-los depois de conferir que está tudo no Mystats.
+- As variáveis `ALLSTATS_*` e `COCKPIT_*` (no `.env` ou no Windows) continuam valendo enquanto a `MYSTATS_*` correspondente não existir.
+- O MongoDB continua no mesmo volume do Docker (`cockpit_cockpit-mongo`). Como o projeto do Compose mudou de nome, pare uma vez o container antigo, na pasta do repositório, e suba o novo (`down` sem `-v` não apaga o volume). Use `-p allstats` se o container é da época do Allstats, ou `-p cockpit` se é da época do Cockpit:
 
   ```powershell
-  docker compose -p cockpit down
+  docker compose -p allstats down
   ```
 
   ```powershell

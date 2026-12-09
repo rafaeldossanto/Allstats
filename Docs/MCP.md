@@ -93,7 +93,7 @@ E um recurso, `mystats://guia` (Markdown): o que cada área guarda, as unidades,
 
 ## Variáveis de ambiente
 
-O servidor lê tudo do ambiente, nunca de um cofre, e nenhuma variável tem valor padrão para segredo. Os nomes de quando o app se chamava Cockpit (`COCKPIT_*`) ainda valem enquanto o `MYSTATS_*` correspondente não existir.
+O servidor lê tudo do ambiente, nunca de um cofre, e nenhuma variável tem valor padrão para segredo. Os nomes de quando o app se chamava Allstats ou Cockpit (`ALLSTATS_*`, `COCKPIT_*`) ainda valem enquanto o `MYSTATS_*` correspondente não existir.
 
 | Variável | Obrigatória | O que é |
 |---|---|---|
@@ -104,7 +104,7 @@ O servidor lê tudo do ambiente, nunca de um cofre, e nenhuma variável tem valo
 | `MYSTATS_MCP_TRUSTED_PROXIES` | com o anterior | IPs ou faixas CIDR do proxy, separados por vírgula. Na EC2, o endereço fixo do Caddy (`compose.cloud.yaml`). Sem ela, o servidor não sobe com `MYSTATS_MCP_TRUST_PROXY=true` |
 | `MYSTATS_MCP_REQUESTS_PER_MINUTE` | não | Limite por IP, de 1 a 10000 (padrão 120). Acima dele, 429 |
 | `MYSTATS_SETTINGS_DIR` | não | Pasta do `settings.json`. A imagem usa `/config` |
-| `MYSTATS_DATABASE` | não | Banco a ler, no lugar do `databaseName` do `settings.json` (padrão `mystats`). Um banco criado quando o app se chamava Cockpit: `cockpit` |
+| `MYSTATS_DATABASE` | não | Banco a ler, no lugar do `databaseName` do `settings.json` (padrão `mystats`). Um banco criado quando o app se chamava Allstats ou Cockpit: `allstats` ou `cockpit` |
 | `TZ` | sim | O mesmo fuso do PC e do worker, por exemplo `America/Sao_Paulo`: é ele que diz qual é o "hoje" e o mês corrente nas respostas. O compose não sobe sem ele |
 
 ## Gerar o token

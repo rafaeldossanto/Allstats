@@ -152,7 +152,7 @@ $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create
   Depois de colar, limpe a área de transferência com `Set-Clipboard -Value ' '` e, se o histórico dela (Win+V) estiver ligado, apague o item lá também.
 - `MYSTATS_MCP_TOKEN_SHA256`: gere o token como em "Gerar o token" de `Docs/MCP.md`. O hash vai aqui; o token vai no gerenciador de senhas e no conector do Claude.
 - `MYSTATS_MCP_HOST`: o nome do passo 2.
-- `MYSTATS_DATABASE`: o `databaseName` do `settings.json` do PC (`cockpit` para dados de quando o app se chamava Cockpit). Os usuários dos serviços só alcançam esse banco, e o `mystats` confere que é o mesmo do `settings.json` do worker.
+- `MYSTATS_DATABASE`: o `databaseName` do `settings.json` do PC (`allstats` ou `cockpit` para dados de quando o app tinha esses nomes). Os usuários dos serviços só alcançam esse banco, e o `mystats` confere que é o mesmo do `settings.json` do worker.
 - `TZ`: o fuso do PC, por exemplo `America/Sao_Paulo`.
 - `AWS_REGION`: a região dos secrets.
 
