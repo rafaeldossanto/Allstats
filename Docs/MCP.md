@@ -100,7 +100,8 @@ O servidor lê tudo do ambiente, nunca de um cofre, e nenhuma variável tem valo
 | `ALLSTATS_MONGO_URI` | sim | Connection string do Mongo, com usuário e senha |
 | `ALLSTATS_DATA_KEY` | sim | A chave de dados do app, em Base64. É a mesma que está no Gerenciador de Credenciais como `Allstats:DataKey`: **nunca gere outra** para um banco que já tem dados |
 | `ALLSTATS_MCP_TOKEN_SHA256` | sim | SHA-256 do token, em hexadecimal (64 caracteres). O token em si não fica no servidor |
-| `ALLSTATS_MCP_TRUST_PROXY` | não | `true` atrás de um balanceador: o IP do cliente passa a vir do `X-Forwarded-For` |
+| `ALLSTATS_MCP_TRUST_PROXY` | não | `true` atrás de um proxy: o IP do cliente passa a vir do `X-Forwarded-For`, mas só nas conexões vindas de `ALLSTATS_MCP_TRUSTED_PROXIES` |
+| `ALLSTATS_MCP_TRUSTED_PROXIES` | com o anterior | IPs ou faixas CIDR do proxy, separados por vírgula. Na EC2, o endereço fixo do Caddy (`compose.cloud.yaml`). Sem ela, o servidor não sobe com `ALLSTATS_MCP_TRUST_PROXY=true` |
 | `ALLSTATS_MCP_REQUESTS_PER_MINUTE` | não | Limite por IP, de 1 a 10000 (padrão 120). Acima dele, 429 |
 | `ALLSTATS_SETTINGS_DIR` | não | Pasta do `settings.json`. A imagem usa `/config` |
 | `ALLSTATS_DATABASE` | não | Banco a ler, no lugar do `databaseName` do `settings.json` (padrão `allstats`). Um banco criado quando o app se chamava Cockpit: `cockpit` |
@@ -155,8 +156,8 @@ Depois de ligar, teste com o prompt `resumo_do_dia` ou pergunte "como estou hoje
 
 - **Somente leitura.** Nenhuma ferramenta grava; um teste confere que o banco fica igual depois de chamar todas.
 - **Token com hash.** O servidor guarda só o SHA-256 e compara em tempo constante. Sem token ou com token errado, a resposta é 401 sem corpo útil.
-- **Limite por IP** (120 por minuto por padrão), corpo de no máximo 1 MB e sem cabeçalho `Server`.
-- **Logs sem dados.** O log de acesso registra método, rota, método JSON-RPC, nome da ferramenta ou do prompt, status, duração e IP, nunca argumentos (nem o texto buscado) ou respostas. Os logs internos do SDK do MCP, do ASP.NET Core e do driver do Mongo ficam em `Warning`, porque em nível de depuração eles escrevem as mensagens inteiras.
-- **Mongo nunca público.** Só o servidor MCP fala com o banco, pela rede privada.
-- **Na nuvem**, o proxy termina o HTTPS e deve aceitar só as faixas de saída da Anthropic (`160.79.104.0/21` e `153.61.208.0/20`; confira na lista oficial se mudaram).
+- **Limites.** Por IP, 120 pedidos por minuto (padrão). Para o servidor todo, 4 pedidos de cada vez e 32 esperando; acima disso, 429. O corpo vai até 1 MB, e a resposta não tem cabeçalho `Server`. As ferramentas pesadas leem só o que cabe na resposta: as listas de atividades do Strava não trazem o JSON bruto, e `health_points` lê um dia por vez e para quando a resposta enche.
+- **Logs sem dados.** O log de acesso registra método, rota, método JSON-RPC, nome da ferramenta ou do prompt, status, duração e IP, nunca argumentos (nem o texto buscado) ou respostas. O corpo só é lido depois de conferido o token, e só até 64 KB, para achar o método e o nome da ferramenta. Os logs internos do SDK do MCP, do ASP.NET Core e do driver do Mongo ficam em `Warning`, porque em nível de depuração eles escrevem as mensagens inteiras.
+- **Mongo nunca público.** Só o servidor MCP fala com o banco, pela rede privada; na EC2, com um usuário que só lê.
+- **Na nuvem**, o proxy termina o HTTPS e deve aceitar só as faixas de saída da Anthropic (`160.79.104.0/21` e `153.61.208.0/20`; confira na lista oficial se mudaram). O `X-Forwarded-For` vale só nas conexões do proxy (`ALLSTATS_MCP_TRUSTED_PROXIES`): quem chegar ao MCP por outro caminho não escolhe o próprio IP no limite por IP.
 - **A chave de dados nunca é criada aqui.** Sem a marca do app no banco, sem a chave ou com uma chave diferente, o servidor recusa subir.

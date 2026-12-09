@@ -135,4 +135,33 @@ public sealed class RulesTests
         Assert.Equal([150d, 350d], halved.Series);
         Assert.Equal(4, halved.Samples);
     }
+
+    [Theory]
+    [InlineData("map", true)]
+    [InlineData("city", true)]
+    [InlineData("State", true)]
+    [InlineData("country", true)]
+    [InlineData("start_latlng", true)]
+    [InlineData("summary_polyline", true)]
+    [InlineData("location_city", true)]
+    [InlineData("start_latitude", true)]
+    [InlineData("end_longitude", true)]
+    [InlineData("resource_state", false)]
+    [InlineData("timezone", false)]
+    [InlineData("device_name", false)]
+    [InlineData("distance", false)]
+    public void Place_fields_are_known_by_name(string key, bool place) => Assert.Equal(place, StravaTools.IsLocationKey(key));
+
+    [Fact]
+    public void Places_are_removed_at_any_depth()
+    {
+        JsonNode? node = StravaTools.WithoutLocation(JsonNode.Parse("""
+            {"resource_state":3,"city":"Cidade Exemplo","clubs":[{"name":"Clube Exemplo","state":"Estado Exemplo","country":"Pais Exemplo"}],
+             "segment_efforts":[{"segment":{"distance":800,"location_city":"Cidade Exemplo","start_latitude":-23.5,"end_latlng":[1,2]}}]}
+            """));
+
+        Assert.Equal(
+            """{"resource_state":3,"clubs":[{"name":"Clube Exemplo"}],"segment_efforts":[{"segment":{"distance":800}}]}""",
+            node!.ToJsonString());
+    }
 }

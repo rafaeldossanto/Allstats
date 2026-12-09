@@ -24,10 +24,10 @@ public sealed class StravaTools
     /// <summary>Most points per stream a caller may ask for; the result is still cut to fit the size limit.</summary>
     public const int MaxStreamSamples = 20_000;
 
-    private static readonly HashSet<string> LocationKeys = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "map", "polyline", "summary_polyline", "start_latlng", "end_latlng", "latlng", "start_latitude", "start_longitude",
-    };
+    // Field names that carry a place, at any depth: these exact names, and any name with one of the parts (start_latlng,
+    // summary_polyline, location_city, start_longitude…). Names that only end like one (resource_state) stay.
+    private static readonly HashSet<string> LocationNames = new(StringComparer.OrdinalIgnoreCase) { "map", "city", "state", "country" };
+    private static readonly string[] LocationParts = ["latlng", "latitude", "longitude", "polyline", "location"];
 
     /// <summary>Most activities <c>strava_totals</c> adds up in one call.</summary>
     public const int ScanLimit = 20_000;
@@ -120,8 +120,8 @@ public sealed class StravaTools
 
         bool failed = false;
         JsonNode? profile = WithoutLocation(McpJson.Parse(_fields.Read(athlete.AthleteCipher, StravaAthleteRepository.AthleteContext, ref failed)));
-        JsonNode? stats = McpJson.Parse(_fields.Read(athlete.StatsCipher, StravaAthleteRepository.StatsContext, ref failed));
-        JsonNode? zones = McpJson.Parse(_fields.Read(athlete.ZonesCipher, StravaAthleteRepository.ZonesContext, ref failed));
+        JsonNode? stats = WithoutLocation(McpJson.Parse(_fields.Read(athlete.StatsCipher, StravaAthleteRepository.StatsContext, ref failed)));
+        JsonNode? zones = WithoutLocation(McpJson.Parse(_fields.Read(athlete.ZonesCipher, StravaAthleteRepository.ZonesContext, ref failed)));
         return McpJson.Write(new AthleteResult(true, athlete.UpdatedAt, profile, stats, zones, failed ? true : null));
     }
 
@@ -233,13 +233,17 @@ public sealed class StravaTools
             a.HasDetail, a.HasStreams, failed ? true : null);
     }
 
+    /// <summary>Whether a field name carries a place.</summary>
+    internal static bool IsLocationKey(string key) =>
+        LocationNames.Contains(key) || LocationParts.Any(part => key.Contains(part, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Removes every location field, at any depth.</summary>
     internal static JsonNode? WithoutLocation(JsonNode? node)
     {
         switch (node)
         {
             case JsonObject obj:
-                foreach (string key in obj.Select(p => p.Key).Where(LocationKeys.Contains).ToList())
+                foreach (string key in obj.Select(p => p.Key).Where(IsLocationKey).ToList())
                 {
                     obj.Remove(key);
                 }
@@ -278,7 +282,7 @@ public sealed class StravaTools
         var result = new List<StreamSummary>();
         foreach ((string type, JsonArray? data) in entries)
         {
-            if (data is null || LocationKeys.Contains(type))
+            if (data is null || IsLocationKey(type))
             {
                 continue;
             }

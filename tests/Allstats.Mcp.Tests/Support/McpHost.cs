@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
@@ -6,6 +7,7 @@ using System.Text.Json;
 using Allstats.Core;
 using Allstats.Core.Config;
 using Allstats.Data;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -38,6 +40,29 @@ internal sealed class FakeSettingsStore : ISettingsStore
         throw new InvalidOperationException("The MCP server never saves settings.");
 
     public void Reload() => Changed?.Invoke(this, Current);
+}
+
+/// <summary>
+/// Lets a test choose the address a request comes from (the in-memory server has none): the <see cref="Header"/> value
+/// becomes the connection's remote address, before the app's own pipeline.
+/// </summary>
+internal sealed class FakePeerStartupFilter : IStartupFilter
+{
+    public const string Header = "X-Test-Peer";
+
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+    {
+        app.Use(async (context, nextMiddleware) =>
+        {
+            if (context.Request.Headers.TryGetValue(Header, out Microsoft.Extensions.Primitives.StringValues peer))
+            {
+                context.Connection.RemoteIpAddress = IPAddress.Parse(peer.ToString());
+            }
+
+            await nextMiddleware(context);
+        });
+        next(app);
+    };
 }
 
 /// <summary>Collects every log line of every category.</summary>
@@ -145,10 +170,15 @@ internal sealed class McpHost : IAsyncDisposable
                 services.AddSingleton<ISettingsStore>(new FakeSettingsStore(new AllstatsSettings { DatabaseName = DatabaseName }));
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton<TimeProvider>(Time);
+                services.AddSingleton<IStartupFilter>(new FakePeerStartupFilter());
             });
         });
         return _factory.CreateClient();
     }
+
+    /// <summary>The access log lines, in order.</summary>
+    public string[] AccessLog() =>
+        Logs.Lines.Where(l => l.StartsWith(Allstats.Mcp.Hosting.AccessLogMiddleware.Category + " ", StringComparison.Ordinal)).ToArray();
 
     public static HttpRequestMessage Rpc(string method, object? parameters = null, string? token = Token, int id = 1)
     {
