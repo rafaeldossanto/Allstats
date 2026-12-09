@@ -1,4 +1,4 @@
-title = "Allstats gitleaks config"
+title = "Mystats gitleaks config"
 
 [extend]
 useDefault = true

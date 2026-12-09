@@ -1,14 +1,14 @@
-#:project ../src/Allstats.Core/Allstats.Core.csproj
+#:project ../src/Mystats.Core/Mystats.Core.csproj
 #:property PublishAot=false
 
 // The owner's release signing key (Docs/Release.md). It runs on the owner's PC only: never in CI, never in an AI session.
 //
 //   dotnet run installer/release-signing.cs -- new-key [--key <private key file>]
-//   dotnet run installer/release-signing.cs -- sign --version 1.2.3 --installer <Allstats-Setup.exe> [--key <private key file>]
-//   dotnet run installer/release-signing.cs -- verify --version 1.2.3 --installer <Allstats-Setup.exe> [--signature <file>]
+//   dotnet run installer/release-signing.cs -- sign --version 1.2.3 --installer <Mystats-Setup.exe> [--key <private key file>]
+//   dotnet run installer/release-signing.cs -- verify --version 1.2.3 --installer <Mystats-Setup.exe> [--signature <file>]
 //
 // new-key writes the private key encrypted with a password, outside the repository (by default
-// %USERPROFILE%\.allstats-release\release-signing.key), and the public key to installer/release-signing.pub, the file that is
+// %USERPROFILE%\.mystats-release\release-signing.key), and the public key to installer/release-signing.pub, the file that is
 // committed and built into the app. sign writes <installer>.sig, the file the release carries: it checks the installer
 // against the .sha256 next to it, when there is one, and the private key against the committed public key. --public
 // <file> reads another public key (only to try the tool out). Nothing here prints a password or the private key.
@@ -16,13 +16,13 @@
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
-using Allstats.Core.Updates;
+using Mystats.Core.Updates;
 
 string installerFolder = Path.GetDirectoryName(ThisFile())!;
 string repository = Path.GetFullPath(Path.Combine(installerFolder, ".."));
 string defaultPublicKey = Path.Combine(installerFolder, "release-signing.pub");
 string defaultPrivateKey = Path.Combine(
-    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".allstats-release", "release-signing.key");
+    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".mystats-release", "release-signing.key");
 
 try
 {
@@ -243,8 +243,8 @@ static string ThisFile([CallerFilePath] string path = "") => path;
 static int Usage()
 {
     Console.Error.WriteLine("Uso: dotnet run installer/release-signing.cs -- new-key [--key <arquivo da chave privada>]");
-    Console.Error.WriteLine("     dotnet run installer/release-signing.cs -- sign --version 1.2.3 --installer <Allstats-Setup.exe> [--key <arquivo>]");
-    Console.Error.WriteLine("     dotnet run installer/release-signing.cs -- verify --version 1.2.3 --installer <Allstats-Setup.exe> [--signature <arquivo>]");
+    Console.Error.WriteLine("     dotnet run installer/release-signing.cs -- sign --version 1.2.3 --installer <Mystats-Setup.exe> [--key <arquivo>]");
+    Console.Error.WriteLine("     dotnet run installer/release-signing.cs -- verify --version 1.2.3 --installer <Mystats-Setup.exe> [--signature <arquivo>]");
     return 2;
 }
 

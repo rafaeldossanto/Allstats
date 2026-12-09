@@ -28,30 +28,30 @@ jobs:
           global-json-file: global.json
 
       - name: Build
-        run: dotnet build Allstats.slnx -c Release
+        run: dotnet build Mystats.slnx -c Release
 
       # The owner's release signing tool must keep compiling; CI never runs it and never sees the key.
       - name: Build the release signing tool
         run: dotnet build installer/release-signing.cs -c Release
 
-      # Allstats.Data.Tests needs Docker (Linux containers), which this runner cannot run: see the data-tests job.
+      # Mystats.Data.Tests needs Docker (Linux containers), which this runner cannot run: see the data-tests job.
       - name: Test
-        run: dotnet test --project tests/Allstats.Tests/Allstats.Tests.csproj -c Release --no-build
+        run: dotnet test --project tests/Mystats.Tests/Mystats.Tests.csproj -c Release --no-build
 
       # Fake providers and temp folders only: no test reads real AI logs.
       - name: Test AI source
-        run: dotnet test --project tests/Allstats.Sources.Ai.Tests/Allstats.Sources.Ai.Tests.csproj -c Release --no-build
+        run: dotnet test --project tests/Mystats.Sources.Ai.Tests/Mystats.Sources.Ai.Tests.csproj -c Release --no-build
 
       - name: Test (finance source)
-        run: dotnet test --project tests/Allstats.Sources.Finance.Tests/Allstats.Sources.Finance.Tests.csproj -c Release --no-build
+        run: dotnet test --project tests/Mystats.Sources.Finance.Tests/Mystats.Sources.Finance.Tests.csproj -c Release --no-build
 
       # Fake HTTP handlers and a loopback server only: no test calls Cloudflare or a real site.
       - name: Test sites source
-        run: dotnet test --project tests/Allstats.Sources.Sites.Tests/Allstats.Sources.Sites.Tests.csproj -c Release --no-build
+        run: dotnet test --project tests/Mystats.Sources.Sites.Tests/Mystats.Sources.Sites.Tests.csproj -c Release --no-build
 
       # Fake HTTP handlers and a loopback listener on an ephemeral port only: no test calls Google or opens a browser.
       - name: Test health source
-        run: dotnet test --project tests/Allstats.Sources.Health.Tests/Allstats.Sources.Health.Tests.csproj -c Release --no-build
+        run: dotnet test --project tests/Mystats.Sources.Health.Tests/Mystats.Sources.Health.Tests.csproj -c Release --no-build
 
   data-tests:
     name: Data tests (MongoDB via Testcontainers)
@@ -66,22 +66,22 @@ jobs:
 
       # Only the projects the data tests need: the WPF app cannot build on Linux.
       - name: Test
-        run: dotnet test --project tests/Allstats.Data.Tests/Allstats.Data.Tests.csproj -c Release
+        run: dotnet test --project tests/Mystats.Data.Tests/Mystats.Data.Tests.csproj -c Release
 
       # The read-only MCP server, hosted in memory over a throwaway MongoDB with fictitious data.
       - name: Test MCP server
-        run: dotnet test --project tests/Allstats.Mcp.Tests/Allstats.Mcp.Tests.csproj -c Release
+        run: dotnet test --project tests/Mystats.Mcp.Tests/Mystats.Mcp.Tests.csproj -c Release
 
       # The container image must build; it is never pushed from CI.
       - name: Build MCP image
-        run: docker build -f src/Allstats.Mcp/Dockerfile -t allstats-mcp:ci .
+        run: docker build -f src/Mystats.Mcp/Dockerfile -t mystats-mcp:ci .
 
       # The collection worker: AWS vault against a fake client, seeding, and the host over a throwaway MongoDB.
       - name: Test worker
-        run: dotnet test --project tests/Allstats.Worker.Tests/Allstats.Worker.Tests.csproj -c Release
+        run: dotnet test --project tests/Mystats.Worker.Tests/Mystats.Worker.Tests.csproj -c Release
 
       - name: Build worker image
-        run: docker build -f src/Allstats.Worker/Dockerfile -t allstats-worker:ci .
+        run: docker build -f src/Mystats.Worker/Dockerfile -t mystats-worker:ci .
 
   gitleaks:
     name: Secret scan (full history)

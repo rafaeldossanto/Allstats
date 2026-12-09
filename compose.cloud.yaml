@@ -1,6 +1,6 @@
 # Cloud overrides for the EC2 instance (Docs/AWS.md), on top of compose.yaml, compose.mcp.yaml and compose.worker.yaml.
-# The instance runs them through the allstats command (deploy/aws/allstats.sh), with /opt/allstats/config/.env.
-# Each service reaches MongoDB with its own user, which "allstats up" creates: the worker reads and writes the app's
+# The instance runs them through the mystats command (deploy/aws/mystats.sh), with /opt/mystats/config/.env.
+# Each service reaches MongoDB with its own user, which "mystats up" creates: the worker reads and writes the app's
 # database, the MCP server only reads it, and the root user serves only to manage the users.
 
 # Caddy's fixed address on the edge network: the MCP server takes X-Forwarded-For only from it.
@@ -12,28 +12,28 @@ services:
     # containers' settings, which hold their environment and so the data key and the passwords) stays on the root disk.
     volumes:
       - /data/mongo:/data/db
-    # For "allstats up", which creates or updates the services' users from inside this container.
+    # For "mystats up", which creates or updates the services' users from inside this container.
     environment:
-      ALLSTATS_DATABASE: ${ALLSTATS_DATABASE:-allstats}
-      ALLSTATS_WORKER_MONGO_PASSWORD: ${ALLSTATS_WORKER_MONGO_PASSWORD:?Set ALLSTATS_WORKER_MONGO_PASSWORD in .env (see Docs/AWS.md)}
-      ALLSTATS_MCP_MONGO_PASSWORD: ${ALLSTATS_MCP_MONGO_PASSWORD:?Set ALLSTATS_MCP_MONGO_PASSWORD in .env (see Docs/AWS.md)}
-      ALLSTATS_APP_MONGO_PASSWORD: ${ALLSTATS_APP_MONGO_PASSWORD:?Set ALLSTATS_APP_MONGO_PASSWORD in .env (see Docs/AWS.md)}
+      MYSTATS_DATABASE: ${MYSTATS_DATABASE:-mystats}
+      MYSTATS_WORKER_MONGO_PASSWORD: ${MYSTATS_WORKER_MONGO_PASSWORD:?Set MYSTATS_WORKER_MONGO_PASSWORD in .env (see Docs/AWS.md)}
+      MYSTATS_MCP_MONGO_PASSWORD: ${MYSTATS_MCP_MONGO_PASSWORD:?Set MYSTATS_MCP_MONGO_PASSWORD in .env (see Docs/AWS.md)}
+      MYSTATS_APP_MONGO_PASSWORD: ${MYSTATS_APP_MONGO_PASSWORD:?Set MYSTATS_APP_MONGO_PASSWORD in .env (see Docs/AWS.md)}
 
   mcp:
     networks: [default, edge]
     environment:
-      ALLSTATS_MONGO_URI: mongodb://allstats-mcp:${ALLSTATS_MCP_MONGO_PASSWORD:?Set ALLSTATS_MCP_MONGO_PASSWORD in .env (see Docs/AWS.md)}@mongo:27017/?authSource=admin
+      MYSTATS_MONGO_URI: mongodb://mystats-mcp:${MYSTATS_MCP_MONGO_PASSWORD:?Set MYSTATS_MCP_MONGO_PASSWORD in .env (see Docs/AWS.md)}@mongo:27017/?authSource=admin
       # Caddy is the only proxy: the caller's address comes from X-Forwarded-For only on connections from Caddy.
-      ALLSTATS_MCP_TRUST_PROXY: "true"
-      ALLSTATS_MCP_TRUSTED_PROXIES: *edge-proxy-ip
+      MYSTATS_MCP_TRUST_PROXY: "true"
+      MYSTATS_MCP_TRUSTED_PROXIES: *edge-proxy-ip
 
   worker:
     # The host network is the only way to reach the instance metadata (IMDSv2, hop limit 1), so the worker is the only
     # container that gets the instance role and its secrets. It reaches MongoDB on 127.0.0.1.
     network_mode: host
     environment:
-      ALLSTATS_MONGO_URI: mongodb://allstats-worker:${ALLSTATS_WORKER_MONGO_PASSWORD:?Set ALLSTATS_WORKER_MONGO_PASSWORD in .env (see Docs/AWS.md)}@127.0.0.1:${ALLSTATS_MONGO_PORT:-27017}/?authSource=admin
-      ALLSTATS_VAULT: aws
+      MYSTATS_MONGO_URI: mongodb://mystats-worker:${MYSTATS_WORKER_MONGO_PASSWORD:?Set MYSTATS_WORKER_MONGO_PASSWORD in .env (see Docs/AWS.md)}@127.0.0.1:${MYSTATS_MONGO_PORT:-27017}/?authSource=admin
+      MYSTATS_VAULT: aws
 
   caddy:
     # Pinned by digest, as every image: a tag can be moved to other content.
@@ -43,7 +43,7 @@ services:
       mcp:
         condition: service_healthy
     environment:
-      ALLSTATS_MCP_HOST: ${ALLSTATS_MCP_HOST:?Set ALLSTATS_MCP_HOST in .env (see Docs/AWS.md)}
+      MYSTATS_MCP_HOST: ${MYSTATS_MCP_HOST:?Set MYSTATS_MCP_HOST in .env (see Docs/AWS.md)}
     # Only on the edge network: Caddy reaches the MCP server and nothing else (not MongoDB).
     networks:
       edge:

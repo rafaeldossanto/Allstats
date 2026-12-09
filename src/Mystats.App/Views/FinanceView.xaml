@@ -1,0 +1,134 @@
+<UserControl x:Class="Mystats.App.Views.FinanceView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="clr-namespace:Mystats.App.Controls">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="28,0,28,28">
+      <c:AreaHeader Margin="0,0,0,20" />
+      <c:EmptyState Visibility="{Binding ShowEmpty, Converter={StaticResource BoolVisible}}" />
+      <TextBlock Text="{Binding LoadError}" Foreground="{StaticResource BadBrush}" Margin="0,0,0,12"
+                 Visibility="{Binding LoadError, Converter={StaticResource TextVisible}}" />
+      <StackPanel Visibility="{Binding HasData, Converter={StaticResource BoolVisible}}">
+        <UniformGrid Columns="4">
+          <Border Style="{StaticResource Card}" Margin="0,0,12,12">
+            <StackPanel>
+              <TextBlock Text="Patrimônio" Style="{StaticResource Caption}" />
+              <TextBlock Text="{Binding NetWorthText}" Style="{StaticResource MidNumber}" Margin="0,6,0,0" />
+              <TextBlock Text="{Binding AsOfText}" Style="{StaticResource Caption}" Margin="0,4,0,0" />
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Card}" Margin="0,0,12,12">
+            <StackPanel>
+              <TextBlock Text="Saldo em contas" Style="{StaticResource Caption}" />
+              <TextBlock Text="{Binding BalanceText}" Style="{StaticResource MidNumber}" Margin="0,6,0,0" />
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Card}" Margin="0,0,12,12">
+            <StackPanel>
+              <TextBlock Text="Investido" Style="{StaticResource Caption}" />
+              <TextBlock Text="{Binding InvestedText}" Style="{StaticResource MidNumber}" Margin="0,6,0,0" />
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+            <StackPanel>
+              <TextBlock Text="Dívida no cartão" Style="{StaticResource Caption}" />
+              <TextBlock Text="{Binding CardDebtText}" Style="{StaticResource MidNumber}" Foreground="{StaticResource BadBrush}" Margin="0,6,0,0" />
+            </StackPanel>
+          </Border>
+        </UniformGrid>
+
+        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+          <StackPanel>
+            <TextBlock Text="Patrimônio nos últimos 90 dias" Style="{StaticResource SectionTitle}" />
+            <c:ChartView Model="{Binding NetWorthChart}" IsMasked="{Binding Privacy.HideValues}" Height="220" />
+          </StackPanel>
+        </Border>
+
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="3*" />
+            <ColumnDefinition Width="2*" />
+          </Grid.ColumnDefinitions>
+          <Border Style="{StaticResource Card}" Margin="0,0,12,12">
+            <StackPanel>
+              <TextBlock Text="Gastos por categoria" Style="{StaticResource SectionTitle}" Margin="0,0,0,4" />
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                <TextBlock Text="{Binding SpendingText}" Style="{StaticResource MidNumber}" />
+                <TextBlock Text="{Binding SpendingDeltaText}" Margin="12,0,0,0" VerticalAlignment="Bottom"
+                           Foreground="{Binding SpendingDeltaTone, Converter={StaticResource ToneBrush}}" />
+              </StackPanel>
+              <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,8">
+                <Run Text="Mês anterior, até o mesmo dia:" />
+                <Run Text="{Binding SpendingPreviousText, Mode=OneWay}" />
+              </TextBlock>
+              <c:ChartView Model="{Binding CategoryChart}" IsColumns="True" IsMasked="{Binding Privacy.HideValues}" Height="230" />
+            </StackPanel>
+          </Border>
+          <Border Grid.Column="1" Style="{StaticResource Card}" Margin="0,0,0,12">
+            <StackPanel>
+              <TextBlock Text="Próximas faturas" Style="{StaticResource SectionTitle}" />
+              <TextBlock Text="Nenhuma fatura em aberto.">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding UpcomingBills.Count}" Value="0">
+                        <Setter Property="Visibility" Value="Visible" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+              <ItemsControl ItemsSource="{Binding UpcomingBills}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border BorderBrush="{StaticResource Surface4Brush}" BorderThickness="0,0,0,1" Padding="0,8">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                          <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding DueText}" Style="{StaticResource Caption}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" HorizontalAlignment="Right">
+                          <TextBlock Text="{Binding TotalText}" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                          <TextBlock Text="{Binding MinimumText}" Style="{StaticResource Caption}" HorizontalAlignment="Right"
+                                     Visibility="{Binding MinimumText, Converter={StaticResource TextVisible}}" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <TextBlock Text="5 maiores gastos do mês" Style="{StaticResource SectionTitle}" />
+            <ItemsControl ItemsSource="{Binding TopExpenses}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border BorderBrush="{StaticResource Surface4Brush}" BorderThickness="0,0,0,1" Padding="0,8">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="64" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="160" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Text="{Binding DateText}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{Binding Description}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="2" Text="{Binding Category}" Style="{StaticResource Caption}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="3" Text="{Binding AmountText}" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

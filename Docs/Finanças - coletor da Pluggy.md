@@ -1,6 +1,6 @@
 # Finanças — coletor da Pluggy (T05) e regras de finanças (T06)
 
-Projeto `src/Allstats.Sources.Finance`, testes em `tests/Allstats.Sources.Finance.Tests`. Liga-se no host com `services.AddAllstatsFinanceSource()` (depois de `AddAllstatsCore` e `AddAllstatsData`): registra o cliente tipado e o `FinanceCollector` como `ICollector`.
+Projeto `src/Mystats.Sources.Finance`, testes em `tests/Mystats.Sources.Finance.Tests`. Liga-se no host com `services.AddMystatsFinanceSource()` (depois de `AddMystatsCore` e `AddMystatsData`): registra o cliente tipado e o `FinanceCollector` como `ICollector`.
 
 ## O que o coletor faz
 
@@ -42,7 +42,7 @@ Os erros de `ProviderError` de um item não impedem a leitura dos outros; os dem
 
 - **Estado da fatura.** A Pluggy só entrega faturas fechadas e não diz se foram pagas. Vencimento de hoje em diante vira `Closed`; vencimento passado vira `Paid`. O saldo do cartão é o que mostra a dívida de verdade.
 - **Janela por item.** Além do "desde a última coleta", um Item ID que ainda não tem contas gravadas lê 365 dias, para um item novo não nascer com só 30.
-- **Estabelecimento.** O Wallet não lê `merchant`; o Allstats guarda `merchant.name` (ou `businessName`) cifrado.
+- **Estabelecimento.** O Wallet não lê `merchant`; o Mystats guarda `merchant.name` (ou `businessName`) cifrado.
 - Não vieram: webhooks, connect token, exclusão de item, auditoria de chamadas, limites de uso do "Atualizar" (o agendador e o `Retry-After` cuidam disso) e o número final da conta.
 
 ## Reconciliação da janela (T06)
@@ -52,7 +52,7 @@ A Pluggy pode apagar uma transação e recriá-la com outro ID. Depois de ler a 
 - o item está `Ready` e o consentimento não venceu; um item `UPDATING`, com erro, desatualizado ou com consentimento vencido nunca é reconciliado;
 - a leitura da conta terminou sem falha (uma página que falha no meio não apaga nada);
 - a Pluggy devolveu pelo menos uma transação para a conta (resposta vazia não apaga o histórico);
-- o intervalo vai da data inicial da janela até **ontem**. Hoje fica de fora, porque a Pluggy data em UTC e o dia do Allstats é o de São Paulo: uma transação do fim do dia não pode ser apagada por engano.
+- o intervalo vai da data inicial da janela até **ontem**. Hoje fica de fora, porque a Pluggy data em UTC e o dia do Mystats é o de São Paulo: uma transação do fim do dia não pode ser apagada por engano.
 
 Só as contas lidas são tocadas, e só dentro da janela; o que é mais antigo ou de outra conta fica como está. A contagem de gravados da coleta não inclui as remoções. A segunda coleta seguida não remove nada.
 
@@ -60,7 +60,7 @@ Só as contas lidas são tocadas, e só dentro da janela; o que é mais antigo o
 
 "Gasto" (mês, categorias e maiores despesas do `FinanceOverview`) soma só as saídas (`Out`) e **não conta**:
 
-- **transferência entre contas próprias**: categoria `Same person transfer`, nas duas pernas (a que sai de uma conta e a que entra na outra). Isto **não está no Wallet**, que não tem essa exclusão; foi pedido para o Allstats. A detecção é só pela categoria: duas pernas sem a categoria não são casadas por valor e data;
+- **transferência entre contas próprias**: categoria `Same person transfer`, nas duas pernas (a que sai de uma conta e a que entra na outra). Isto **não está no Wallet**, que não tem essa exclusão; foi pedido para o Mystats. A detecção é só pela categoria: duas pernas sem a categoria não são casadas por valor e data;
 - **pagamento de fatura** (categoria `Credit card payment`) saindo de conta corrente ou poupança. O gasto do cartão já entra pelas compras; contar o pagamento dobraria o valor.
 
 Compras no cartão contam. Um **estorno no cartão não abate** o gasto do mês nem da categoria, como no Wallet, que só soma saídas. O estorno abate apenas a fatura aberta (abaixo). Transações sem categoria ficam numa entrada só, "Sem categoria".
@@ -79,7 +79,7 @@ A Pluggy só entrega faturas fechadas, então a fatura em andamento é estimada 
 
 ## Contrato `FinanceOverview` (T06)
 
-Cresceu de forma compatível com a tela da T03: `Cards` (lista de `CardOverview`: conta, instituição, nome, limite, disponível, dívida, `OpenBill` e `NextBill`), `CategorySpending.Label` e `TopExpense.CategoryLabel` (calculados). Nada existente mudou de forma. `FinanceCategories` (em `Allstats.Core.Overview`) traz a tabela de categorias do Wallet em português; categoria desconhecida mostra o texto original e a ausente, "Sem categoria".
+Cresceu de forma compatível com a tela da T03: `Cards` (lista de `CardOverview`: conta, instituição, nome, limite, disponível, dívida, `OpenBill` e `NextBill`), `CategorySpending.Label` e `TopExpense.CategoryLabel` (calculados). Nada existente mudou de forma. `FinanceCategories` (em `Mystats.Core.Overview`) traz a tabela de categorias do Wallet em português; categoria desconhecida mostra o texto original e a ausente, "Sem categoria".
 
 ## Demonstração (T06)
 
